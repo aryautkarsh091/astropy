@@ -148,3 +148,62 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models preserve separability correctly.
+    
+    This is a regression test for a bug where nested compound models
+    would lose their separability information when combined with other models.
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+    
+    # Test 1: The simple compound model should be separable (diagonal)
+    result1 = separability_matrix(cm)
+    expected1 = np.array([[True, False], [False, True]])
+    assert_allclose(result1, expected1)
+    
+    # Test 2: Extended compound model (not nested) should work correctly
+    result2 = separability_matrix(models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5))
+    expected2 = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result2, expected2)
+    
+    # Test 3: Nested compound model should preserve separability
+    # This was the bug - the nested cm would lose its separability structure
+    result3 = separability_matrix(models.Pix2Sky_TAN() & cm)
+    expected3 = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result3, expected3)
+    
+    # Test 4: Nested on the left side should also work
+    result4 = separability_matrix(cm & models.Pix2Sky_TAN())
+    expected4 = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, True],
+        [False, False, True, True]
+    ])
+    assert_allclose(result4, expected4)
+    
+    # Test 5: Double nesting should work
+    cm2 = models.Scale(1) & models.Scale(2)
+    result5 = separability_matrix(cm & cm2)
+    expected5 = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result5, expected5)
