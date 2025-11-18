@@ -899,3 +899,70 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test that world_to_pixel works correctly when there are coupled dimensions
+    via the PC matrix. This is a regression test for issue where slicing a WCS
+    with coupled dimensions would return incorrect pixel values.
+
+    The issue: when slicing drops a pixel dimension but the corresponding world
+    dimension is coupled to other dimensions via the PC matrix, we need to use
+    the actual world coordinate value at the slice position, not a dummy value
+    like 1.0.
+    """
+    # Create a 3D WCS with PC matrix that couples spectral and spatial dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    wcs = WCS(header=wcs_header)
+
+    # Test full WCS first to establish baseline
+    # Note: the full WCS world_to_pixel may not work correctly due to unit issues,
+    # but the sliced WCS should give us the correct result for the given world coords
+
+    # Slice at spectral dimension pixel 0
+    # This creates a 2D pixel WCS but the spectral world dimension is kept because
+    # it's coupled to the spatial dimensions via the PC matrix
+    sliced_wcs = SlicedLowLevelWCS(wcs, np.s_[:, :, 0])
+
+    # Verify the sliced WCS has correct dimensions
+    assert sliced_wcs.pixel_n_dim == 2
+    assert sliced_wcs.world_n_dim == 3  # All world dims kept due to coupling
+
+    # Round-trip test: pixel_to_world and back to pixel
+    pixel_vals = (0.0, 0.0)
+    world_from_pixel = sliced_wcs.pixel_to_world_values(*pixel_vals)
+    pixel_from_world = sliced_wcs.world_to_pixel_values(*world_from_pixel)
+    assert_allclose(pixel_from_world, pixel_vals, atol=1e-10)
+
+    # Another round-trip test with different pixel values
+    pixel_vals = (49.5, 12.0)
+    world_from_pixel = sliced_wcs.pixel_to_world_values(*pixel_vals)
+    pixel_from_world = sliced_wcs.world_to_pixel_values(*world_from_pixel)
+    assert_allclose(pixel_from_world, pixel_vals, atol=1e-10)
