@@ -147,6 +147,41 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_compact_float_representation(self):
+        """Test that float values use compact representation when possible.
+
+        Regression test for issue where floats were unnecessarily expanded
+        to 20 characters using .16G formatting, causing comments to be
+        truncated when a more compact representation was available.
+        See: https://github.com/astropy/astropy/issues/10923
+        """
+        # Test the specific case from the bug report
+        value = 0.009125
+        keyword = "ESO IFM CL RADIUS"
+        comment = "[m] radius arround actuator to avoid"
+
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The value should be represented compactly as "0.009125" (8 chars)
+        # not "0.009124999999999999" (20 chars), allowing the comment to fit
+        card_str = str(c)
+        assert "0.009125" in card_str, f"Expected compact float in: {card_str}"
+        assert comment in card_str, f"Comment should not be truncated in: {card_str}"
+
+        # Test various other floats to ensure they're represented compactly
+        test_cases = [
+            (0.1, "0.1"),
+            (1.0, "1.0"),
+            (123.456, "123.456"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val)
+            card_str = str(c)
+            assert (
+                expected_str in card_str
+            ), f"Expected {expected_str} in card: {card_str}"
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 

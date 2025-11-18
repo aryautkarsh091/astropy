@@ -1299,13 +1299,41 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try using Python's built-in str() representation, which is often
+    # more compact than the .16G format while still being accurate.
+    value_str = str(value)
+
+    # Ensure it has a decimal point or exponent (required by FITS standard)
+    if "." not in value_str and "e" not in value_str.lower():
+        value_str += ".0"
+
+    # Normalize lowercase 'e' to uppercase 'E' for FITS standard compliance
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Normalize exponent padding if present
+    if "E" in value_str:
+        # On some Windows builds of Python (and possibly other platforms?) the
+        # exponent is zero-padded out to, it seems, three digits.  Normalize
+        # the format to pad only to two digits.
+        significand, exponent = value_str.split("E")
+        if exponent[0] in ("+", "-"):
+            sign = exponent[0]
+            exponent = exponent[1:]
+        else:
+            sign = ""
+        value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+    # If str() representation fits in 20 chars, use it
+    if len(value_str) <= 20:
+        return value_str
+
+    # Fall back to .16G formatting if str() produced a string that's too long
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
     elif "E" in value_str:
-        # On some Windows builds of Python (and possibly other platforms?) the
-        # exponent is zero-padded out to, it seems, three digits.  Normalize
-        # the format to pad only to two digits.
+        # Normalize exponent padding
         significand, exponent = value_str.split("E")
         if exponent[0] in ("+", "-"):
             sign = exponent[0]
