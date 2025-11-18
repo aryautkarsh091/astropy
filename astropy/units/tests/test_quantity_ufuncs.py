@@ -1404,3 +1404,80 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckTypedQuantity:
+    """Test that __array_ufunc__ returns NotImplemented for incompatible duck types."""
+
+    class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+        """A minimal duck-typed array that mimics Quantity behavior."""
+
+        def __init__(self, value, unit):
+            self.value = value
+            self.unit = unit
+
+        @property
+        def ndarray(self):
+            """Return a Quantity for internal operations."""
+            return self.value * self.unit
+
+        def __array_ufunc__(self, function, method, *inputs, **kwargs):
+            # Convert DuckArray inputs to Quantity
+            inputs = [
+                inp.ndarray if isinstance(inp, TestDuckTypedQuantity.DuckArray) else inp
+                for inp in inputs
+            ]
+
+            # Try to have the first array-like input handle the operation
+            for inp in inputs:
+                if isinstance(inp, np.ndarray):
+                    result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                    if result is not NotImplemented:
+                        return TestDuckTypedQuantity.DuckArray(result.value, result.unit)
+
+            return NotImplemented
+
+        def __repr__(self):
+            return f"DuckArray({self.value}, {self.unit})"
+
+    def test_duck_array_with_same_unit(self):
+        """Test that DuckArray works with Quantity of same unit."""
+        duck = self.DuckArray(1, u.mm)
+        q = 1 * u.mm
+        result = duck + q
+        assert isinstance(result, self.DuckArray)
+        assert result.value == 2
+        assert result.unit == u.mm
+
+    def test_duck_array_with_compatible_unit_left(self):
+        """Test that DuckArray + Quantity works with compatible units."""
+        duck = self.DuckArray(1, u.mm)
+        q = 1 * u.m
+        result = duck + q
+        assert isinstance(result, self.DuckArray)
+        # 1 mm + 1 m = 1 mm + 1000 mm = 1001 mm
+        assert result.value == 1001
+        assert result.unit == u.mm
+
+    def test_quantity_with_duck_array_same_unit(self):
+        """Test that Quantity + DuckArray works with same unit."""
+        duck = self.DuckArray(1, u.mm)
+        q = 1 * u.mm
+        result = q + duck
+        # When Quantity is on the left and units are the same, Quantity handles it
+        assert isinstance(result, u.Quantity)
+        assert result.value == 2
+        assert result.unit == u.mm
+
+    def test_quantity_with_duck_array_different_unit(self):
+        """Test that Quantity with different unit falls back to DuckArray.__radd__."""
+        duck = self.DuckArray(1, u.mm)
+        q = 1 * u.m
+        # When Quantity is on the left with different units, it should return
+        # NotImplemented when it can't convert the DuckArray, allowing
+        # DuckArray.__radd__ to handle it
+        result = q + duck
+        assert isinstance(result, self.DuckArray)
+        # The DuckArray's __array_ufunc__ converts inputs: 1 m = 1000 mm, then adds
+        assert result.value == 1001
+        assert result.unit == u.mm
