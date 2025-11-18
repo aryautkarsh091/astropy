@@ -73,3 +73,45 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_version():
+    """
+    Test that minversion handles dev versions correctly.
+
+    This is a regression test for the bug where LooseVersion comparison
+    raises TypeError when comparing versions with mixed numeric and string
+    components (e.g., '1.14.3' vs '1.14dev').
+
+    See: https://bugs.python.org/issue30272
+    """
+    from types import ModuleType
+
+    # Test case from the bug report: numpy 1.14.3 vs 1.14dev
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+
+    # Should not raise TypeError
+    assert minversion(test_module, '1.14dev')
+
+    # Test with various dev/rc versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14rc1')
+    assert minversion(test_module, '1.14rc2')
+    assert minversion(test_module, '1.14')
+
+    # Test that higher versions still fail
+    assert not minversion(test_module, '1.15dev')
+    assert not minversion(test_module, '1.15')
+    assert not minversion(test_module, '2.0dev')
+
+    # Test the case that works without .3
+    # A final release version (1.14) should be >= its pre-release (1.14dev)
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with inclusive=False
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)

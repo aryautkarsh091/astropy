@@ -139,10 +139,86 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    import re
+
+    def has_prerelease(v):
+        """Check if version string contains pre-release identifiers."""
+        # Look for common pre-release indicators: dev, alpha, beta, rc, etc.
+        return bool(re.search(r'(dev|alpha|beta|rc|a|b|c|pre|preview)', v, re.IGNORECASE))
+
+    def parse_version_components(v):
+        """Parse version string into comparable components.
+
+        Returns a tuple of (numeric_parts, prerelease_parts) where:
+        - numeric_parts: list of integer version numbers
+        - prerelease_parts: tuple (type, num) for pre-release, or ('~', 0) for final
+
+        This ensures:
+        - 1.14.3 > 1.14dev (release > pre-release)
+        - 1.14rc2 < 1.14 (rc < final release)
+        - 1.14 > 1.14dev (final release > dev)
+        """
+        numeric = []
+        prerelease = None
+
+        parts = re.split(r'[.\-_]', v)
+        for part in parts:
+            if not part:
+                continue
+
+            # Check if this part is purely numeric
+            if part.isdigit():
+                numeric.append(int(part))
+            else:
+                # Part contains letters - it could be '15dev' or 'rc1' etc.
+                # Try to split numeric prefix from letter suffix
+                match = re.match(r'^(\d+)([a-zA-Z].*)$', part)
+                if match:
+                    # Has numeric prefix like '15dev' -> split into 15 and 'dev'
+                    numeric.append(int(match.group(1)))
+                    part = match.group(2)
+
+                # Now parse the pre-release component
+                match = re.match(r'([a-zA-Z]+)(\d+)?', part)
+                if match:
+                    pre_type = match.group(1).lower()
+                    pre_num = int(match.group(2)) if match.group(2) else 0
+                    prerelease = (pre_type, pre_num)
+                else:
+                    prerelease = (part.lower(), 0)
+                # Stop processing after first pre-release component
+                break
+
+        # Normalize: if no prerelease, it's a final release (higher than any pre-release)
+        # We use '~' which sorts after common pre-release names (alpha, beta, dev, rc)
+        if prerelease is None:
+            prerelease = ('~', 0)
+
+        return (numeric, prerelease)
+
+    # Check if either version has pre-release components
+    # LooseVersion has incorrect semantics for pre-releases and also has bugs,
+    # so we use custom comparison when pre-releases are detected
+    use_custom_comparison = has_prerelease(have_version) or has_prerelease(version)
+
+    if not use_custom_comparison:
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            # Fallthrough to custom comparison
+            use_custom_comparison = True
+
+    if use_custom_comparison:
+        have_parts = parse_version_components(have_version)
+        want_parts = parse_version_components(version)
+
+        if inclusive:
+            return have_parts >= want_parts
+        else:
+            return have_parts > want_parts
 
 
 def find_current_module(depth=1, finddiff=False):
