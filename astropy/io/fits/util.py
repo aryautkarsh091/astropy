@@ -768,6 +768,18 @@ def _words_group(s, width):
         # check for one word longer than strlen, break in the middle
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
+            # Ensure we don't split in the middle of an escaped single quote ('')
+            # Count consecutive single quotes before the split point
+            # If we have an odd number, move back one position
+            if offset < slen:
+                quote_count = 0
+                pos = offset - 1
+                while pos >= xoffset and s[pos] == "'":
+                    quote_count += 1
+                    pos -= 1
+                # If odd number of quotes, move the split point back by one
+                if quote_count % 2 == 1:
+                    offset -= 1
 
         # collect the pieces in a list
         words.append(s[xoffset:offset])

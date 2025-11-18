@@ -626,6 +626,36 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_continue_card(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management
+        in FITS cards, particularly when dealing with long strings that require
+        CONTINUE cards.
+
+        The issue occurs when a string ending with '' (representing a single quote)
+        is long enough to require CONTINUE cards, and the splitting happens at a
+        position that would result in an odd number of quotes at the split point.
+        """
+        # Test with double single-quote at the end
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"card1.value={repr(card1.value)}, "
+                f"card2.value={repr(card2.value)}"
+            )
+
+        # Test with double single-quote in the middle
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"card1.value={repr(card1.value)}, "
+                f"card2.value={repr(card2.value)}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
