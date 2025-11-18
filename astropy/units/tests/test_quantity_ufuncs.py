@@ -1404,3 +1404,102 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckArrayCompatibility:
+    """Test that Quantity works correctly with duck arrays.
+
+    When Quantity.__array_ufunc__ cannot handle an operation with a duck
+    array, it should return NotImplemented to allow the duck array's
+    reflected method to handle it, rather than raising an exception.
+
+    See https://github.com/astropy/astropy/issues/XXXXX
+    """
+
+    def test_quantity_with_duck_array_same_units(self):
+        """Test operations between Quantity and duck arrays with the same units."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # DuckArray on the left should work
+        result = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 1001 * u.mm
+
+        # Quantity on the left with same units should work
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, u.Quantity)
+        assert result == 2 * u.mm
+
+    def test_quantity_with_duck_array_equivalent_units(self):
+        """Test that Quantity returns NotImplemented for incompatible duck arrays.
+
+        This is the key test case from the issue: when Quantity is on the left
+        and duck array is on the right with equivalent but different units,
+        Quantity.__array_ufunc__ should return NotImplemented to allow the
+        duck array's __radd__ to be called.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # This should not raise ValueError, but return NotImplemented
+        # so that DuckArray.__radd__ can handle it
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        # DuckArray should have converted 1*u.m to mm and added
+        assert result.ndarray == 1001 * u.mm
+
+    def test_quantity_preserves_unit_errors(self):
+        """Test that legitimate unit errors are still raised.
+
+        The fix for duck array compatibility should not mask legitimate
+        unit incompatibility errors.
+        """
+        # These should still raise TypeError for incompatible units
+        with pytest.raises(TypeError, match="dimensionless"):
+            np.exp(3.0 * u.m)
+
+        with pytest.raises(
+            u.UnitConversionError, match="'s' \\(time\\) and 'm' \\(length\\)"
+        ):
+            (1 * u.m) + (1 * u.s)
