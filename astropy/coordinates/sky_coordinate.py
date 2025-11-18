@@ -894,6 +894,17 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
+        # Check if this is a descriptor (e.g., property, classmethod, staticmethod)
+        # defined in any class in the MRO. If so, let the descriptor raise its own
+        # more informative AttributeError instead of raising a misleading one here.
+        # We exclude __dict__ and __weakref__ which are special.
+        if attr not in ("__dict__", "__weakref__"):
+            for cls in type(self).__mro__:
+                if attr in cls.__dict__:
+                    # The attribute exists as a class attribute (e.g., property).
+                    # Call it directly to get the real error.
+                    return cls.__dict__[attr].__get__(self, type(self))
+
         # Fail
         raise AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
