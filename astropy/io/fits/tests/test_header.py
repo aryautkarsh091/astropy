@@ -3197,3 +3197,52 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_double_single_quote_escape_in_long_strings():
+    """
+    Test that double single-quotes ('') are properly handled in long string values
+    that require CONTINUE cards. This is a regression test for GitHub issue where
+    '' escape sequences were being broken when string values were split across
+    multiple cards.
+
+    The issue occurred when the split point in _words_group fell in the middle of
+    a '' escape sequence, causing it to be incorrectly parsed when reconstructed.
+    """
+    # Test 1: Double single quotes at end of value
+    # Test various lengths around the boundary where CONTINUE cards are needed
+    for n in range(60, 70):
+        card1 = fits.Card('CONFIG', "x" * n + "''")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={card1.value!r}, "
+            f"card2.value={card2.value!r}"
+        )
+
+    # Test 2: Double single quotes in middle of value
+    # This tests that the escape sequence is preserved when it's not at the end
+    for n in range(50, 70):
+        card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={card1.value!r}, "
+            f"card2.value={card2.value!r}"
+        )
+
+    # Test 3: Multiple double single-quote sequences
+    # Test more complex cases with multiple '' sequences
+    test_values = [
+        "x" * 30 + "''" + "x" * 30 + "''",
+        "''" + "x" * 60 + "''",
+        "x" * 20 + "''" + "x" * 20 + "''" + "x" * 20,
+        "x" * 65 + "''",  # Right at boundary
+        "x" * 66 + "''",  # Just over boundary
+    ]
+
+    for test_val in test_values:
+        card1 = fits.Card('CONFIG', test_val)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for value with length {len(test_val)}: "
+            f"card1.value={card1.value!r}, card2.value={card2.value!r}"
+        )

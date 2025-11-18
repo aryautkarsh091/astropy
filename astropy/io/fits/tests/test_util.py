@@ -193,3 +193,63 @@ def test_rstrip_inplace():
     s = np.repeat(" a a ", 1000).reshape((10, 10, 10))[:2, :3, :4]
     _rstrip_inplace(s)
     assert_equal(s, " a a")
+
+
+def test_words_group_with_quotes():
+    """
+    Test that _words_group properly handles single-quote escape sequences ('').
+
+    This is a regression test for an issue where the _words_group function
+    would split strings in the middle of '' escape sequences, causing them
+    to be incorrectly parsed when reconstructed in FITS card values.
+    """
+    from astropy.io.fits.util import _words_group
+
+    # Test 1: Four quotes (escaped '') at the end should not be split
+    result = _words_group("x" * 65 + "''''", 67)
+    # The string should be split such that we don't break the escape sequence
+    # Count quotes at boundaries to ensure no odd number of quotes
+    for i in range(len(result) - 1):
+        # Count trailing quotes in current part
+        trailing = 0
+        for c in reversed(result[i]):
+            if c == "'":
+                trailing += 1
+            else:
+                break
+        # Count leading quotes in next part
+        leading = 0
+        for c in result[i + 1]:
+            if c == "'":
+                leading += 1
+            else:
+                break
+        # If current part ends with quotes and next starts with quotes,
+        # the trailing count must be even (complete pairs)
+        if trailing > 0 and leading > 0:
+            assert trailing % 2 == 0, (
+                f"Split broke escape sequence: part {i} ends with {trailing} quotes"
+            )
+
+    # Test 2: Quotes in the middle
+    result = _words_group("x" * 55 + "''''" + "x" * 10, 67)
+    # Same check as above
+    for i in range(len(result) - 1):
+        trailing = sum(1 for c in reversed(result[i]) if c == "'")
+        trailing = len(result[i]) - len(result[i].rstrip("'"))
+        leading = len(result[i + 1]) - len(result[i + 1].lstrip("'"))
+        if trailing > 0 and leading > 0:
+            assert trailing % 2 == 0, (
+                f"Split broke escape sequence at boundary {i}/{i+1}"
+            )
+
+    # Test 3: String ending with odd number of actual quotes should be preserved
+    # (This is a string with 3 quotes: one literal and one escaped)
+    result = _words_group("x" * 64 + "'''", 67)
+    # Reconstruct and verify the total quote count is preserved
+    reconstructed = "".join(result)
+    assert reconstructed.count("'") == ("x" * 64 + "'''").count("'")
+
+    # Test 4: No quotes - should work as before
+    result = _words_group("x" * 100, 67)
+    assert "".join(result) == "x" * 100

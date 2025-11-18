@@ -769,6 +769,28 @@ def _words_group(s, width):
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
 
+        # Check if we're splitting in the middle of a '' escape sequence
+        # This can happen when the split point falls right after the first '
+        # of a '' pair. We need to ensure we don't break the escape sequence.
+        if offset < slen and offset > xoffset:
+            # Count consecutive single quotes before the split point
+            quote_count = 0
+            check_pos = offset - 1
+            while check_pos >= xoffset and s[check_pos] == "'":
+                quote_count += 1
+                check_pos -= 1
+
+            # If we have an odd number of quotes before the split, we're breaking
+            # an escape sequence. Move the split point to include/exclude the pair.
+            if quote_count % 2 == 1:
+                # Check if there's another quote right after the split point
+                if offset < slen and s[offset] == "'":
+                    # Include the next quote to complete the pair
+                    offset += 1
+                else:
+                    # Move back one position to keep the pair together in the previous chunk
+                    offset -= 1
+
         # collect the pieces in a list
         words.append(s[xoffset:offset])
         if offset >= slen:
