@@ -347,7 +347,17 @@ in a table. The `~astropy.coordinates.EarthLocation` class is one case in
 astropy where this is done, where the structured column has three elements
 ``x``, ``y`` and ``z``. Another example would be a modeling parameter that has a
 value, a minimum allowed value and a maximum allowed value. Here we demonstrate
-including the simple structured array defined previously as a column::
+including the simple structured array defined previously as a column:
+
+.. note::
+   Starting in astropy 5.1, directly adding a structured numpy array to a table
+   will emit a `FutureWarning` indicating that in astropy 5.2 the array will be
+   added as a `~astropy.table.Column` instead of being automatically converted to
+   a `~astropy.table.NdarrayMixin`. To avoid this warning and maintain the current
+   behavior, explicitly wrap the array with `~astropy.table.NdarrayMixin`. To adopt
+   the future behavior now, explicitly wrap the array with `~astropy.table.Column`.
+
+::
 
   >>> table = Table()
   >>> table['name'] = ['Micah', 'Mazzy']
