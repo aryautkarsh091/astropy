@@ -148,3 +148,101 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that separability is correctly computed for nested CompoundModels.
+
+    This addresses a bug where CompoundModels nested within other CompoundModels
+    were treated as simple models, resulting in incorrect separability matrices.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The compound model should be separable (diagonal matrix)
+    cm_sep = separability_matrix(cm)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(cm_sep, expected_cm)
+
+    # Create an expanded model without nesting
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expanded_sep = separability_matrix(expanded)
+    expected_expanded = np.array([[True, True, False, False],
+                                   [True, True, False, False],
+                                   [False, False, True, False],
+                                   [False, False, False, True]])
+    assert_allclose(expanded_sep, expected_expanded)
+
+    # Create a nested model - this should give the same result as expanded
+    nested = models.Pix2Sky_TAN() & cm
+    nested_sep = separability_matrix(nested)
+
+    # The nested model should have the same separability as the expanded model
+    assert_allclose(nested_sep, expected_expanded,
+                   err_msg="Nested compound model separability should match expanded form")
+
+    # Test with pipe operator as well
+    cm2 = models.Shift(1) & models.Shift(2)
+    nested_pipe = cm2 | models.Rotation2D(2)
+    expanded_pipe = models.Shift(1) & models.Shift(2) | models.Rotation2D(2)
+
+    assert_allclose(separability_matrix(nested_pipe),
+                   separability_matrix(expanded_pipe),
+                   err_msg="Nested compound with pipe should match expanded form")
+
+
+def test_deeply_nested_compound_models():
+    """
+    Test separability for deeply nested compound models.
+    """
+    # Create multiple levels of nesting
+    cm1 = models.Shift(1) & models.Shift(2)
+    cm2 = models.Scale(1) & models.Scale(2)
+    cm3 = cm1 | cm2
+
+    # Nest cm3 in another operation
+    nested = models.Rotation2D(45) | cm3
+
+    # Compare with expanded form
+    expanded = models.Rotation2D(45) | (models.Shift(1) & models.Shift(2)) | (models.Scale(1) & models.Scale(2))
+
+    assert_allclose(separability_matrix(nested),
+                   separability_matrix(expanded),
+                   err_msg="Deeply nested models should match expanded form")
+
+
+def test_nested_compound_left_side():
+    """
+    Test that nested compounds on the left side are also handled correctly.
+    """
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Nest on the left side
+    nested_left = cm & models.Pix2Sky_TAN()
+
+    # Expanded form
+    expanded_left = models.Linear1D(10) & models.Linear1D(5) & models.Pix2Sky_TAN()
+
+    assert_allclose(separability_matrix(nested_left),
+                   separability_matrix(expanded_left),
+                   err_msg="Nested compound on left should match expanded form")
+
+
+def test_both_sides_nested():
+    """
+    Test when both sides of an operation are nested compound models.
+    """
+    cm1 = models.Linear1D(1) & models.Linear1D(2)
+    cm2 = models.Linear1D(3) & models.Linear1D(4)
+
+    # Both sides are compound models
+    both_nested = cm1 & cm2
+
+    # Expanded form
+    expanded = models.Linear1D(1) & models.Linear1D(2) & models.Linear1D(3) & models.Linear1D(4)
+
+    assert_allclose(separability_matrix(both_nested),
+                   separability_matrix(expanded),
+                   err_msg="Both sides nested should match expanded form")
