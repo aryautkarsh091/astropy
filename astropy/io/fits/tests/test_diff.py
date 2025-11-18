@@ -923,3 +923,38 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_vla_identical_files(tmp_path):
+    """
+    Regression test for issue where FITSDiff reports differences
+    when comparing identical files containing VLA columns with
+    different row lengths.
+
+    The issue was that np.allclose uses broadcasting which can make
+    arrays of different shapes appear equal (e.g., [0] broadcasts to
+    match [0, 0]), potentially causing false differences when memory
+    aliasing occurs.
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Create a VLA column with rows of different lengths
+    col = fits.Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = fits.FITSDiff(path, path)
+    assert diff.identical, (
+        f"File should be identical to itself, but FITSDiff found differences:\n"
+        f"{diff.report()}"
+    )
+
+    # Also test with explicit file handles to ensure the comparison
+    # works correctly when both files are open simultaneously
+    with fits.open(path) as hdul1, fits.open(path) as hdul2:
+        diff = fits.FITSDiff(hdul1, hdul2)
+        assert diff.identical, (
+            f"HDULists should be identical, but FITSDiff found differences:\n"
+            f"{diff.report()}"
+        )
