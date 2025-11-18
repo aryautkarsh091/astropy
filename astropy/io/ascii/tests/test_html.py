@@ -728,3 +728,58 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    Regression test for issue where formats were ignored in HTML output.
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the unformatted values don't appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format specification
+    t = Table([(1.23456789, 9.87654321), (1, 2)], names=('x', 'y'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'x': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in output
+    assert '9.88' in output
+    # Make sure the unformatted values don't appear
+    assert '1.23456789' not in output
+    assert '9.87654321' not in output
+
+
+def test_multicolumn_write_table_html_formats():
+    """
+    Test that the formats parameter is respected for multidimensional columns
+    when writing HTML tables.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456, 7.89012), (2.34567, 8.90123), (3.45678, 9.01234)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output for multicolumn
+    assert '1.23' in output
+    assert '7.89' in output
+    assert '2.35' in output
+    assert '8.90' in output
+    # Make sure the unformatted values don't appear
+    assert '1.23456' not in output
+    assert '7.89012' not in output
