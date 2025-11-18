@@ -12,6 +12,7 @@ from astropy.table import Table, QTable
 from astropy.table.table_helpers import simple_table
 from astropy import units as u
 from astropy.utils import console
+from astropy.utils.exceptions import AstropyDeprecationWarning
 
 BIG_WIDE_ARR = np.arange(2000, dtype=np.float64).reshape(100, 20)
 SMALL_ARR = np.arange(18, dtype=np.int64).reshape(6, 3)
@@ -566,7 +567,9 @@ def test_pprint_py3_bytes():
     val = bytes('val', encoding='utf-8')
     blah = 'bläh'.encode('utf-8')
     dat = np.array([val, blah], dtype=[('col', 'S10')])
-    t = table.Table(dat)
+    # Structured array will issue a deprecation warning
+    with pytest.warns(AstropyDeprecationWarning, match='Automatic conversion of structured ndarray'):
+        t = table.Table(dat)
     assert t['col'].pformat() == ['col ', '----', ' val', 'bläh']
 
 
