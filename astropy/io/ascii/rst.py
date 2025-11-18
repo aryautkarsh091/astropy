@@ -27,7 +27,7 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
+    start_line = None  # Will be set dynamically based on header_rows
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
 
@@ -46,6 +46,17 @@ class RST(FixedWidth):
           2    4.5  Worlds
         ==== ===== ======
 
+    The ``header_rows`` parameter can be used to specify multiple header rows
+    (e.g., ``['name', 'unit']``) for writing tables with units and other metadata::
+
+        ======== ========
+            wave response
+              nm       ct
+        ======== ========
+           350.0      0.7
+           950.0      1.2
+        ======== ========
+
     Currently there is no support for reading tables which utilize continuation lines,
     or for ones which define column spans through the use of an additional
     line of dashes in the header.
@@ -57,10 +68,21 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # For RST tables, position line is at 0, header rows start at 1,
+        # then position line repeats, then data starts.
+        # Data starts at: 1 (position line) + len(header_rows) + 1 (position line)
+        if header_rows is not None:
+            self.data.start_line = 1 + len(header_rows) + 1
+        else:
+            self.data.start_line = 3  # Default: position + name + position + data
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # Position line is always at index len(header_rows) after super().write()
+        # Add position line at the beginning and end
+        header_rows = self.header.header_rows
+        position_line_index = len(header_rows)
+        lines = [lines[position_line_index]] + lines + [lines[position_line_index]]
         return lines

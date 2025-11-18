@@ -185,3 +185,47 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as RST with multiple header rows including name and unit"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({'wave': [350, 950]*u.nm, 'response': [0.7, 1.2]*u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    expected = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_rst_header_rows():
+    """Test RST table with multiple header rows"""
+    tbl = [
+        "===== ======= ====== =====",
+        " Col1    Col2   Col3  Col4",
+        "    m                 m / s",
+        "===== ======= ====== =====",
+        "    1    1.00      c     4",
+        "    2    2.00      d     5",
+        "    3    3.00      e     6",
+        "===== ======= ====== =====",
+    ]
+    header_rows = ["name", "unit"]
+    dat = ascii.read(tbl, format="ascii.rst", header_rows=header_rows)
+    assert_equal(dat.colnames, ["Col1", "Col2", "Col3", "Col4"])
+    assert_equal(dat["Col1"].unit.to_string(), "m")
+    assert_equal(dat["Col4"].unit.to_string(), "m / s")
+
+    # Write it back and check round-trip
+    out = StringIO()
+    ascii.write(dat, out, format="ascii.rst", header_rows=header_rows)
+    assert_equal_splitlines(out.getvalue(), "\n".join(tbl) + "\n")
