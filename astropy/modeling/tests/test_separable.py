@@ -148,3 +148,49 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested CompoundModels maintain correct separability.
+
+    This is a regression test for the issue where nested CompoundModels
+    would lose their separability information when combined with other models.
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test the simple compound model first
+    # Should be diagonal (outputs independent)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create a non-nested compound model for comparison
+    model_non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_non_nested = np.array([[True, True, False, False],
+                                     [True, True, False, False],
+                                     [False, False, True, False],
+                                     [False, False, False, True]])
+    assert_allclose(separability_matrix(model_non_nested), expected_non_nested)
+
+    # Create a nested compound model
+    # This should have the same separability as the non-nested version
+    model_nested = models.Pix2Sky_TAN() & cm
+
+    # The bug would cause the last 2x2 block to be all True instead of diagonal
+    expected_nested = np.array([[True, True, False, False],
+                                 [True, True, False, False],
+                                 [False, False, True, False],
+                                 [False, False, False, True]])
+    assert_allclose(separability_matrix(model_nested), expected_nested)
+
+    # Test with more complex nesting
+    cm2 = models.Scale(2) & models.Scale(3)
+    model_complex = cm & cm2
+    expected_complex = np.array([[True, False, False, False],
+                                  [False, True, False, False],
+                                  [False, False, True, False],
+                                  [False, False, False, True]])
+    assert_allclose(separability_matrix(model_complex), expected_complex)
