@@ -345,3 +345,40 @@ class Test_FITSDiff(FitsTestCase):
 
         with open(os.path.expanduser(self.temp("diff_report.txt"))) as f:
             assert "Extra keyword 'TESTKEY' in b: 'testval'" in f.read()
+
+    def test_identical_vla(self):
+        """
+        Test that comparing a file with VLA (variable-length array) columns
+        to itself reports no differences. This tests both P and Q format VLAs.
+
+        Regression test for issue where FITSDiff would incorrectly report
+        differences when comparing files containing Q format VLAs to themselves.
+        """
+        # Test with Q format (64-bit pointers)
+        col_q = fits.Column('q_col', format='QD', array=[[0], [0, 0]])
+        hdu_q = fits.BinTableHDU.from_columns([col_q])
+        tmp_q = self.temp('test_vla_q.fits')
+        hdu_q.writeto(tmp_q, overwrite=True)
+
+        # Compare file to itself - should report identical
+        diff_q = FITSDiff(tmp_q, tmp_q)
+        assert diff_q.identical, "Q format VLA file should be identical to itself"
+
+        # Test with P format (32-bit pointers) to ensure it still works
+        col_p = fits.Column('p_col', format='PD', array=[[1.0], [2.0, 3.0]])
+        hdu_p = fits.BinTableHDU.from_columns([col_p])
+        tmp_p = self.temp('test_vla_p.fits')
+        hdu_p.writeto(tmp_p, overwrite=True)
+
+        # Compare file to itself - should report identical
+        diff_p = FITSDiff(tmp_p, tmp_p)
+        assert diff_p.identical, "P format VLA file should be identical to itself"
+
+        # Test with mixed VLA formats
+        col_mixed = fits.Column('mixed', format='QJ', array=[[1, 2], [3, 4, 5]])
+        hdu_mixed = fits.BinTableHDU.from_columns([col_mixed])
+        tmp_mixed = self.temp('test_vla_mixed.fits')
+        hdu_mixed.writeto(tmp_mixed, overwrite=True)
+
+        diff_mixed = FITSDiff(tmp_mixed, tmp_mixed)
+        assert diff_mixed.identical, "Mixed Q format VLA file should be identical to itself"
