@@ -396,6 +396,44 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_custom_columns():
+    # Test that the error message is clear when removing a required column
+    # from a TimeSeries that has multiple required columns
+    # This tests the fix for the issue where the error message was misleading
+
+    ts = TimeSeries(time=INPUT_TIME,
+                    data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Test removing the second required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['time']")
+
+    # Test removing both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time', 'flux'])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but time series has no columns")
+
+    # Test removing the first required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['flux']")
+
+    # Test adding a column before the required columns
+    ts2 = TimeSeries(time=INPUT_TIME,
+                     data={'flux': [99.9, 99.8, 99.7]})
+    ts2._required_columns = ['time', 'flux']
+    from astropy.table import Column
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().add_column(Column([1, 2, 3], name='extra'), index=0)
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['extra', 'time', 'flux']")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

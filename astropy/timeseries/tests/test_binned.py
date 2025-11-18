@@ -315,3 +315,32 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_error():
+    # Test that the error message is clear when removing a required column
+    # from a BinnedTimeSeries that has multiple required columns
+    # This tests the fix for the issue where the error message was misleading
+
+    INPUT_TIME = Time(['2016-03-22T12:30:31', '2015-01-21T12:30:32', '2016-03-22T12:30:40'])
+    ts = BinnedTimeSeries(time_bin_start=INPUT_TIME,
+                          time_bin_size=3 * u.s,
+                          data={'flux': [99.9, 99.8, 99.7]})
+
+    # Test removing the second required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_size')
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['time_bin_start', 'flux']")
+
+    # Test removing the first required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_start')
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['time_bin_size', 'flux']")
+
+    # Test removing both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time_bin_start', 'time_bin_size'])
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but time series has no columns")
