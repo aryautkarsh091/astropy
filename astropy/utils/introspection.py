@@ -4,6 +4,7 @@
 
 
 import inspect
+import re
 import types
 import importlib
 from distutils.version import LooseVersion
@@ -139,10 +140,39 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # LooseVersion can raise a TypeError when comparing versions with mixed
+    # numeric and string components (e.g., '1.14.3' vs '1.14dev').
+    # This is a known bug in distutils: https://bugs.python.org/issue30272
+    # To work around this, we normalize version strings by extracting only
+    # the numeric portion using a regex from PEP 440.
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # Normalize both versions by extracting the numeric portion
+        # Regex from PEP440, https://www.python.org/dev/peps/pep-0440/, Appendix B
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+        # Normalize the version strings
+        have_match = re.match(expr, str(have_version))
+        want_match = re.match(expr, str(version))
+
+        if have_match and want_match:
+            normalized_have = have_match.group(0)
+            normalized_want = want_match.group(0)
+
+            if inclusive:
+                return LooseVersion(normalized_have) >= LooseVersion(normalized_want)
+            else:
+                return LooseVersion(normalized_have) > LooseVersion(normalized_want)
+        else:
+            # If normalization fails, fall back to string comparison
+            if inclusive:
+                return str(have_version) >= str(version)
+            else:
+                return str(have_version) > str(version)
 
 
 def find_current_module(depth=1, finddiff=False):

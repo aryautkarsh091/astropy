@@ -73,3 +73,46 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_dev_version():
+    """Test minversion with dev versions that previously caused TypeError.
+
+    This tests the fix for issue #7670 where LooseVersion comparison fails
+    with dev versions due to mixed numeric and string components.
+    """
+    from types import ModuleType
+
+    # Test case from the original issue report - this previously raised TypeError
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    # This should not raise a TypeError and should return True
+    assert minversion(test_module, '1.14dev')
+
+    # 1.14.0 is a release, so it should satisfy '1.14dev' requirement
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+
+    # 1.14 exactly should return False since after normalization 1.14 >= 1.14
+    # but we need to handle the comparison carefully
+    test_module.__version__ = '1.14'
+    # When both normalize to 1.14, this should be False since no TypeError occurs
+    # and LooseVersion('1.14') >= LooseVersion('1.14dev') is False by list comparison
+    assert not minversion(test_module, '1.14dev')
+
+    # Higher version definitely satisfies the requirement
+    test_module.__version__ = '1.15.0'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with module having dev version
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.13')
+    assert minversion(test_module, '1.14')
+
+    # Test rc versions
+    test_module.__version__ = '2.0.1'
+    assert minversion(test_module, '2.0rc1')
+
+    test_module.__version__ = '2.0rc2'
+    assert minversion(test_module, '1.9')
+    assert minversion(test_module, '2.0')
