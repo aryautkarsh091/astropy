@@ -314,6 +314,58 @@ def test_arithmetics_data_masks_invalid():
         nd1.divide(nd2)
 
 
+def test_arithmetics_mask_propagation_with_bitwise_or():
+    """Test mask propagation with np.bitwise_or when one operand has no mask.
+
+    Regression test for issue where mask propagation failed when one operand
+    had no mask and handle_mask=np.bitwise_or was used.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test with np.bitwise_or
+    # multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply mask by constant (mask * no mask)
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by no mask (mask * no mask)
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test with different operations
+    result = nref_mask.add(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.subtract(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.divide(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test with np.logical_or (the default)
+    result = nref_mask.multiply(1., handle_mask=np.logical_or)
+    # For logical_or with integer masks, result is boolean
+    assert_array_equal(result.mask, mask.astype(bool))
+
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.logical_or)
+    assert_array_equal(result.mask, mask.astype(bool))
+
+
 # Covering:
 # both have uncertainties (data and uncertainty without unit)
 # tested against manually determined resulting uncertainties to verify the
