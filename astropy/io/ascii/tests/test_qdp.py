@@ -245,3 +245,90 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands(tmp_path):
+    """Test that lowercase QDP commands are recognized."""
+    example_qdp = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp, file=fp)
+
+    # Should not raise ValueError
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert "col1_err" in table.colnames
+    assert "col2_err" in table.colnames
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 1
+    assert table["col2_err"][0] == 0.5
+
+
+def test_read_mixed_case_commands(tmp_path):
+    """Test that mixed-case QDP commands are recognized."""
+    example_qdp = """
+    Read Terr 1
+    ReAd SeRr 2
+    53000.5 0.25 -0.5 1 1.5
+    54000.5 1.25 -1.5 2 2.5
+    """
+    test_file = tmp_path / "test_mixedcase.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp, file=fp)
+
+    # Should not raise ValueError
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp", names=["a", "b"])
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert "a_perr" in table.colnames
+    assert "a_nerr" in table.colnames
+    assert "b_err" in table.colnames
+    assert np.allclose(table["a"], [53000.5, 54000.5])
+    assert np.allclose(table["a_perr"], [0.25, 1.25])
+    assert np.allclose(table["a_nerr"], [-0.5, -1.5])
+
+
+def test_read_lowercase_serr_from_issue(tmp_path):
+    """Test the exact example from the issue report."""
+    example_qdp = """read serr 1 2
+1 0.5 1 0.5
+"""
+    test_file = tmp_path / "test_issue.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    # Should not raise ValueError
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    # Verify the table has error columns
+    assert "col1_err" in table.colnames
+    assert "col2_err" in table.colnames
+    # Verify data values
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 1
+    assert table["col2_err"][0] == 0.5
