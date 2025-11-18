@@ -89,6 +89,55 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings metaclass works with properties."""
+
+    # Test basic property inheritance
+    class BaseProperty(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """This is a property docstring"""
+            return 42
+
+    class DerivedProperty(BaseProperty):
+        @property
+        def some_property(self):
+            return 99
+
+    if BaseProperty.some_property.__doc__ is not None:
+        assert DerivedProperty.some_property.__doc__ == "This is a property docstring"
+        # Verify the property still works functionally
+        obj = DerivedProperty()
+        assert obj.some_property == 99
+
+    # Test property with setter
+    class BasePropertyWithSetter(metaclass=misc.InheritDocstrings):
+        @property
+        def prop_with_setter(self):
+            """Property with setter docstring"""
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    class DerivedPropertyWithSetter(BasePropertyWithSetter):
+        @property
+        def prop_with_setter(self):
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    if BasePropertyWithSetter.prop_with_setter.__doc__ is not None:
+        assert DerivedPropertyWithSetter.prop_with_setter.__doc__ == "Property with setter docstring"
+        # Verify the property still works functionally
+        obj = DerivedPropertyWithSetter()
+        obj.prop_with_setter = 10
+        assert obj.prop_with_setter == 10
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
