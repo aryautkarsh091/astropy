@@ -1724,3 +1724,116 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckArrayInteroperability:
+    """Test that Quantity properly returns NotImplemented for duck arrays.
+
+    This allows duck arrays to handle operations via their reflected operators
+    when Quantity cannot convert them properly.
+    """
+
+    def setup_method(self):
+        """Create a simple duck array type for testing."""
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck array that wraps a Quantity."""
+
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            @property
+            def value(self):
+                return self.quantity.value
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                converted_inputs = []
+                for inp in inputs:
+                    if isinstance(inp, DuckArray):
+                        converted_inputs.append(inp.quantity)
+                    else:
+                        converted_inputs.append(inp)
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in converted_inputs:
+                    if isinstance(inp, u.Quantity):
+                        result = inp.__array_ufunc__(
+                            function, method, *converted_inputs, **kwargs
+                        )
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        self.DuckArray = DuckArray
+
+    def test_duck_array_add_same_units(self):
+        """Test addition with duck array and Quantity with same units."""
+        duck = self.DuckArray(1 * u.mm)
+        q = 1 * u.mm
+
+        # DuckArray on left
+        result = duck + q
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 2 * u.mm
+
+        # Quantity on left
+        result = q + duck
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 2 * u.mm
+
+    def test_duck_array_add_equivalent_units(self):
+        """Test addition with duck array and Quantity with equivalent units.
+
+        This is the key test case from the issue: when Quantity is on the left
+        with different (but equivalent) units, it should return NotImplemented
+        rather than raising ValueError, allowing the duck array's __radd__ to
+        be called.
+        """
+        duck = self.DuckArray(1 * u.mm)
+        q = 1 * u.m
+
+        # DuckArray on left - this should work
+        result = duck + q
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 1001 * u.mm
+
+        # Quantity on left - this is the problematic case from the issue
+        # Before the fix, this would raise ValueError
+        # After the fix, it should return a DuckArray
+        result = q + duck
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity.to(u.mm) == 1001 * u.mm
+
+    def test_duck_array_multiply(self):
+        """Test multiplication between duck array and Quantity."""
+        duck = self.DuckArray(2 * u.m)
+        q = 3 * u.s
+
+        result = duck * q
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 6 * u.m * u.s
+
+        result = q * duck
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 6 * u.m * u.s
+
+    def test_duck_array_subtract_equivalent_units(self):
+        """Test subtraction with duck array and Quantity with equivalent units."""
+        duck = self.DuckArray(1000 * u.mm)
+        q = 1 * u.m
+
+        # DuckArray on left
+        result = duck - q
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity == 0 * u.mm
+
+        # Quantity on left
+        result = q - duck
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity.to(u.m) == 0 * u.m
