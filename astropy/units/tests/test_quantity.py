@@ -150,6 +150,50 @@ class TestQuantityCreation:
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
 
+    def test_preserve_float_dtypes(self):
+        """Test that all floating point dtypes are preserved.
+
+        Regression test for issue where float16 was being upgraded to float64.
+        """
+        # Test scalar float types
+        q_float16 = u.Quantity(np.float16(1.0), u.km)
+        assert q_float16.dtype == np.float16
+
+        q_float32 = u.Quantity(np.float32(1.0), u.km)
+        assert q_float32.dtype == np.float32
+
+        q_float64 = u.Quantity(np.float64(1.0), u.km)
+        assert q_float64.dtype == np.float64
+
+        # Test array float types
+        arr_float16 = np.array([1.0, 2.0], dtype=np.float16)
+        q_arr_float16 = u.Quantity(arr_float16, u.m)
+        assert q_arr_float16.dtype == np.float16
+
+        arr_float32 = np.array([1.0, 2.0], dtype=np.float32)
+        q_arr_float32 = u.Quantity(arr_float32, u.m)
+        assert q_arr_float32.dtype == np.float32
+
+        arr_float64 = np.array([1.0, 2.0], dtype=np.float64)
+        q_arr_float64 = u.Quantity(arr_float64, u.m)
+        assert q_arr_float64.dtype == np.float64
+
+        # Test multiplication creates quantities with preserved dtype
+        assert (np.float16(1) * u.km).dtype == np.float16
+        assert (np.float32(1) * u.km).dtype == np.float32
+        assert (np.float64(1) * u.km).dtype == np.float64
+
+        # Test complex types are also preserved
+        q_complex64 = u.Quantity(np.complex64(1.0 + 2.0j), u.km)
+        assert q_complex64.dtype == np.complex64
+
+        q_complex128 = u.Quantity(np.complex128(1.0 + 2.0j), u.km)
+        assert q_complex128.dtype == np.complex128
+
+        arr_complex = np.array([1.0 + 2.0j, 3.0 + 4.0j], dtype=np.complex64)
+        q_arr_complex = u.Quantity(arr_complex, u.m)
+        assert q_arr_complex.dtype == np.complex64
+
     def test_copy(self):
 
         # By default, a new quantity is constructed, but not if copy=False
