@@ -259,6 +259,47 @@ class TestHeaderFunctions(FitsTestCase):
                            '/ text after slash is still part of the value.')
         assert c.comment == ''
 
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts bytes (Python 3)."""
+        # Test with a simple card
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard             "
+        card_bytes = card_str.encode('ascii')
+
+        # Create card from string
+        card_from_str = fits.Card.fromstring(card_str)
+        # Create card from bytes
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        # Verify they are equivalent
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts bytes (Python 3)."""
+        # Create a simple header as string
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   16 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+            "NAXIS1  =                  100 / length of data axis 1                          "
+            "NAXIS2  =                  100 / length of data axis 2                          "
+            "END                                                                             "
+            + " " * 1840  # Pad to FITS block size
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Create header from string
+        header_from_str = fits.Header.fromstring(header_str)
+        # Create header from bytes
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        # Verify they are equivalent
+        assert len(header_from_str) == len(header_from_bytes)
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+        assert header_from_str['NAXIS1'] == header_from_bytes['NAXIS1']
+
     def test_commentary_card_will_not_parse_numerical_value(self):
         # commentary card will not parse the numerical value
         c = fits.Card.fromstring("HISTORY  (1, 2)")
