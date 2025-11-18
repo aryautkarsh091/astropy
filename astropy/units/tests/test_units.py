@@ -555,6 +555,19 @@ def test_pickle_unrecognized_unit():
     pickle.loads(pickle.dumps(a))
 
 
+def test_unrecognized_unit_eq_none():
+    """
+    Test that comparing an UnrecognizedUnit with None returns False
+    instead of raising a TypeError.
+    """
+    x = u.Unit('asdf', parse_strict='silent')
+    assert (x == None) is False
+    assert (x != None) is True
+    # Also test with other invalid comparison types
+    assert (x == 5) is False
+    assert (x == []) is False
+
+
 @raises(ValueError)
 def test_duplicate_define():
     u.def_unit('m', namespace=u.__dict__)
