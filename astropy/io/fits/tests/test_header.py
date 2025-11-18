@@ -2329,6 +2329,48 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_fromstring_with_bytes(self):
+        """
+        Test that Card.fromstring and Header.fromstring accept bytes input
+        in addition to strings (Python 3 compatibility).
+        """
+        # Test Card.fromstring with bytes
+        card_str = "SIMPLE  =                    T / file conforms to FITS"
+        card_bytes = card_str.encode('ascii')
+
+        # Create cards from both str and bytes
+        c1 = fits.Card.fromstring(card_str)
+        c2 = fits.Card.fromstring(card_bytes)
+
+        # Both should produce identical results
+        assert c1.keyword == c2.keyword == 'SIMPLE'
+        assert c1.value == c2.value is True
+        assert c1.comment == c2.comment == 'file conforms to FITS'
+
+        # Test Header.fromstring with bytes
+        header_str = _pad("SIMPLE  =                    T / file conforms to FITS")
+        header_str += _pad("BITPIX  =                    8 / number of bits per pixel")
+        header_bytes = header_str.encode('ascii')
+
+        # Create headers from both str and bytes
+        h1 = fits.Header.fromstring(header_str)
+        h2 = fits.Header.fromstring(header_bytes)
+
+        # Both should produce identical results
+        assert h1['SIMPLE'] == h2['SIMPLE'] is True
+        assert h1['BITPIX'] == h2['BITPIX'] == 8
+        assert len(h1) == len(h2) == 2
+
+        # Test with multi-line separator
+        header_str_sep = "SIMPLE  =                    T\nBITPIX  =                    8"
+        header_bytes_sep = header_str_sep.encode('ascii')
+
+        h3 = fits.Header.fromstring(header_str_sep, sep='\n')
+        h4 = fits.Header.fromstring(header_bytes_sep, sep='\n')
+
+        assert h3['SIMPLE'] == h4['SIMPLE'] is True
+        assert h3['BITPIX'] == h4['BITPIX'] == 8
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
