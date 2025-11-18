@@ -148,3 +148,41 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that separability is computed correctly for nested compound models.
+
+    This is a regression test for a bug where nested compound models
+    (e.g., Pix2Sky_TAN() & (Linear1D() & Linear1D())) produced incorrect
+    separability matrices compared to their expanded equivalents.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Verify the simple compound model has diagonal separability
+    expected_simple = np.array([[True, False],
+                                [False, True]])
+    assert_allclose(separability_matrix(cm), expected_simple)
+
+    # Create expanded compound model
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_expanded = separability_matrix(expanded)
+
+    # Create nested compound model (this was buggy before the fix)
+    nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested)
+
+    # Both should produce the same result
+    expected = np.array([[True, True, False, False],
+                        [True, True, False, False],
+                        [False, False, True, False],
+                        [False, False, False, True]])
+
+    assert_allclose(result_expanded, expected,
+                   err_msg="Expanded compound model should match expected separability")
+    assert_allclose(result_nested, expected,
+                   err_msg="Nested compound model should match expected separability")
+    assert_allclose(result_nested, result_expanded,
+                   err_msg="Nested and expanded compound models should have identical separability")
