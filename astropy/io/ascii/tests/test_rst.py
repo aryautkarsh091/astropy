@@ -185,3 +185,72 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Check that the output contains both name and unit rows
+    lines = result.splitlines()
+
+    # Should have: separator, name row, unit row, separator, data rows, separator
+    assert len(lines) >= 6
+
+    # First and last lines should be separators with '='
+    assert all(c in "= " for c in lines[0])
+    assert all(c in "= " for c in lines[-1])
+
+    # Check that 'wave' and 'response' appear in the name row
+    assert "wave" in result
+    assert "response" in result
+
+    # Check that units appear in the output
+    assert "nm" in result
+    assert "ct" in result
+
+    # Check that data values appear
+    assert "350.0" in result or "350" in result
+    assert "950.0" in result or "950" in result
+    assert "0.7" in result
+    assert "1.2" in result
+
+
+def test_rst_header_rows_read_write():
+    """Test reading and writing RST tables with multiple header rows"""
+    table_text = """\
+===== ===== ===
+ wave    flux obs
+===== ===== ===
+   nm
+  350   0.7   A
+  950   1.2   B
+===== ===== ===
+"""
+    dat = ascii.read(table_text, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Verify that units were read correctly
+    assert dat["wave"].unit.to_string() == "nm"
+
+    # Verify data
+    assert_almost_equal(dat["wave"][0], 350)
+    assert_almost_equal(dat["wave"][1], 950)
+    assert_almost_equal(dat["flux"][0], 0.7)
+    assert_almost_equal(dat["flux"][1], 1.2)
+
+    # Write it back out
+    out = StringIO()
+    ascii.write(dat, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Verify the output has the expected structure
+    lines = result.splitlines()
+    assert len(lines) >= 6
+    assert "wave" in result
+    assert "nm" in result
