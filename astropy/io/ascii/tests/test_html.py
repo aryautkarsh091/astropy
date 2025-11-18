@@ -728,3 +728,45 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the HTML writer respects the formats argument for column formatting.
+    This is a regression test for the issue where formats were ignored in HTML output.
+    """
+    from io import StringIO
+
+    # Test with float formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write with format specifier for column 'a'
+    output = StringIO()
+    t.write(output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure unformatted values don't appear
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format
+    output2 = StringIO()
+    t.write(output2, format='html', formats={'a': '%.2e'})
+    html_output2 = output2.getvalue()
+
+    assert '1.24e-24' in html_output2
+    assert '3.23e-15' in html_output2
+
+    # Test with multiple column formats
+    t2 = Table([(1.234, 5.678), (2.345, 6.789), (3.456, 7.890)], names=('x', 'y'))
+    output3 = StringIO()
+    t2.write(output3, format='html', formats={'x': '%.1f', 'y': '%.2f'})
+    html_output3 = output3.getvalue()
+
+    assert '1.2' in html_output3
+    assert '5.68' in html_output3
+    assert '2.3' in html_output3 or '2.4' in html_output3  # Rounding
+    assert '6.79' in html_output3
