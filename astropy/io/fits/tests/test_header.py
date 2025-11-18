@@ -2794,3 +2794,69 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+def test_header_fromstring_bytes():
+    """
+    Test that Header.fromstring accepts both str and bytes input.
+    Regression test for issue where Python 3 bytes were not accepted.
+    """
+    # Create a simple header string
+    header_str = 'SIMPLE  =                    T / conforms to FITS standard                      '
+    header_bytes = header_str.encode('ascii')
+
+    # Test with string (should work as before)
+    header_from_str = fits.Header.fromstring(header_str)
+    assert header_from_str['SIMPLE'] is True
+
+    # Test with bytes (new functionality)
+    header_from_bytes = fits.Header.fromstring(header_bytes)
+    assert header_from_bytes['SIMPLE'] is True
+
+    # They should be equivalent
+    assert str(header_from_str) == str(header_from_bytes)
+
+
+def test_header_fromstring_multicard_bytes():
+    """Test Header.fromstring with multiple cards as bytes."""
+    header_str = (
+        'SIMPLE  =                    T / conforms to FITS standard                      '
+        'BITPIX  =                    8 / array data type                                '
+        'NAXIS   =                    2 / number of data axes                            '
+        'NAXIS1  =                  512 / length of data axis 1                          '
+        'NAXIS2  =                  512 / length of data axis 2                          '
+    )
+    header_bytes = header_str.encode('ascii')
+
+    # Test with bytes
+    header = fits.Header.fromstring(header_bytes)
+    assert header['SIMPLE'] is True
+    assert header['BITPIX'] == 8
+    assert header['NAXIS'] == 2
+    assert header['NAXIS1'] == 512
+    assert header['NAXIS2'] == 512
+
+
+def test_card_fromstring_bytes():
+    """
+    Test that Card.fromstring accepts both str and bytes input.
+    Regression test for issue where Python 3 bytes were not accepted.
+    """
+    # Create a simple card string
+    card_str = 'NAXIS   =                    2 / number of data axes                            '
+    card_bytes = card_str.encode('ascii')
+
+    # Test with string (should work as before)
+    card_from_str = fits.Card.fromstring(card_str)
+    assert card_from_str.keyword == 'NAXIS'
+    assert card_from_str.value == 2
+
+    # Test with bytes (new functionality)
+    card_from_bytes = fits.Card.fromstring(card_bytes)
+    assert card_from_bytes.keyword == 'NAXIS'
+    assert card_from_bytes.value == 2
+
+    # They should be equivalent
+    assert card_from_str.keyword == card_from_bytes.keyword
+    assert card_from_str.value == card_from_bytes.value
+    assert card_from_str.comment == card_from_bytes.comment
