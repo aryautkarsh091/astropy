@@ -474,3 +474,20 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_with_non_votable_extension():
+    """
+    Test that identify_format doesn't raise IndexError for non-VOTable filenames.
+
+    Regression test for #14156 where is_votable would try to access args[0]
+    even when args was empty, similar to the is_fits issue.
+    """
+    from astropy.io.registry import identify_format
+    from astropy.table import Table
+
+    # This should not raise IndexError
+    formats = identify_format("read", Table, "test.fits", None, [], {})
+
+    # The file should not be identified as VOTable format
+    assert "votable" not in formats
