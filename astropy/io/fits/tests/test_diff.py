@@ -923,3 +923,52 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for VLA (variable-length array) comparison bug.
+
+    FITSDiff should correctly identify identical files when they contain
+    VLA columns using both P and Q formats. The Q format uses 64-bit
+    descriptors while P uses 32-bit.
+    """
+    # Test Q format VLA (uses 64-bit descriptors)
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    path = tmp_path / 'test_vla_q.fits'
+    hdu.writeto(path, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "Q format VLA file should be identical to itself"
+
+    # Test P format VLA (uses 32-bit descriptors) for comparison
+    col_p = Column('a', format='PD', array=[[0], [0, 0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    path_p = tmp_path / 'test_vla_p.fits'
+    hdu_p.writeto(path_p, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff_p = FITSDiff(path_p, path_p)
+    assert diff_p.identical, "P format VLA file should be identical to itself"
+
+    # Test with actual differences in VLA data values
+    col_diff = Column('a', format='QD', array=[[0], [0, 1]])  # Different value
+    hdu_diff = BinTableHDU.from_columns([col_diff])
+    path_diff = tmp_path / 'test_vla_q_diff.fits'
+    hdu_diff.writeto(path_diff, overwrite=True)
+
+    # These should NOT be identical
+    diff_actual = FITSDiff(path, path_diff)
+    assert not diff_actual.identical, "Files with different VLA data should not be identical"
+
+    # Test with differences in VLA element shapes
+    col_shape = Column('a', format='QD', array=[[0], [0, 0, 0]])  # Different shape
+    hdu_shape = BinTableHDU.from_columns([col_shape])
+    path_shape = tmp_path / 'test_vla_q_shape.fits'
+    hdu_shape.writeto(path_shape, overwrite=True)
+
+    # These should NOT be identical due to shape difference
+    diff_shape = FITSDiff(path, path_shape)
+    assert not diff_shape.identical, "Files with different VLA element shapes should not be identical"
