@@ -728,3 +728,40 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+
+    This is a regression test for issue where the HTML writer was ignoring
+    the formats parameter while other writers (CSV, RST, etc.) correctly
+    applied the formatting.
+    """
+    # Create a table with floating point values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that formatted values are in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure full precision values are NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '%.3e'})
+    html_output = out.getvalue()
+
+    # Check that formatted values are in the output
+    assert '1.239e-24' in html_output
+    assert '3.235e-15' in html_output
+
+    # Test that column b is not affected
+    assert '<td>2</td>' in html_output
+    assert '<td>4</td>' in html_output
