@@ -923,3 +923,56 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_vla_identical(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+    FITSDiff should not report differences when comparing identical files
+    containing variable-length array (VLA) columns with Q format.
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Test with Q format VLA (variable-length arrays with 64-bit descriptors)
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Comparing the file to itself should show no differences
+    diff = FITSDiff(path, path)
+    assert diff.identical, "FITSDiff should report identical files as identical"
+
+    # Also test with P format VLA (variable-length arrays with 32-bit descriptors)
+    path2 = tmp_path / "vla_test_p.fits"
+    col2 = Column('b', format='PD', array=[[1.0], [2.0, 3.0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff2 = FITSDiff(path2, path2)
+    assert diff2.identical, "FITSDiff should report identical files with P format as identical"
+
+
+def test_tablediff_vla_different(tmp_path):
+    """
+    Test that FITSDiff correctly detects differences in VLA columns.
+    """
+    path1 = tmp_path / "vla1.fits"
+    path2 = tmp_path / "vla2.fits"
+
+    # Create two files with different VLA data
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    col2 = Column('a', format='QD', array=[[0], [1, 1]])  # Different second row
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    # Should detect the difference
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "FITSDiff should detect differences in VLA columns"
+
+    # Check that the report mentions the difference
+    report = diff.report()
+    assert "Column a data differs" in report
