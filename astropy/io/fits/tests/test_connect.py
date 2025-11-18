@@ -753,6 +753,21 @@ def test_unit_warnings_read_write(tmp_path):
         Table.read(filename, hdu=1)
 
 
+def test_identify_format_non_fits_extension():
+    """
+    Test that identify_format doesn't crash with IndexError when given
+    a file path with a non-FITS extension and empty args.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The format list should not include 'fits' since the extension is not FITS
+    assert "fits" not in formats
+
+
 def test_convert_comment_convention():
     """
     Regression test for https://github.com/astropy/astropy/issues/6079
