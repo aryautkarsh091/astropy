@@ -150,6 +150,16 @@ class TestQuantityCreation:
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
 
+        # we should also preserve float16
+        f16_scalar = np.float16(1.0)
+        q6 = u.Quantity(f16_scalar, u.km)
+        assert q6.dtype == np.float16
+        q7 = f16_scalar * u.km
+        assert q7.dtype == np.float16
+        a8 = np.array([1., 2., 3.], dtype=np.float16)
+        q8 = u.Quantity(a8, u.m)
+        assert q8.dtype == np.float16
+
     def test_copy(self):
 
         # By default, a new quantity is constructed, but not if copy=False
