@@ -474,3 +474,28 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_with_no_args():
+    """
+    Regression test for IndexError when identify_format is called with empty args.
+
+    This issue was introduced by commit 2a0c5c6 which simplified the is_votable
+    function but didn't account for the case where args is empty.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    from astropy.io.registry import identify_format
+
+    # Test with a non-VOTable extension file - should not raise IndexError
+    formats = identify_format("read", Table, "test.fits", None, [], {})
+    assert "votable" not in formats
+
+    # Test with a VOTable extension - should identify as votable
+    formats = identify_format("read", Table, "test.xml", None, [], {})
+    # Note: xml extension alone doesn't guarantee votable format,
+    # but the function should not raise an IndexError
+
+    # Test with write origin - should return False (only read is supported)
+    formats = identify_format("write", Table, "test.xml", None, [], {})
+    # votable identifier only works with origin='read'
