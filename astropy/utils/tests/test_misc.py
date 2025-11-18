@@ -89,6 +89,87 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_on_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Return the value."""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def value(self):
+            return 100
+
+    # The property should inherit the docstring
+    assert Subclass.value.__doc__ == "Return the value."
+
+
+def test_inherit_docstrings_on_property_with_setter():
+    """Test that InheritDocstrings works with properties that have setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def counter(self):
+            """Counter property with setter."""
+            return getattr(self, '_counter', 0)
+
+        @counter.setter
+        def counter(self, value):
+            self._counter = value
+
+    class Subclass(Base):
+        @property
+        def counter(self):
+            return getattr(self, '_counter', 0)
+
+        @counter.setter
+        def counter(self, value):
+            self._counter = value * 2
+
+    # The property should inherit the docstring
+    assert Subclass.counter.__doc__ == "Counter property with setter."
+
+    # Verify setter still works
+    obj = Subclass()
+    obj.counter = 5
+    assert obj.counter == 10
+
+
+def test_inherit_docstrings_on_classmethod():
+    """Test that InheritDocstrings works with classmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def class_method(cls):
+            """Classmethod docstring."""
+            return 42
+
+    class Subclass(Base):
+        @classmethod
+        def class_method(cls):
+            return 100
+
+    # The classmethod should inherit the docstring
+    assert Subclass.class_method.__doc__ == "Classmethod docstring."
+
+
+def test_inherit_docstrings_on_staticmethod():
+    """Test that InheritDocstrings works with staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def static_method():
+            """Staticmethod docstring."""
+            return 42
+
+    class Subclass(Base):
+        @staticmethod
+        def static_method():
+            return 100
+
+    # The staticmethod should inherit the docstring
+    assert Subclass.static_method.__doc__ == "Staticmethod docstring."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
