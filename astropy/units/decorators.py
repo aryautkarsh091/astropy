@@ -134,6 +134,17 @@ class QuantityInput:
             def myfunction(myangle: u.arcsec) -> u.deg**2:
                 return myangle**2
 
+        The decorator can also be used with constructors that have a
+        return type annotation of ``None``.
+
+        .. code-block:: python
+
+            import astropy.units as u
+            class MyClass:
+                @u.quantity_input
+                def __init__(self, voltage: u.V) -> None:
+                    self.voltage = voltage
+
         Using equivalencies::
 
             import astropy.units as u
@@ -221,6 +232,10 @@ class QuantityInput:
             with add_enabled_equivalencies(self.equivalencies):
                 return_ = wrapped_function(*func_args, **func_kwargs)
             if wrapped_signature.return_annotation is not inspect.Signature.empty:
+                # If the return annotation is None (e.g., for constructors), or the
+                # return value is None, just return it without unit conversion
+                if wrapped_signature.return_annotation is None or return_ is None:
+                    return return_
                 return return_.to(wrapped_signature.return_annotation)
             else:
                 return return_
