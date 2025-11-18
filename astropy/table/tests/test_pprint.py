@@ -566,7 +566,9 @@ def test_pprint_py3_bytes():
     val = bytes('val', encoding='utf-8')
     blah = 'bläh'.encode('utf-8')
     dat = np.array([val, blah], dtype=[('col', 'S10')])
-    t = table.Table(dat)
+    # Structured arrays trigger FutureWarning about auto-conversion
+    with pytest.warns(FutureWarning, match="Structured numpy arrays are automatically converted"):
+        t = table.Table(dat)
     assert t['col'].pformat() == ['col ', '----', ' val', 'bläh']
 
 
