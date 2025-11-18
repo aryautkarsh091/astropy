@@ -185,3 +185,80 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with multiple header rows including units"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    expected = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    assert_equal_splitlines(result, expected)
+
+
+def test_rst_with_header_rows_multiple_attributes():
+    """Test RST table with multiple header rows including various attributes"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    tbl = Table(
+        {"a": [1, 4], "b": [2.0, 5.0], "c": [3, 6]},
+        dtype=["i4", "f4", "i4"],
+    )
+    tbl["a"].unit = u.m
+    tbl["b"].unit = u.m / u.s
+    tbl["b"].format = ".2f"
+    tbl["c"].description = "C column"
+
+    out = StringIO()
+    ascii.write(
+        tbl, out, format="ascii.rst", header_rows=["name", "unit", "format", "description"]
+    )
+    result = out.getvalue()
+
+    expected = """\
+==== ======= ========
+   a       b        c
+   m   m / s
+        .2f
+          C column
+==== ======= ========
+   1    2.00        3
+   4    5.00        6
+==== ======= ========
+"""
+    assert_equal_splitlines(result, expected)
+
+
+def test_rst_read_with_header_rows():
+    """Test reading RST table with multiple header rows"""
+    table = """\
+==== ==== ====
+   a    b    c
+   m  m/s
+==== ==== ====
+   1  2.0    3
+   4  5.0    6
+==== ==== ====
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["a", "b", "c"])
+    assert dat["a"].unit.to_string() == "m"
+    assert dat["b"].unit.to_string() == "m / s"
+    assert dat["a"][0] == 1
+    assert_almost_equal(dat["b"][0], 2.0)
