@@ -315,3 +315,23 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_missing():
+    # Test that when required columns are removed, the error message
+    # properly indicates which columns are missing (related to issue #13390)
+
+    ts = BinnedTimeSeries(time_bin_start=Time([1, 2, 3], format='mjd'),
+                          time_bin_size=TimeDelta([1, 1, 1], format='jd'),
+                          data={'flux': [99.9, 99.8, 99.7]})
+
+    # BinnedTimeSeries has two required columns: 'time_bin_start' and 'time_bin_size'
+    # Test that removing one of them produces a clear error message
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_size')
+
+    # The error message should clearly indicate that a required column is missing
+    error_msg = exc.value.args[0]
+    assert 'missing' in error_msg.lower()
+    assert 'time_bin_size' in error_msg
+    assert 'BinnedTimeSeries object is invalid' in error_msg
