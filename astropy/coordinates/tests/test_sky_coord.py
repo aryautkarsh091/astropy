@@ -2165,3 +2165,62 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_attribute_error():
+    """
+    Test that when a property in a subclassed SkyCoord tries to access a
+    non-existent attribute, the error message correctly identifies the
+    missing attribute, not the property name itself.
+
+    This is a regression test for a bug where __getattr__ was masking
+    the original AttributeError with a misleading error message.
+    """
+
+    class CustomCoord(SkyCoord):
+        @property
+        def prop(self):
+            # This will raise AttributeError for 'random_attr'
+            return self.random_attr
+
+    c = CustomCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Accessing the property should raise AttributeError mentioning 'random_attr',
+    # not 'prop'
+    with pytest.raises(AttributeError, match="random_attr"):
+        c.prop
+
+
+def test_subclass_truly_missing_attribute():
+    """
+    Test that accessing a truly non-existent attribute in a subclassed
+    SkyCoord still raises the expected AttributeError.
+    """
+
+    class CustomCoord(SkyCoord):
+        pass
+
+    c = CustomCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Accessing a truly non-existent attribute should raise AttributeError
+    # mentioning that attribute
+    with pytest.raises(AttributeError, match="nonexistent"):
+        c.nonexistent
+
+
+def test_subclass_method_attribute_error():
+    """
+    Test that when a method in a subclassed SkyCoord tries to access a
+    non-existent attribute, the error propagates correctly.
+    """
+
+    class CustomCoord(SkyCoord):
+        def get_something(self):
+            # This will raise AttributeError for 'missing_thing'
+            return self.missing_thing
+
+    c = CustomCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Calling the method should raise AttributeError mentioning 'missing_thing'
+    with pytest.raises(AttributeError, match="missing_thing"):
+        c.get_something()
