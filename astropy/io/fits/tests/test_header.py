@@ -626,6 +626,42 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_handling_in_long_strings(self):
+        """
+        Regression test for double single-quote ('') handling in long strings.
+        https://github.com/astropy/astropy/issues/xxxxx
+
+        When FITS card values contain double single-quotes ('') to represent
+        a single quote, and the value is long enough to require CONTINUE cards,
+        the splitting logic must not break escape sequences in the middle.
+        """
+        # Test case 1: Double single-quote at the end of value
+        # Testing various lengths around the boundary where splitting occurs
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quote handling failed at n={n}. "
+                f"Expected: {card1.value!r}, Got: {card2.value!r}"
+            )
+
+        # Test case 2: Double single-quote in the middle of value
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quote handling failed at n={n}. "
+                f"Expected: {card1.value!r}, Got: {card2.value!r}"
+            )
+
+        # Test case 3: Multiple double single-quotes
+        value = "abc" * 20 + "''" + "def" * 20 + "''" + "ghi" * 20
+        card1 = fits.Card('MULTI', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

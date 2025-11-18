@@ -193,3 +193,62 @@ def test_rstrip_inplace():
     s = np.repeat(" a a ", 1000).reshape((10, 10, 10))[:2, :3, :4]
     _rstrip_inplace(s)
     assert_equal(s, " a a")
+
+
+def test_words_group_quote_escaping():
+    """
+    Test that _words_group correctly handles double single-quote escape
+    sequences ('') and doesn't split them in the middle.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    from astropy.io.fits.util import _words_group
+
+    # Test case 1: Simple case - no splitting needed
+    s = "x" * 60 + "''''"  # "x" * 60 + escaped ''
+    words = _words_group(s, 67)
+    assert len(words) == 1
+    assert words[0] == s
+
+    # Test case 2: Splitting required, quotes at the boundary
+    # When we have an even number of trailing quotes before the split,
+    # it should keep them together
+    s = "x" * 63 + "''''"  # Total length 67, should not split
+    words = _words_group(s, 67)
+    assert len(words) == 1
+
+    # Test case 3: Splitting required, odd trailing quotes would be created
+    # The function should move the split point back to avoid odd trailing quotes
+    s = "x" * 64 + "''''"  # Total length 68
+    words = _words_group(s, 67)
+    assert len(words) == 2
+    # First part should end with an even number of quotes
+    trailing_quotes = 0
+    for char in reversed(words[0]):
+        if char == "'":
+            trailing_quotes += 1
+        else:
+            break
+    assert trailing_quotes % 2 == 0, (
+        f"First word ends with odd number of quotes: {words[0]!r}"
+    )
+
+    # Test case 4: Multiple quote sequences
+    s = "x" * 30 + "''" + "y" * 30 + "''"  # escaped quotes in the middle
+    words = _words_group(s, 67)
+    # Verify that when we unescape, we get the right result
+    result = "".join([word.replace("''", "'") for word in words])
+    expected = "x" * 30 + "'" + "y" * 30 + "'"
+    assert result == expected
+
+    # Test case 5: Long sequence of quotes
+    s = "x" * 60 + "'" * 10  # 10 quotes at the end
+    words = _words_group(s, 67)
+    # Verify first word doesn't end with odd number of quotes
+    trailing_quotes = 0
+    for char in reversed(words[0]):
+        if char == "'":
+            trailing_quotes += 1
+        else:
+            break
+    assert trailing_quotes % 2 == 0

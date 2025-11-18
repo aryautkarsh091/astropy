@@ -741,6 +741,9 @@ def _words_group(s, width):
     and no word is cut into two pieces.  But if there are any single words
     which are longer than ``strlen``, then they will be split in the middle of
     the word.
+
+    This function also ensures that double single-quote escape sequences ('')
+    are not split, since they represent a single quote in FITS string values.
     """
     words = []
     slen = len(s)
@@ -768,6 +771,23 @@ def _words_group(s, width):
         # check for one word longer than strlen, break in the middle
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
+
+        # Ensure we don't split in the middle of a '' escape sequence.
+        # Count the number of consecutive quotes before the split point.
+        # If we would end with an odd number of quotes (after the split),
+        # move back by one to make it even.
+        if offset < slen and offset > xoffset:
+            # Count consecutive quotes before the split point
+            quote_count = 0
+            pos = offset - 1
+            while pos >= xoffset and s[pos] == "'":
+                quote_count += 1
+                pos -= 1
+
+            # If we have an odd number of trailing quotes, move the split
+            # point back by 1 to make it even (keeping escape pairs together)
+            if quote_count % 2 == 1:
+                offset -= 1
 
         # collect the pieces in a list
         words.append(s[xoffset:offset])
