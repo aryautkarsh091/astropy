@@ -130,6 +130,42 @@ def test_cds_grammar_fail(string):
         u_format.CDS.parse(string)
 
 
+def test_cds_division_associativity():
+    """
+    Test that division in CDS format is left-associative.
+
+    This is a regression test for the issue where composite units with
+    multiple divisions were incorrectly parsed due to right-associative
+    division in the grammar.
+
+    For example, J/m/s should be parsed as (J/m)/s = J/(m*s), not as
+    J/(m/s) = J*s/m.
+    """
+    # Test case 1: Simple three-way division
+    # J/m/s should be J / (m * s)
+    unit1 = u_format.CDS.parse("J/m/s")
+    expected1 = u.J / u.m / u.s
+    assert unit1 == expected1, f"Expected {expected1}, got {unit1}"
+
+    # Test case 2: Four-way division
+    # J/m/s/kg should be J / (m * s * kg)
+    unit2 = u_format.CDS.parse("J/m/s/kg")
+    expected2 = u.J / u.m / u.s / u.kg
+    assert unit2 == expected2, f"Expected {expected2}, got {unit2}"
+
+    # Test case 3: With scale factor (from original bug report)
+    # 10+3J/m/s/kpc2 should be 1000 * J / (m * s * kpc^2)
+    unit3 = u_format.CDS.parse("10+3J/m/s/kpc2")
+    expected3 = u.Unit(1000 * u.J / (u.m * u.s * u.kpc**2))
+    assert unit3 == expected3, f"Expected {expected3}, got {unit3}"
+
+    # Test case 4: Another example from original bug report
+    # 10-7J/s/kpc2 should be 1e-7 * J / (s * kpc^2)
+    unit4 = u_format.CDS.parse("10-7J/s/kpc2")
+    expected4 = u.Unit(1e-7 * u.J / (u.s * u.kpc**2))
+    assert unit4 == expected4, f"Expected {expected4}, got {unit4}"
+
+
 def test_cds_dimensionless():
     assert u.Unit("---", format="cds") == u.dimensionless_unscaled
     assert u.dimensionless_unscaled.to_string(format="cds") == "---"

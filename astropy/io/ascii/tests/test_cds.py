@@ -552,3 +552,47 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_read_mrt_with_multiple_divisions():
+    """
+    Test reading MRT files with composite units containing multiple divisions.
+
+    This is a regression test for the issue where units like '10+3J/m/s/kpc2'
+    were incorrectly parsed due to right-associative division in the CDS
+    grammar. The units should be parsed left-to-right, so J/m/s means
+    J / (m * s), not J * s / m.
+    """
+    # Create an MRT table with composite units
+    mrt_table = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: test.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         Object ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Continuum surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+"""
+    # Read the table
+    dat = ascii.read(mrt_table, format="cds")
+
+    # Check that the units are correct
+    # SBCONT should be 1000 * J / (m * s * kpc^2)
+    expected_sbcont = u.Unit(1000 * u.J / (u.m * u.s * u.kpc**2))
+    assert dat["SBCONT"].unit == expected_sbcont, (
+        f"Expected SBCONT unit {expected_sbcont}, "
+        f"got {dat['SBCONT'].unit}"
+    )
+
+    # SBLINE should be 1e-7 * J / (s * kpc^2)
+    expected_sbline = u.Unit(1e-7 * u.J / (u.s * u.kpc**2))
+    assert dat["SBLINE"].unit == expected_sbline, (
+        f"Expected SBLINE unit {expected_sbline}, "
+        f"got {dat['SBLINE'].unit}"
+    )
