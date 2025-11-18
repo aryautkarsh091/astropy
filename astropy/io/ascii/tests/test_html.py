@@ -728,3 +728,56 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats option works correctly for HTML output.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    where the HTML writer was ignoring the formats parameter.
+    """
+    # Test with lambda format function
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the full precision values are not present
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format specification
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '.3e'})
+    html_output = out.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.239e-24' in html_output
+    assert '3.235e-15' in html_output
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the formats option works correctly for HTML output with multicolumn tables.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456789, 9.87654321), (2.11111111, 8.22222222), (3.33333333, 7.44444444)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    html_output = out.getvalue()
+
+    # Check that the formatting was applied correctly to multicolumn
+    assert '1.23' in html_output
+    assert '9.88' in html_output
+    assert '2.11' in html_output
+    assert '8.22' in html_output
+    # Make sure the full precision values are not present
+    assert '1.23456789' not in html_output
+    assert '9.87654321' not in html_output
