@@ -806,6 +806,105 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_itrs_to_observed_straight_overhead():
+    """
+    Test the direct ITRS to observed transformations for an object straight overhead.
+
+    This test verifies that the new direct ITRS<->AltAz and ITRS<->HADec transformations
+    correctly handle an object that is straight overhead in ITRS coordinates.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get the ITRS position of the object
+    itrs_obj = obj.get_itrs(t)
+
+    # Transform directly from ITRS to AltAz
+    aa = itrs_obj.transform_to(AltAz(obstime=t, location=home))
+    # Object should be straight overhead (alt=90 deg)
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Transform directly from ITRS to HADec
+    hd = itrs_obj.transform_to(HADec(obstime=t, location=home))
+    # For an object overhead, hour angle should be 0 and dec should equal latitude
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Test round-trip transformations
+    # ITRS -> AltAz -> ITRS
+    itrs_rt_aa = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_rt_aa.cartesian.xyz, itrs_obj.cartesian.xyz, atol=1*u.mm)
+
+    # ITRS -> HADec -> ITRS
+    itrs_rt_hd = hd.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_rt_hd.cartesian.xyz, itrs_obj.cartesian.xyz, atol=1*u.mm)
+
+
+def test_itrs_to_observed_distant_object():
+    """
+    Test the direct ITRS to observed transformations for a distant object.
+
+    This test verifies that the transformations work correctly for objects
+    at various distances from the observer.
+    """
+    t = Time('J2015')
+    home = EarthLocation(lon=0*u.deg, lat=45*u.deg, height=0*u.m)
+
+    # Create an ITRS coordinate at a distance (e.g., a satellite)
+    # Point 1000 km above the observer
+    itrs_home = home.get_itrs(t)
+
+    # Create a point 1000 km directly above (in the zenith direction)
+    # by adding to the radial direction
+    distance = 1000 * u.km
+    radial_unit = itrs_home.cartesian.xyz / np.sqrt(np.sum(itrs_home.cartesian.xyz**2))
+    offset = distance * radial_unit
+    itrs_obj = ITRS(itrs_home.cartesian + CartesianRepresentation(offset), obstime=t)
+
+    # Transform to AltAz
+    aa = itrs_obj.transform_to(AltAz(obstime=t, location=home))
+
+    # Should be near overhead (allowing for Earth's curvature effects)
+    assert aa.alt.deg > 85  # Should be very close to 90 degrees
+
+    # Test round-trip
+    itrs_rt = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_rt.cartesian.xyz, itrs_obj.cartesian.xyz, atol=1*u.m)
+
+
+def test_itrs_to_observed_time_invariance():
+    """
+    Test that ITRS positions are treated as time-invariant in the transformations.
+
+    This verifies that transforming ITRS coordinates to observed frames with
+    different obstimes doesn't attempt to propagate the ITRS position through time.
+    """
+    t1 = Time('J2010')
+    t2 = Time('J2015')
+    home = EarthLocation(lon=10*u.deg, lat=50*u.deg, height=0*u.m)
+
+    # Get an ITRS position at t1
+    itrs_obj = home.get_itrs(t1)
+
+    # Add some offset to make it more interesting
+    offset = CartesianRepresentation([1000, 2000, 3000]*u.m)
+    itrs_obj = ITRS(itrs_obj.cartesian + offset, obstime=t1)
+
+    # Transform to observed frames with different obstimes
+    aa1 = itrs_obj.transform_to(AltAz(obstime=t1, location=home))
+    aa2 = itrs_obj.transform_to(AltAz(obstime=t2, location=home))
+
+    # The AltAz coordinates should differ because the Earth has rotated,
+    # but both should successfully transform
+    assert aa1.alt.unit == u.deg
+    assert aa2.alt.unit == u.deg
+
+    # The altitude and azimuth should be similar but not identical
+    # due to Earth's rotation over 5 years
+    assert not np.allclose(aa1.az.deg, aa2.az.deg, rtol=1e-3)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza

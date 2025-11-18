@@ -1,0 +1,4 @@
+Added direct ITRS to AltAz and HADec transformations that stay within the ITRS
+frame, avoiding geocentric aberration issues when observing nearby objects like
+satellites, airplanes, or mountains. The new transformations treat ITRS positions
+as time-invariant and provide more intuitive results for topocentric observations.
