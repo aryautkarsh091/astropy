@@ -806,6 +806,47 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_itrs_to_observed_direct():
+    """
+    Test the direct ITRS to Observed (AltAz/HADec) transformations.
+
+    This tests the new direct transformation path that stays within ITRS,
+    which is appropriate for nearby objects like satellites and avoids the
+    confusing geocentric vs topocentric aberration issues.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get ITRS coordinates of the object
+    itrs_obj = obj.get_itrs(t)
+
+    # Transform directly to AltAz
+    aa = itrs_obj.transform_to(AltAz(obstime=t, location=home))
+
+    # Object should be directly overhead (Alt=90 degrees)
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec, rtol=0)
+    assert_allclose(aa.distance, 10*u.km, atol=1*u.m, rtol=0)
+
+    # Transform directly to HADec
+    hd = itrs_obj.transform_to(HADec(obstime=t, location=home))
+
+    # Should be at HA=0 and Dec=latitude
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.distance, 10*u.km, atol=1*u.m, rtol=0)
+
+    # Test round-trip: ITRS -> AltAz -> ITRS
+    itrs_back = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_back.cartesian.xyz, itrs_obj.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+    # Test round-trip: ITRS -> HADec -> ITRS
+    itrs_back = hd.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_back.cartesian.xyz, itrs_obj.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza
