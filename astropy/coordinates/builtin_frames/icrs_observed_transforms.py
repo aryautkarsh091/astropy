@@ -98,12 +98,7 @@ def observed_to_icrs(observed_coo, icrs_frame):
     return icrs_frame.realize_frame(icrs_srepr)
 
 
-# Create loopback transformations
-frame_transform_graph._add_merged_transform(AltAz, ICRS, AltAz)
-frame_transform_graph._add_merged_transform(HADec, ICRS, HADec)
-# for now we just implement this through ICRS to make sure we get everything
-# covered
-# Before, this was using CIRS as intermediate frame, however this is much
-# slower than the direct observed<->ICRS transform added in 4.3
-# due to how the frame attribute broadcasting works, see
-# https://github.com/astropy/astropy/pull/10994#issuecomment-722617041
+# Note: Loopback transformations (AltAz<->AltAz and HADec<->HADec) are now
+# handled through ITRS instead of ICRS in itrs_observed_transforms.py.
+# This provides more accurate transformations for nearby objects (satellites,
+# buildings, etc.) by avoiding geocentric vs topocentric aberration issues.
