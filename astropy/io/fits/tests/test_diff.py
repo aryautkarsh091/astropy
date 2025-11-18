@@ -923,3 +923,33 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_table(tmp_path):
+    """
+    Regression test for issue where FITSDiff reports differences
+    between identical files containing VLA (variable-length array) columns.
+
+    This was caused by incorrect comparison logic for VLA columns,
+    particularly when rows have different length arrays.
+    """
+    # Create a VLA column with different length arrays in different rows
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+
+    # Compare the HDU to itself
+    diff = TableDataDiff(hdu.data, hdu.data)
+    assert diff.identical, "VLA table should be identical to itself"
+    assert diff.diff_total == 0
+    assert diff.diff_ratio == 0
+
+    # Also test file-to-file comparison
+    filepath = tmp_path / "diffbug.fits"
+    hdu.writeto(filepath, overwrite=True)
+
+    diff = FITSDiff(filepath, filepath)
+    assert diff.identical, "File should be identical to itself"
+
+    # Verify the report shows no differences
+    report = diff.report()
+    assert "No differences found." in report

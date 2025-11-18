@@ -1450,15 +1450,37 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                # VLA (variable-length array) columns need special handling
+                # because they are object arrays where each element is an array
+                def vla_element_differs(idx):
+                    # Get the two VLA elements to compare
+                    a_elem = arra[idx]
+                    b_elem = arrb[idx]
+
+                    # First check if they are the exact same object
+                    if a_elem is b_elem:
+                        return False
+
+                    # Convert to arrays if needed
+                    a_elem = np.asarray(a_elem)
+                    b_elem = np.asarray(b_elem)
+
+                    # Check if shapes differ
+                    if a_elem.shape != b_elem.shape:
+                        return True
+
+                    # For numeric dtypes, use allclose with tolerance
+                    if np.issubdtype(a_elem.dtype, np.number) and np.issubdtype(
+                        b_elem.dtype, np.number
+                    ):
+                        return not np.allclose(
+                            a_elem, b_elem, rtol=self.rtol, atol=self.atol
                         )
-                    ],
-                )
+                    else:
+                        # For non-numeric types, use equality
+                        return not np.array_equal(a_elem, b_elem)
+
+                diffs = ([idx for idx in range(len(arra)) if vla_element_differs(idx)],)
             else:
                 diffs = np.where(arra != arrb)
 
