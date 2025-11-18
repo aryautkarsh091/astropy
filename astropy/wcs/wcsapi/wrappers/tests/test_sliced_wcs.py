@@ -899,3 +899,70 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test that world_to_pixel works correctly on a sliced WCS when the
+    original WCS has a non-trivial PC matrix that couples dimensions.
+
+    This is a regression test for issue where world_to_pixel on a sliced WCS
+    was using incorrect placeholder values (1.0) for dropped world dimensions
+    instead of computing the correct world coordinate values at the sliced
+    pixel positions.
+    """
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,
+        'CRPIX2': (ny + 1) / 2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test on the full WCS first to establish expected values
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05)
+
+    # Expected values: central pixel in space (49.5, 12.0) and first pixel in wavelength (~0)
+    assert_allclose(px_full, 49.5, rtol=1e-5)
+    assert_allclose(py_full, 12.0, rtol=1e-5)
+    assert_allclose(pz_full, 0.0, atol=1e-10)
+
+    # Now slice the WCS to the first wavelength (pixel index 0)
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # The sliced WCS should give us the same x, y pixel coordinates
+    # This was previously broken due to using 1.0 instead of the correct
+    # wavelength value (1.05) for the dropped dimension
+    px_sliced, py_sliced = ll_sliced_wcs.world_to_pixel_values(0.0, 0.0)
+
+    assert_allclose(px_sliced, px_full, rtol=1e-5)
+    assert_allclose(py_sliced, py_full, rtol=1e-5)
+
+    # Also verify that pixel_to_world is consistent (this was already working)
+    world_full = fits_wcs.pixel_to_world_values(px_full, py_full, pz_full)
+    world_sliced = ll_sliced_wcs.pixel_to_world_values(px_sliced, py_sliced)
+
+    # The spatial coordinates should match
+    assert_allclose(world_sliced[0], world_full[0], atol=1e-10)
+    assert_allclose(world_sliced[1], world_full[1], atol=1e-10)
