@@ -185,3 +185,69 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a RST table with multiple header rows (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({'wave': [350, 950] * u.nm, 'response': [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    expected = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_write_header_rows_multiple():
+    """Write a RST table with multiple header rows including description"""
+    from astropy.table import Table
+
+    tbl = Table([[1, 2], [3.0, 4.0]], names=["a", "b"])
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].description = "Distance"
+    tbl["b"].description = "Time"
+
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit", "description"])
+
+    expected = """\
+======== ========
+       a        b
+       m        s
+Distance     Time
+======== ========
+       1      3.0
+       2      4.0
+======== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_read_header_rows():
+    """Read a RST table with multiple header rows"""
+    table = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
