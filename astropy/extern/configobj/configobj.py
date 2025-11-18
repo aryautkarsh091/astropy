@@ -17,6 +17,11 @@ import os
 import re
 import sys
 import collections
+try:
+    from collections.abc import Mapping
+    collections.Mapping = Mapping
+except (ImportError, AttributeError):
+    pass
 
 from codecs import BOM_UTF8, BOM_UTF16, BOM_UTF16_BE, BOM_UTF16_LE
 
