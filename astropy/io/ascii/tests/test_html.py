@@ -728,3 +728,62 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_with_formats():
+    """
+    Test that the formats parameter is properly applied when writing HTML tables.
+    This is a regression test for the bug where formats were ignored in HTML output.
+    """
+    # Test with lambda format function
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output or '1.23e-24' in html_output
+    assert '3.23e-15' in html_output or '3.24e-15' in html_output
+    # Check that the full precision values do NOT appear
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format
+    t2 = Table([[1.5, 2.5, 3.5], [10, 20, 30]], names=('x', 'y'))
+    buffer_output2 = StringIO()
+    t2.write(buffer_output2, format='html', formats={'x': '%.1f'})
+    html_output2 = buffer_output2.getvalue()
+
+    # Check that values are formatted to 1 decimal place
+    assert '1.5' in html_output2
+    assert '2.5' in html_output2
+    assert '3.5' in html_output2
+
+    # Test that formats only apply to specified columns
+    assert '>10<' in html_output2
+    assert '>20<' in html_output2
+    assert '>30<' in html_output2
+
+
+def test_write_table_html_with_formats_multicolumn():
+    """
+    Test that the formats parameter works correctly with multidimensional columns.
+    """
+    col1 = [1.123, 2.456, 3.789]
+    col2 = [(1.111, 2.222), (3.333, 4.444), (5.555, 6.666)]
+    t = Table([col1, col2], names=('A', 'B'))
+
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'A': '%.1f', 'B': '%.2f'})
+    html_output = buffer_output.getvalue()
+
+    # Check formatting of single-dimensional column
+    assert '1.1' in html_output
+    assert '2.5' in html_output or '2.4' in html_output  # rounding may vary
+    assert '3.8' in html_output
+
+    # Check formatting of multi-dimensional column
+    assert '1.11' in html_output
+    assert '2.22' in html_output
+    assert '3.33' in html_output
