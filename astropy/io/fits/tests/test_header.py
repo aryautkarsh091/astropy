@@ -2068,6 +2068,49 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(c) == _pad("APERTURE= 017")
         assert c.value == 17
 
+    def test_float_formatting_precision(self):
+        """
+        Regression test for GitHub issue #14507
+
+        Tests that floats use minimal string representation when possible,
+        preventing unnecessary comment truncation in HIERARCH cards.
+        """
+        # Test the problematic value from the issue
+        value = 0.009125
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", value, "[m] radius arround actuator to avoid")
+
+        # The value should be formatted as "0.009125", not "0.009124999999999999"
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert "[m] radius arround actuator to avoid" in card_str
+
+        # Verify the value is preserved correctly
+        assert c.value == value
+
+        # Test additional cases where str() provides a better representation
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.0, "1.0"),
+            (-123.456, "-123.456"),
+            (0.1, "0.1"),
+            (0.2, "0.2"),
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            assert expected_str in card_str
+            assert c.value == value
+
+        # Test that scientific notation is still handled correctly
+        c = fits.Card("TEST", 5.0022221e-07)
+        assert c.value == 5.0022221e-07
+        # Should contain scientific notation with uppercase E
+        assert "E" in str(c) or "e" not in str(c).lower()
+
     def test_assign_boolean(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/123
