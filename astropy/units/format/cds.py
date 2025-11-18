@@ -182,12 +182,24 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | unit_expression DIVISION division_rhs
             """
             if len(p) == 3:
                 p[0] = p[2] ** -1
             else:
                 p[0] = p[1] / p[3]
+
+        def p_division_rhs(p):
+            """
+            division_rhs : unit_expression
+                         | unit_expression DIVISION division_rhs
+            """
+            if len(p) == 2:
+                p[0] = p[1]
+            else:
+                # When we have A/B/C, we want A/(B*C), not (A/B)/C.
+                # So all units after the first division are multiplied together.
+                p[0] = p[1] * p[3]
 
         def p_unit_expression(p):
             """

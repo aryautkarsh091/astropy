@@ -552,3 +552,47 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multiple_division_units():
+    """
+    Test that CDS format correctly parses units with multiple divisions.
+    Regression test for issue where J/m/s/kpc2 was incorrectly parsed.
+
+    According to CDS standard, consecutive divisions like A/B/C should be
+    interpreted as A/(B*C), not (A/B)/C.
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+"""
+    dat = ascii.read(mrt_content)
+
+    # Check that the units were parsed correctly
+    # SBCONT should be 1e3 J / (m * s * kpc^2)
+    assert dat["SBCONT"].unit == 1e3 * u.J / (u.m * u.s * u.kpc**2)
+
+    # SBLINE should be 1e-7 J / (s * kpc^2)
+    assert dat["SBLINE"].unit == 1e-7 * u.J / (u.s * u.kpc**2)
+
+    # Verify the unit string representations are reasonable
+    # (The exact format may vary, but they should contain the right components)
+    sbcont_str = str(dat["SBCONT"].unit)
+    sbline_str = str(dat["SBLINE"].unit)
+
+    # Check that units are in the denominator (indicated by negative powers or division)
+    # We don't check exact string format as it may vary
+    assert "J" in sbcont_str
+    assert "J" in sbline_str
