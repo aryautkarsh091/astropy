@@ -1299,10 +1299,26 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
-    value_str = f"{value:.16G}"
-    if "." not in value_str and "E" not in value_str:
+    # First, try Python's str() representation as it often gives a shorter,
+    # more readable representation while still being accurate
+    value_str = str(value)
+
+    # Ensure decimal point is present for float representation in FITS
+    if "." not in value_str and "e" not in value_str:
         value_str += ".0"
-    elif "E" in value_str:
+
+    # Normalize scientific notation: lowercase 'e' to uppercase 'E'
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # If str() representation is too long (> 20 chars), fall back to .16G format
+    if len(value_str) > 20:
+        value_str = f"{value:.16G}"
+        if "." not in value_str and "E" not in value_str:
+            value_str += ".0"
+
+    # Normalize exponent padding for consistency
+    if "E" in value_str:
         # On some Windows builds of Python (and possibly other platforms?) the
         # exponent is zero-padded out to, it seems, three digits.  Normalize
         # the format to pad only to two digits.

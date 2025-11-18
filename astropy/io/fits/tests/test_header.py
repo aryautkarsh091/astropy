@@ -137,6 +137,51 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_floating_point_compact_representation(self):
+        """
+        Test that Card uses compact float representation when possible.
+
+        This test addresses the issue where floats were unnecessarily expanded
+        (e.g., 0.009125 -> 0.009124999999999999), causing comments to be truncated.
+        The fix uses Python's str() representation which is shorter while still
+        being accurate.
+
+        Regression test for: https://github.com/astropy/astropy/issues/14307
+        """
+        # Test the specific case from the bug report
+        value = 0.009125
+        keyword = 'ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create HIERARCH card with value and comment
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The value should use compact representation
+        assert '0.009125' in str(c)
+        # The comment should not be truncated
+        assert comment in str(c)
+        # No warning should be raised about truncation
+        assert len(str(c)) <= 80
+
+        # Test other float values that should use compact representation
+        test_cases = [
+            (0.5, 'TEST', 'Comment', '0.5'),
+            (1.0, 'TEST', 'Comment', '1.0'),
+            (123.456, 'TEST', 'Comment', '123.456'),
+            (3.141592653589793, 'TEST', 'A longer comment', '3.141592653589793'),
+        ]
+
+        for val, kw, comm, expected_val_str in test_cases:
+            c = fits.Card(kw, val, comm)
+            card_str = str(c)
+            # Check that the expected compact representation is in the card
+            assert expected_val_str in card_str, (
+                f"Expected '{expected_val_str}' in card for value {val}, "
+                f"got: {card_str}"
+            )
+            # Check that the comment is preserved
+            assert comm in card_str
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
