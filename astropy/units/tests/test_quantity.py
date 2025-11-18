@@ -142,6 +142,21 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # and we should preserve float16 too (issue #6446)
+        a3_16 = np.array([1., 2.], dtype=np.float16)
+        q3_16 = u.Quantity(a3_16, u.yr)
+        assert q3_16.dtype == a3_16.dtype
+
+        # also test with scalar float16
+        f16_scalar = np.float16(1.0)
+        q_f16_scalar = u.Quantity(f16_scalar, u.km)
+        assert q_f16_scalar.dtype == np.float16
+
+        # test creation via multiplication
+        q_f16_mult = np.float16(1.0) * u.km
+        assert q_f16_mult.dtype == np.float16
+
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
@@ -173,6 +188,14 @@ class TestQuantityCreation:
         q3 = u.Quantity(q0, q0.unit, copy=False)
         assert q3 is q0
         assert q3.base is q0.base
+
+        # Test that float16 is preserved when copying Quantity objects
+        a_f16 = np.array([1., 2., 3.], dtype=np.float16)
+        q0_f16 = u.Quantity(a_f16, unit=u.m)
+        assert q0_f16.dtype == np.float16
+
+        q1_f16 = u.Quantity(q0_f16)
+        assert q1_f16.dtype == np.float16
 
         q4 = u.Quantity(q0, u.cm / u.s, copy=False)
         assert q4 is not q0
