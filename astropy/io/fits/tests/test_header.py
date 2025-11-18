@@ -626,6 +626,38 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_handling_in_continue_cards(self):
+        """
+        Regression test for handling of double single-quotes ('') when they
+        occur at split boundaries in CONTINUE cards.
+
+        The issue was that when a value containing single quotes was split
+        into CONTINUE cards, the split could occur in the middle of an escaped
+        quote sequence (where '' represents a single quote in FITS), leading
+        to incorrect parsing when the card was read back.
+        """
+
+        # Test case 1: Value ending with '' (representing a null string or two quotes)
+        for n in [65, 67, 68, 69]:
+            card1 = fits.Card("CONFIG", "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Failed for n={n}: {card1.value!r} != {card2.value!r}"
+
+        # Test case 2: Value with '' in the middle
+        for n in [55, 57, 58, 59]:
+            card1 = fits.Card("CONFIG", "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Failed for n={n}: {card1.value!r} != {card2.value!r}"
+
+        # Test case 3: Multiple quotes
+        card1 = fits.Card("TEST", "x" * 60 + "''''" + "y" * 10)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
