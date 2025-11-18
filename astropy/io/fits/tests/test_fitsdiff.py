@@ -345,3 +345,30 @@ class Test_FITSDiff(FitsTestCase):
 
         with open(os.path.expanduser(self.temp("diff_report.txt"))) as f:
             assert "Extra keyword 'TESTKEY' in b: 'testval'" in f.read()
+
+    def test_identical_files_with_VLA(self):
+        """
+        Test that FITSDiff correctly reports identical files with variable
+        length arrays (VLA) using Q format (64-bit descriptors).
+
+        Regression test for issue where comparing a file with VLAs to itself
+        would incorrectly report differences due to improper handling of Q format.
+        """
+        # Create a table with a VLA column using Q format (64-bit descriptor)
+        col = fits.Column('a', format='QD', array=[[0], [0, 0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("vla_test.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare the file to itself - should be identical
+        diff = fits.FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, f"File should be identical to itself, but diff found: {diff.report()}"
+
+        # Also test with P format (32-bit descriptor) for completeness
+        col_p = fits.Column('b', format='PD', array=[[0], [0, 0]])
+        hdu_p = fits.BinTableHDU.from_columns([col_p])
+        tmp_file_p = self.temp("vla_test_p.fits")
+        hdu_p.writeto(tmp_file_p, overwrite=True)
+
+        diff_p = fits.FITSDiff(tmp_file_p, tmp_file_p)
+        assert diff_p.identical, f"File with P format should be identical to itself, but diff found: {diff_p.report()}"

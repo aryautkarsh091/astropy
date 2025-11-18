@@ -1449,7 +1449,10 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
+            elif "P" in col.format or "Q" in col.format:
+                # Variable length arrays (VLA) - need element-by-element comparison
+                # Both 'P' (32-bit descriptor) and 'Q' (64-bit descriptor) formats
+                # store VLA data as object arrays, so we must compare elements individually
                 diffs = (
                     [
                         idx
