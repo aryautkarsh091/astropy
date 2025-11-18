@@ -552,3 +552,38 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multiple_division_units():
+    """
+    Test for issue where units with multiple divisions like J/m/s/kpc2
+    were incorrectly parsed.
+
+    Regression test for GitHub issue where 10+3J/m/s/kpc2 was being parsed
+    as 1e+3 J s / (kpc2 m) instead of 1e+3 J / m / s / kpc^2.
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+"""
+
+    # Read the table
+    dat = ascii.read(mrt_content, format='cds')
+
+    # Verify the units are correct
+    expected_sbcont = 1000 * u.J / u.m / u.s / u.kpc**2
+    expected_sbline = 1e-7 * u.J / u.s / u.kpc**2
+
+    assert dat['SBCONT'].unit == expected_sbcont
+    assert dat['SBLINE'].unit == expected_sbline
