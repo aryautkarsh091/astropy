@@ -396,6 +396,31 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_additional_columns():
+    """Test that error messages are clear when additional required columns are missing."""
+
+    import numpy as np
+
+    # Test removing a required column (flux)
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+    assert "expected 2 required columns" in exc.value.args[0]
+    assert "['time', 'flux']" in exc.value.args[0]
+    assert "found only ['time']" in exc.value.args[0]
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts2._required_columns = ["time", "flux"]
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(["time", "flux"])
+    assert "time series has no columns" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
