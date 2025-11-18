@@ -1299,13 +1299,48 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try Python's str() representation as it's often shorter and accurate
+    value_str = str(value)
+
+    # Ensure the string has a decimal point or exponent notation
+    # (FITS requires this for floats)
+    if "." not in value_str and "e" not in value_str:
+        value_str += ".0"
+
+    # Normalize lowercase 'e' to uppercase 'E' for FITS format
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Normalize exponent padding if present
+    if "E" in value_str:
+        # On some Windows builds of Python (and possibly other platforms?) the
+        # exponent is zero-padded out to, it seems, three digits.  Normalize
+        # the format to pad only to two digits.
+        significand, exponent = value_str.split("E")
+        if exponent[0] in ("+", "-"):
+            sign = exponent[0]
+            exponent = exponent[1:]
+        else:
+            sign = ""
+        value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+    # Check if the string representation is accurate (round-trips correctly)
+    # and fits within 20 characters
+    if len(value_str) <= 20:
+        try:
+            # Verify that parsing this string gives us back the original value
+            if float(value_str) == value:
+                return value_str
+        except (ValueError, OverflowError):
+            # If parsing fails, fall through to use .16G format
+            pass
+
+    # Fall back to .16G format if str() doesn't work or is too long
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
     elif "E" in value_str:
-        # On some Windows builds of Python (and possibly other platforms?) the
-        # exponent is zero-padded out to, it seems, three digits.  Normalize
-        # the format to pad only to two digits.
+        # Normalize the exponent format
         significand, exponent = value_str.split("E")
         if exponent[0] in ("+", "-"):
             sign = exponent[0]

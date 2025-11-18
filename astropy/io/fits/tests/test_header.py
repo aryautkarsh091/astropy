@@ -147,6 +147,49 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_value_card_with_comment(self):
+        """Test that float values use minimal string representation to preserve comments.
+
+        Regression test for issue where floats were unnecessarily expanded
+        (e.g., 0.009125 -> 0.009124999999999999), causing comments to be truncated.
+        """
+        # Test the specific case from the issue
+        keyword = "ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create a HIERARCH card (since the keyword is too long for standard FITS)
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The card should contain the full comment (not truncated)
+        card_str = str(c)
+        assert comment in card_str, (
+            f"Comment was truncated. Card: {card_str}"
+        )
+
+        # The value should be formatted as "0.009125" not "0.009124999999999999"
+        # Extract the value part
+        value_part = card_str.split("=")[1].split("/")[0].strip()
+        assert value_part == "0.009125", (
+            f"Float value unnecessarily expanded: {value_part}"
+        )
+
+        # Test additional cases with various float values
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (1.234567, "1.234567"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val, "A test comment")
+            card_str = str(c)
+            value_part = card_str.split("=")[1].split("/")[0].strip()
+            assert value_part == expected_str, (
+                f"Float {val} formatted as {value_part}, expected {expected_str}"
+            )
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
