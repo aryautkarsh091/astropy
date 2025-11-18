@@ -73,3 +73,41 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_versions():
+    """
+    Test minversion with dev version strings that trigger LooseVersion bugs.
+
+    This tests the fix for the issue reported in PR #7647 where certain
+    version comparisons like '1.14.3' >= '1.14dev' would raise a TypeError
+    due to a bug in LooseVersion (https://bugs.python.org/issue30272).
+    """
+    from types import ModuleType
+
+    # Test case from the bug report: numpy 1.14.3 should satisfy minversion 1.14dev
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Additional test cases with dev versions
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+
+    # Test that versions before the dev version fail
+    test_module.__version__ = '1.13.9'
+    assert not minversion(test_module, '1.14dev')
+
+    # Test with other pre-release identifiers
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0rc1')
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b1')
+
+    # Test inclusive=False with dev versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+
+    test_module.__version__ = '1.14.0'
+    # 1.14.0 should be greater than 1.14dev
+    assert minversion(test_module, '1.14dev', inclusive=False)

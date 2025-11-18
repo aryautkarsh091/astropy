@@ -139,10 +139,26 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion can raise TypeError when comparing certain version
+        # strings, e.g., '1.14.3' >= '1.14dev' due to a bug in LooseVersion
+        # (see https://bugs.python.org/issue30272).
+        # Fall back to pkg_resources.parse_version which handles these cases.
+        try:
+            from pkg_resources import parse_version
+            if inclusive:
+                return parse_version(have_version) >= parse_version(version)
+            else:
+                return parse_version(have_version) > parse_version(version)
+        except ImportError:
+            # pkg_resources not available, return False to be safe
+            # (assuming the version requirement is not met if we can't compare)
+            return False
 
 
 def find_current_module(depth=1, finddiff=False):
