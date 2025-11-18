@@ -73,3 +73,38 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_dev_version():
+    """
+    Test that minversion correctly handles dev version strings that cause
+    LooseVersion to fail due to https://bugs.python.org/issue30272
+    """
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    # Test case from issue: '1.14.3' vs '1.14dev'
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Additional test cases for various dev/rc version formats
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+
+    test_module.__version__ = '1.15.0'
+    assert minversion(test_module, '1.14dev')
+
+    # Test that dev version is correctly considered less than release
+    test_module.__version__ = '1.13.9'
+    assert not minversion(test_module, '1.14dev')
+
+    # Test rc versions
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0rc1')
+
+    test_module.__version__ = '2.0rc2'
+    assert not minversion(test_module, '2.0.0')
+
+    # Test without the inclusive flag
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14dev', inclusive=False)
