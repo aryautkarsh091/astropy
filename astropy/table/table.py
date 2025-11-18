@@ -1243,6 +1243,15 @@ class Table:
         # mixin class
         if (not isinstance(data, Column) and not data_is_mixin
                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
+            warnings.warn(
+                "Automatically converting structured ndarray to NdarrayMixin is deprecated. "
+                "In the future (astropy 5.2 or later), structured arrays will be added as Column "
+                "objects by default. To maintain current behavior and silence this warning, "
+                "explicitly wrap the structured array with NdarrayMixin(), or to adopt the new "
+                "behavior, wrap it with Column().",
+                FutureWarning,
+                stacklevel=4
+            )
             data = data.view(NdarrayMixin)
             data_is_mixin = True
 

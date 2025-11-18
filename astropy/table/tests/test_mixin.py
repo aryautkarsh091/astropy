@@ -712,9 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These should emit FutureWarning for auto-conversion to NdarrayMixin
+    with pytest.warns(FutureWarning, match="Automatically converting structured ndarray to NdarrayMixin"):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match="Automatically converting structured ndarray to NdarrayMixin"):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match="Automatically converting structured ndarray to NdarrayMixin"):
+        t['c'] = c
+    # d is already an NdarrayMixin, so no warning should be emitted
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +762,33 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_as_column():
+    """
+    Test that wrapping structured arrays with Column() or NdarrayMixin()
+    explicitly avoids the FutureWarning.
+    """
+    a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
+                 dtype='<i4,' + ('|U1'))
+    b = np.array([(10, 'aa'), (20, 'bb'), (30, 'cc'), (40, 'dd')],
+                 dtype=[('x', 'i4'), ('y', ('U2'))])
+
+    # Wrapping with Column() should not emit a warning
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t = Table()
+        t['a'] = Column(a)
+        assert isinstance(t['a'], Column)
+        assert not isinstance(t['a'], NdarrayMixin)
+
+    # Wrapping with NdarrayMixin() should not emit a warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t = Table()
+        t['b'] = NdarrayMixin(b)
+        assert isinstance(t['b'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():

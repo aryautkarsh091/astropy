@@ -1322,7 +1322,8 @@ class TestIterator():
         d = np.array([(2, 1),
                       (3, 6),
                       (4, 5)], dtype=[('a', 'i4'), ('b', 'i4')])
-        t = table_types.Table(d)
+        with pytest.warns(FutureWarning, match="Automatically converting structured ndarray to NdarrayMixin"):
+            t = table_types.Table(d)
         if t.masked:
             with pytest.raises(ValueError):
                 t[0] == d[0]
