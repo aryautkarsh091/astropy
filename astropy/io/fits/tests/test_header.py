@@ -2794,3 +2794,90 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+def test_card_fromstring_with_bytes():
+    """
+    Test that Card.fromstring accepts both str and bytes.
+    Regression test for issue where Header.fromstring and Card.fromstring
+    did not accept Python 3 bytes.
+    """
+    # Test with a simple card
+    card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+    card_bytes = card_str.encode('ascii')
+
+    # Test with string (should work as before)
+    card1 = fits.Card.fromstring(card_str)
+    assert card1.keyword == 'SIMPLE'
+    assert card1.value is True
+
+    # Test with bytes (new functionality)
+    card2 = fits.Card.fromstring(card_bytes)
+    assert card2.keyword == 'SIMPLE'
+    assert card2.value is True
+
+    # Check they produce the same result
+    assert str(card1) == str(card2)
+
+
+def test_header_fromstring_with_bytes():
+    """
+    Test that Header.fromstring accepts both str and bytes.
+    Regression test for issue where Header.fromstring and Card.fromstring
+    did not accept Python 3 bytes.
+    """
+    # Test with a simple header
+    header_str = (
+        "SIMPLE  =                    T / file does conform to FITS standard             "
+        "BITPIX  =                    8 / number of bits per data pixel                  "
+        "NAXIS   =                    0 / number of data axes                            "
+        "EXTEND  =                    T / FITS dataset may contain extensions            "
+        "END                                                                             "
+    )
+    header_bytes = header_str.encode('ascii')
+
+    # Test with string (should work as before)
+    header1 = fits.Header.fromstring(header_str)
+    assert len(header1) == 4
+    assert header1['SIMPLE'] is True
+    assert header1['BITPIX'] == 8
+    assert header1['NAXIS'] == 0
+    assert header1['EXTEND'] is True
+
+    # Test with bytes (new functionality)
+    header2 = fits.Header.fromstring(header_bytes)
+    assert len(header2) == 4
+    assert header2['SIMPLE'] is True
+    assert header2['BITPIX'] == 8
+    assert header2['NAXIS'] == 0
+    assert header2['EXTEND'] is True
+
+    # Check they produce the same result
+    assert str(header1) == str(header2)
+
+
+def test_header_fromstring_with_bytes_and_separator():
+    """
+    Test that Header.fromstring accepts bytes with a separator.
+    """
+    # Test with newline separator
+    header_str = (
+        "SIMPLE  =                    T / file does conform to FITS standard\n"
+        "BITPIX  =                    8 / number of bits per data pixel\n"
+        "NAXIS   =                    0 / number of data axes\n"
+        "EXTEND  =                    T / FITS dataset may contain extensions"
+    )
+    header_bytes = header_str.encode('ascii')
+
+    # Test with string
+    header1 = fits.Header.fromstring(header_str, sep='\n')
+    assert len(header1) == 4
+    assert header1['SIMPLE'] is True
+
+    # Test with bytes
+    header2 = fits.Header.fromstring(header_bytes, sep='\n')
+    assert len(header2) == 4
+    assert header2['SIMPLE'] is True
+
+    # Check they produce the same result
+    assert str(header1) == str(header2)
