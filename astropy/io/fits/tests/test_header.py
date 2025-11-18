@@ -137,6 +137,50 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_compact_representation(self):
+        """
+        Test that float values use compact representation when possible.
+
+        Regression test for issue where floats like 0.009125 were unnecessarily
+        expanded to 0.009124999999999999, forcing comment truncation.
+        """
+        # Test the specific value from the reported issue
+        value = 0.009125
+        keyword = 'HIERARCH ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # This should not truncate the comment
+        c = fits.Card(keyword, value, comment)
+
+        # Verify the value is represented compactly
+        card_str = str(c)
+        assert '0.009125' in card_str, f"Expected compact representation '0.009125' in card: {card_str}"
+
+        # Verify the comment is not truncated
+        assert comment in card_str, f"Comment was truncated in card: {card_str}"
+
+        # Verify the value round-trips correctly
+        assert c.value == value
+
+        # Test additional cases where compact representation should be used
+        test_cases = [
+            (0.009125, '0.009125'),      # Original issue case
+            (1.0, '1.0'),                 # Simple float
+            (0.0001, '0.0001'),          # Small number
+            (3.14159, '3.14159'),        # Common value
+        ]
+
+        for test_value, expected_repr in test_cases:
+            c = fits.Card('TEST', test_value)
+            card_str = str(c)
+            # Check that the expected compact representation appears in the card
+            assert expected_repr in card_str, (
+                f"Value {test_value} should use compact repr '{expected_repr}', "
+                f"but card is: {card_str}"
+            )
+            # Verify round-trip
+            assert c.value == test_value
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
