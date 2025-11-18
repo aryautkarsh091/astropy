@@ -1035,10 +1035,41 @@ class Card(_Verify):
             if isinstance(self.value, str) and len(value) > (self.length - 10):
                 output = self._format_long_image()
             else:
-                warnings.warn(
-                    "Card is too long, comment will be truncated.", VerifyWarning
-                )
-                output = output[: Card.length]
+                # Before truncating, check if we would cut through an escaped
+                # quote sequence in a string value
+                if isinstance(self.value, str) and len(output) > self.length:
+                    # Check if truncation point would be within the string value
+                    truncate_pos = self.length
+                    # Count quotes in the part that would be kept
+                    kept_part = output[:truncate_pos]
+                    # Check if we have an odd number of quotes after the opening quote
+                    # Find where the string value starts (after keyword and '= ')
+                    value_start = len(keyword) + len(delimiter)
+                    if value_start < truncate_pos:
+                        # Extract the portion of the formatted value that would be kept
+                        value_part = kept_part[value_start:]
+                        # Count quotes in this part
+                        quote_count = value_part.count("'")
+                        # If we have an odd number of quotes, we're cutting through
+                        # an escaped quote or cutting off the closing quote
+                        if quote_count % 2 == 1:
+                            # Use CONTINUE cards to avoid the issue
+                            output = self._format_long_image()
+                        else:
+                            warnings.warn(
+                                "Card is too long, comment will be truncated.", VerifyWarning
+                            )
+                            output = output[: Card.length]
+                    else:
+                        warnings.warn(
+                            "Card is too long, comment will be truncated.", VerifyWarning
+                        )
+                        output = output[: Card.length]
+                else:
+                    warnings.warn(
+                        "Card is too long, comment will be truncated.", VerifyWarning
+                    )
+                    output = output[: Card.length]
         return output
 
     def _format_long_image(self):
@@ -1059,6 +1090,44 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Check if any word ends with an odd number of consecutive quotes,
+        # which would mean we split in the middle of an escaped quote sequence
+        adjusted_words = []
+        i = 0
+        while i < len(words):
+            word = words[i]
+            # Count trailing quotes
+            trailing_quotes = 0
+            for char in reversed(word):
+                if char == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If we have an odd number of trailing quotes and there's a next word,
+            # we may have split an escaped quote sequence
+            if trailing_quotes % 2 == 1 and i < len(words) - 1:
+                # Check if the next word starts with quotes
+                next_word = words[i + 1]
+                leading_quotes = 0
+                for char in next_word:
+                    if char == "'":
+                        leading_quotes += 1
+                    else:
+                        break
+
+                # Move one quote from current word to next word to maintain pairing
+                if leading_quotes > 0:
+                    # Remove one trailing quote from current word
+                    word = word[:-1]
+                    # Add it to the beginning of next word
+                    words[i + 1] = "'" + next_word
+
+            adjusted_words.append(word)
+            i += 1
+
+        words = adjusted_words
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
