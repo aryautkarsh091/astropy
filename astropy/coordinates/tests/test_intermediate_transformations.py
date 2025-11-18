@@ -806,6 +806,39 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_straight_overhead_itrs():
+    """
+    Test the simpler ITRS-based approach for nearby objects.
+
+    This is a much more intuitive approach than test_straight_overhead for
+    observing satellites, aircraft, and other nearby objects. It treats ITRS
+    coordinates as fixed to the Earth and performs simple geometric rotations.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get the ITRS position of the object (satellite, aircraft, etc.)
+    obj_itrs = obj.get_itrs(t)
+
+    # Transform directly to AltAz - should be straight overhead
+    aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Transform directly to HADec
+    hd = obj_itrs.transform_to(HADec(obstime=t, location=home))
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Test roundtrip: ITRS -> AltAz -> ITRS
+    aa_to_itrs = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(aa_to_itrs.cartesian.xyz, obj_itrs.cartesian.xyz, atol=1*u.mm)
+
+    # Test roundtrip: ITRS -> HADec -> ITRS
+    hd_to_itrs = hd.transform_to(ITRS(obstime=t))
+    assert_allclose(hd_to_itrs.cartesian.xyz, obj_itrs.cartesian.xyz, atol=1*u.mm)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza
