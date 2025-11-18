@@ -1,0 +1,4 @@
+Fixed misleading error message when required column checks fail for TimeSeries
+objects with multiple required columns. The error message now clearly shows all
+required columns and which ones are actually present, instead of only mentioning
+the first required column.

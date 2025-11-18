@@ -315,3 +315,27 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_multiple():
+    # Test that error messages are clear when multiple required columns are defined
+    # and one or more are missing (regression test for issue #13009)
+    # BinnedTimeSeries has ['time_bin_start', 'time_bin_size'] as required columns
+
+    ts = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                          time_bin_size=3 * u.s, data=[[1, 4, 3]], names=['a'])
+
+    # Try to remove one of the required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_size')
+
+    # The error message should clearly indicate which columns are required and which are present
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "'time_bin_start', 'time_bin_size' as the first columns but found 'time_bin_start'")
+
+    # Try to remove both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time_bin_start', 'time_bin_size'])
+
+    # Should indicate that remaining columns don't match the requirements
+    assert "BinnedTimeSeries object is invalid" in exc.value.args[0]
