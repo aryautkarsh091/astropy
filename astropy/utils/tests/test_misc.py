@@ -89,6 +89,67 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Base value property."""
+            return 1
+
+    class Subclass(Base):
+        @property
+        def value(self):
+            # No docstring defined
+            return 2
+
+    # The property should inherit the docstring from Base
+    assert Subclass.value.fget.__doc__ == "Base value property."
+
+
+def test_inherit_docstrings_for_properties_with_existing_doc():
+    """Test that InheritDocstrings doesn't override existing property docstrings."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Base value property."""
+            return 1
+
+    class Subclass(Base):
+        @property
+        def value(self):
+            """Subclass value property."""
+            return 2
+
+    # The property should keep its own docstring
+    assert Subclass.value.fget.__doc__ == "Subclass value property."
+
+
+def test_inherit_docstrings_for_properties_multiple_levels():
+    """Test that InheritDocstrings works for properties across multiple inheritance levels."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Base value property."""
+            return 1
+
+    class Middle(Base):
+        @property
+        def value(self):
+            # No docstring, should inherit from Base
+            return 2
+
+    class Leaf(Middle):
+        @property
+        def value(self):
+            # No docstring, should inherit from Base (not Middle which also has no docstring)
+            return 3
+
+    # Both should inherit from Base
+    assert Middle.value.fget.__doc__ == "Base value property."
+    assert Leaf.value.fget.__doc__ == "Base value property."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

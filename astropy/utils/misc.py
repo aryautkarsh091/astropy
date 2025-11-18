@@ -528,14 +528,29 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Handle regular functions
+            if inspect.isfunction(val) and val.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
                         val.__doc__ = super_method.__doc__
                         break
+
+            # Handle properties
+            elif isinstance(val, property):
+                # Check if the property's fget, fset, or fdel lack docstrings
+                if val.fget is not None and val.fget.__doc__ is None:
+                    # Look for the property in base classes
+                    for base in cls.__mro__[1:]:
+                        super_prop = getattr(base, key, None)
+                        if isinstance(super_prop, property) and super_prop.fget is not None:
+                            # Copy the docstring from the base property's fget
+                            if super_prop.fget.__doc__ is not None:
+                                val.fget.__doc__ = super_prop.fget.__doc__
+                                break
 
         super().__init__(name, bases, dct)
 
