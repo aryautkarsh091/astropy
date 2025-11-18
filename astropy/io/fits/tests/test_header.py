@@ -2794,3 +2794,101 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+    def test_card_fromstring_with_bytes(self):
+        """
+        Test that Card.fromstring accepts both str and bytes.
+        Regression test for issue where Card.fromstring did not accept
+        Python 3 bytes.
+        """
+        # Test with bytes
+        card_bytes = b"SIMPLE  =                    T / conforms to FITS standard"
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+        assert card_from_bytes.keyword == 'SIMPLE'
+        assert card_from_bytes.value is True
+        assert 'conforms to FITS standard' in card_from_bytes.comment
+
+        # Test with str for comparison
+        card_str = "SIMPLE  =                    T / conforms to FITS standard"
+        card_from_str = fits.Card.fromstring(card_str)
+        assert card_from_str.keyword == 'SIMPLE'
+        assert card_from_str.value is True
+        assert card_from_bytes.keyword == card_from_str.keyword
+        assert card_from_bytes.value == card_from_str.value
+
+        # Test with more complex card (string value)
+        card_bytes2 = b"TELESCOP= 'HST     '           / telescope name"
+        card2 = fits.Card.fromstring(card_bytes2)
+        assert card2.keyword == 'TELESCOP'
+        assert card2.value == 'HST'
+
+        # Test with numeric value
+        card_bytes3 = b"NAXIS   =                    2 / number of axes"
+        card3 = fits.Card.fromstring(card_bytes3)
+        assert card3.keyword == 'NAXIS'
+        assert card3.value == 2
+
+    def test_header_fromstring_with_bytes(self):
+        """
+        Test that Header.fromstring accepts both str and bytes.
+        Regression test for issue where Header.fromstring did not accept
+        Python 3 bytes.
+        """
+        # Test with bytes (standard 80-char cards)
+        header_bytes = (
+            b"SIMPLE  =                    T / conforms to FITS standard              "
+            b"BITPIX  =                    8 / array data type                        "
+            b"NAXIS   =                    2 / number of axes                         "
+        )
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+        assert len(header_from_bytes) == 3
+        assert header_from_bytes['SIMPLE'] is True
+        assert header_from_bytes['BITPIX'] == 8
+        assert header_from_bytes['NAXIS'] == 2
+
+        # Test with str for comparison
+        header_str = (
+            "SIMPLE  =                    T / conforms to FITS standard              "
+            "BITPIX  =                    8 / array data type                        "
+            "NAXIS   =                    2 / number of axes                         "
+        )
+        header_from_str = fits.Header.fromstring(header_str)
+        assert len(header_from_str) == 3
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+
+        # Test with bytes and separator
+        header_bytes_sep = b"SIMPLE  =                    T\nBITPIX  =                    8\n"
+        header_sep = fits.Header.fromstring(header_bytes_sep, sep='\n')
+        assert len(header_sep) == 2
+        assert header_sep['SIMPLE'] is True
+        assert header_sep['BITPIX'] == 8
+
+    def test_header_fromfile_binary_mode(self):
+        """
+        Test that Header.fromfile works with files opened in binary mode.
+        This is mentioned in the issue as working, so this is a regression test.
+        """
+        # Create a simple header
+        h = fits.Header()
+        h['SIMPLE'] = (True, 'conforms to FITS standard')
+        h['BITPIX'] = (8, 'array data type')
+        h['NAXIS'] = (0, 'number of axes')
+
+        # Write to file
+        h.tofile(self.temp('test_binary.txt'))
+
+        # Read with binary mode
+        with open(self.temp('test_binary.txt'), 'rb') as f:
+            h_binary = fits.Header.fromfile(f)
+        assert h_binary['SIMPLE'] is True
+        assert h_binary['BITPIX'] == 8
+        assert h_binary['NAXIS'] == 0
+
+        # Read with text mode
+        with open(self.temp('test_binary.txt'), 'r') as f:
+            h_text = fits.Header.fromfile(f)
+        assert h_text['SIMPLE'] is True
+        assert h_text['BITPIX'] == 8
+        assert h_text['NAXIS'] == 0
