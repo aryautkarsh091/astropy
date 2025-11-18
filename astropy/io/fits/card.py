@@ -553,6 +553,11 @@ class Card(_Verify):
         card(s).
         """
 
+        # Accept both str and bytes (for Python 3 compatibility)
+        if isinstance(image, bytes):
+            from .util import decode_ascii
+            image = decode_ascii(image)
+
         card = cls()
         card._image = _pad(image)
         card._verified = False
