@@ -185,3 +185,77 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table with multiple header rows in RST format"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+""",
+    )
+
+
+def test_write_header_rows_multiple():
+    """Write a table with multiple header rows including name and unit"""
+    out = StringIO()
+    # Manually set units on the dat table for testing
+    dat["Col1"].info.unit = "m"
+    dat["Col2"].info.unit = None
+    dat["Col3"].info.unit = "s"
+    dat["Col4"].info.unit = "kg"
+
+    ascii.write(dat, out, Writer=ascii.RST, header_rows=["name", "unit"])
+
+    # Reset units to avoid affecting other tests
+    dat["Col1"].info.unit = None
+    dat["Col2"].info.unit = None
+    dat["Col3"].info.unit = None
+    dat["Col4"].info.unit = None
+
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+==== ========= ==== ====
+Col1      Col2 Col3 Col4
+   m              s   kg
+==== ========= ==== ====
+ 1.2   "hello"    1    a
+ 2.4 's worlds    2    2
+==== ========= ==== ====
+""",
+    )
+
+
+def test_read_header_rows():
+    """Read a table with multiple header rows in RST format"""
+    table = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].info.unit, "nm")
+    assert_equal(dat["response"].info.unit, "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
