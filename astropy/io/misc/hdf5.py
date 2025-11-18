@@ -57,7 +57,7 @@ def is_hdf5(origin, filepath, fileobj, *args, **kwargs):
     except ImportError:
         return False
     else:
-        return isinstance(args[0], (h5py.File, h5py.Group, h5py.Dataset))
+        return args and isinstance(args[0], (h5py.File, h5py.Group, h5py.Dataset))
 
 
 def read_table_hdf5(input, path=None, character_as_bytes=True):
