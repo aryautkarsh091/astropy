@@ -142,10 +142,14 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+        # and also float16
+        a4 = np.array([1., 2.], dtype=np.float16)
+        q4 = u.Quantity(a4, u.yr)
+        assert q4.dtype == a4.dtype
         # items stored as objects by numpy should be converted to float
         # by default
-        q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
-        assert q4.dtype == float
+        q5 = u.Quantity(decimal.Decimal('10.25'), u.m)
+        assert q5.dtype == float
 
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
@@ -333,6 +337,51 @@ class TestQuantityCreation:
         assert len(warning_lines) == 1
         assert warning_lines[0].category == AstropyWarning
         assert 'is not implemented' in str(warning_lines[0].message)
+
+    def test_float_dtypes_preserved(self):
+        """Test that all float dtypes are preserved, including float16.
+
+        Regression test for issue where float16 was being upgraded to float64.
+        """
+        # Test scalar multiplication with units for all float types
+        # float16
+        q16 = np.float16(1) * u.km
+        assert q16.dtype == np.float16, \
+            f"float16 scalar: expected dtype float16, got {q16.dtype}"
+
+        # float32
+        q32 = np.float32(1) * u.km
+        assert q32.dtype == np.float32, \
+            f"float32 scalar: expected dtype float32, got {q32.dtype}"
+
+        # float64
+        q64 = np.float64(1) * u.km
+        assert q64.dtype == np.float64, \
+            f"float64 scalar: expected dtype float64, got {q64.dtype}"
+
+        # float (default float, usually float64)
+        qf = np.float_(1) * u.km
+        assert qf.dtype == np.float_, \
+            f"float_ scalar: expected dtype float_, got {qf.dtype}"
+
+        # Test array multiplication with units for all float types
+        # float16 array
+        a16 = np.array([1., 2., 3.], dtype=np.float16)
+        qa16 = a16 * u.km
+        assert qa16.dtype == np.float16, \
+            f"float16 array: expected dtype float16, got {qa16.dtype}"
+
+        # float32 array
+        a32 = np.array([1., 2., 3.], dtype=np.float32)
+        qa32 = a32 * u.km
+        assert qa32.dtype == np.float32, \
+            f"float32 array: expected dtype float32, got {qa32.dtype}"
+
+        # float64 array
+        a64 = np.array([1., 2., 3.], dtype=np.float64)
+        qa64 = a64 * u.km
+        assert qa64.dtype == np.float64, \
+            f"float64 array: expected dtype float64, got {qa64.dtype}"
 
 
 class TestQuantityOperations:
