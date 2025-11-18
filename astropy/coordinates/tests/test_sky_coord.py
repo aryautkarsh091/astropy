@@ -1894,6 +1894,33 @@ def test_extra_attributes():
     assert sc3.obstime is None
 
 
+def test_subclass_property_error_message():
+    """
+    Test that AttributeError messages from properties in SkyCoord subclasses
+    correctly identify the missing attribute, not the property itself.
+
+    Regression test for issue where accessing a property that tries to access
+    a non-existent attribute would report the property as missing instead of
+    the actual missing attribute.
+    """
+    class CustomCoord(SkyCoord):
+        @property
+        def prop(self):
+            # This property tries to access a non-existent attribute
+            return self.random_attr
+
+    c = CustomCoord('00h42m30s', '+41d12m00s', frame='icrs')
+
+    # Accessing the property should raise an AttributeError mentioning
+    # 'random_attr' (the actual missing attribute), not 'prop' (the property)
+    with pytest.raises(AttributeError, match="random_attr"):
+        c.prop
+
+    # Verify that accessing a truly non-existent attribute still works correctly
+    with pytest.raises(AttributeError, match="nonexistent_attr"):
+        c.nonexistent_attr
+
+
 def test_apply_space_motion():
     # use this 12 year period because it's a multiple of 4 to avoid the quirks
     # of leap years while having 2 leap seconds in it
