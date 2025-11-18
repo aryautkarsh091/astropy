@@ -245,3 +245,85 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test mixed case commands
+    example_qdp_mixed = """
+    Read Serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test uppercase commands (should still work)
+    example_qdp_upper = """
+    READ SERR 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test lowercase terr command
+    example_qdp_terr = """
+    read terr 1
+    1 0.5 -0.3
+    """
+
+    # Test lowercase NO (missing data)
+    example_qdp_no = """
+    read serr 1 2
+    1 0.5 no 0.5
+    """
+
+    test_file = tmp_path / "test_lower.qdp"
+
+    # Test lowercase serr
+    with open(test_file, "w") as fp:
+        print(example_qdp_lower, file=fp)
+    t1 = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert "col1" in t1.colnames
+    assert "col1_err" in t1.colnames
+    assert "col2" in t1.colnames
+    assert "col2_err" in t1.colnames
+    assert t1["col1"][0] == 1
+    assert t1["col1_err"][0] == 0.5
+    assert t1["col2"][0] == 1
+    assert t1["col2_err"][0] == 0.5
+
+    # Test mixed case serr
+    with open(test_file, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+    t2 = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert "col1" in t2.colnames
+    assert "col1_err" in t2.colnames
+
+    # Test uppercase serr (regression test)
+    with open(test_file, "w") as fp:
+        print(example_qdp_upper, file=fp)
+    t3 = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert "col1" in t3.colnames
+    assert "col1_err" in t3.colnames
+
+    # Test lowercase terr
+    with open(test_file, "w") as fp:
+        print(example_qdp_terr, file=fp)
+    t4 = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert "col1" in t4.colnames
+    assert "col1_perr" in t4.colnames
+    assert "col1_nerr" in t4.colnames
+    assert t4["col1"][0] == 1
+    assert t4["col1_perr"][0] == 0.5
+    assert t4["col1_nerr"][0] == -0.3
+
+    # Test lowercase "no" for missing data
+    with open(test_file, "w") as fp:
+        print(example_qdp_no, file=fp)
+    t5 = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert "col1" in t5.colnames
+    assert "col2" in t5.colnames
+    assert t5["col1"][0] == 1
+    assert np.ma.is_masked(t5["col2"][0])
