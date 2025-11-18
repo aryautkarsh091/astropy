@@ -528,13 +528,36 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Handle different types of members
+            docstring_attr = None
+            if inspect.isfunction(val):
+                # Regular function or static method
+                docstring_attr = val
+            elif isinstance(val, property):
+                # Property descriptor - need to handle specially
+                # Properties have their own __doc__ attribute separate from fget
+                if val.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__doc__ = super_method.__doc__
+                            break
+                continue
+            elif isinstance(val, classmethod):
+                # Class method
+                docstring_attr = val.__func__
+            elif isinstance(val, staticmethod):
+                # Static method (stored as staticmethod object in dct)
+                docstring_attr = val.__func__
+
+            if docstring_attr is not None and docstring_attr.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
-                        val.__doc__ = super_method.__doc__
+                        docstring_attr.__doc__ = super_method.__doc__
                         break
 
         super().__init__(name, bases, dct)
