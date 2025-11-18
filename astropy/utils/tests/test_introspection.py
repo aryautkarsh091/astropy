@@ -73,3 +73,52 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_suffix():
+    """Test minversion with dev/rc version strings (issue with LooseVersion bug).
+
+    This test addresses the bug reported where LooseVersion fails with TypeError
+    when comparing versions like '1.14.3' >= '1.14dev'. The fix ensures proper
+    PEP 440-style version comparison where dev/alpha/beta/rc versions are
+    considered pre-releases that come before the final release.
+    """
+    from types import ModuleType
+
+    # Test case from the bug report: '1.14.3' >= '1.14dev'
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14')
+    assert not minversion(test_module, '1.15dev')
+    assert not minversion(test_module, '2.0dev')
+
+    # Test with various dev/rc versions - final releases come after dev
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')  # '1.14' final > '1.14dev' (dev is pre-release)
+    assert minversion(test_module, '1.13dev')
+
+    # Test with rc versions - final releases come after rc
+    test_module.__version__ = '1.14.1'
+    assert minversion(test_module, '1.14rc1')
+    assert minversion(test_module, '1.14.0rc2')
+    assert not minversion(test_module, '1.15rc1')
+
+    # Test with alpha/beta versions - final releases come after alpha/beta
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0alpha')
+    assert minversion(test_module, '2.0beta')
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b2')
+
+    # Test edge cases - 1.14.0 is same as 1.14 final
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14.0dev')
+
+    # Test inclusive=False
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+    assert minversion(test_module, '1.14.2', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)
+    assert not minversion(test_module, '1.14.4', inclusive=False)

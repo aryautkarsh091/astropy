@@ -139,10 +139,111 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
+    # Check if either version string contains prerelease indicators
+    # LooseVersion has bugs when comparing versions with dev/rc/alpha/beta strings
+    import re
+    prerelease_pattern = r'(dev|alpha|beta|rc|a\d|b\d)'
+    has_prerelease = (re.search(prerelease_pattern, str(have_version), re.IGNORECASE) or
+                      re.search(prerelease_pattern, str(version), re.IGNORECASE))
+
+    if not has_prerelease:
+        # Use LooseVersion for simple version comparisons without prerelease tags
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            pass  # Fall through to packaging/fallback
+
+    # For versions with prerelease tags, or if LooseVersion failed,
+    # use packaging or our custom fallback
+    # LooseVersion can fail when comparing versions with mixed int/str
+    # components (e.g., '1.14.3' >= '1.14dev'). This is a known bug:
+    # https://bugs.python.org/issue30272
+    try:
+        from packaging.version import parse as parse_version
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
+    except Exception:
+        # If packaging is not available or parsing fails, do a best-effort
+        # comparison by normalizing dev/rc suffixes to ensure consistent ordering
+        pass  # Continue to custom fallback below
+
+    # Custom fallback for version comparison
+    def normalize_version(v):
+        """
+        Normalize version string for comparison.
+
+        Returns a tuple of (numeric_parts, prerelease_tuple) where:
+        - numeric_parts is a tuple of integers for the numeric components
+        - prerelease_tuple is None for release versions, or a tuple for prereleases
+        """
+        # Split version into numeric and prerelease parts
+        match = re.match(r'^(\d+(?:\.\d+)*)(.*)', str(v))
+        if not match:
+            # Fallback for unparseable versions
+            return (tuple(), (0, str(v)))
+
+        numeric_part = match.group(1)
+        prerelease_part = match.group(2).strip('.-')
+
+        # Parse numeric components
+        numeric_tuple = tuple(int(x) for x in numeric_part.split('.'))
+
+        # Parse prerelease component
+        if not prerelease_part:
+            # No prerelease component means this is a final release
+            # Final releases sort after any prerelease with the same numeric part
+            prerelease_tuple = None
+        else:
+            # Extract prerelease info
+            prerelease_lower = prerelease_part.lower()
+            # Assign priority: dev < alpha/a < beta/b < rc/c < final (None)
+            if 'dev' in prerelease_lower:
+                priority = 0
+            elif 'alpha' in prerelease_lower or prerelease_lower.startswith('a'):
+                priority = 1
+            elif 'beta' in prerelease_lower or prerelease_lower.startswith('b'):
+                priority = 2
+            elif 'rc' in prerelease_lower or prerelease_lower.startswith('c'):
+                priority = 3
+            else:
+                priority = 4
+
+            # Extract any trailing number (e.g., 'rc1' -> 1)
+            num_match = re.search(r'(\d+)$', prerelease_part)
+            prerelease_num = int(num_match.group(1)) if num_match else 0
+
+            prerelease_tuple = (priority, prerelease_num, prerelease_lower)
+
+        # Return tuple that compares correctly: numeric first, then prerelease
+        # None for prerelease sorts after tuples (final > prerelease)
+        if prerelease_tuple is None:
+            return (numeric_tuple, (999999,))  # High value ensures final > prerelease
+        else:
+            return (numeric_tuple, prerelease_tuple)
+
+    have_parts = normalize_version(have_version)
+    want_parts = normalize_version(version)
+
+    # Pad the shorter numeric tuple with zeros to ensure proper comparison
+    # e.g., (1, 14) and (1, 14, 0) should be treated as equal
+    have_numeric, have_pre = have_parts
+    want_numeric, want_pre = want_parts
+    max_len = max(len(have_numeric), len(want_numeric))
+    have_numeric_padded = have_numeric + (0,) * (max_len - len(have_numeric))
+    want_numeric_padded = want_numeric + (0,) * (max_len - len(want_numeric))
+
+    have_parts = (have_numeric_padded, have_pre)
+    want_parts = (want_numeric_padded, want_pre)
+
     if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+        return have_parts >= want_parts
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        return have_parts > want_parts
 
 
 def find_current_module(depth=1, finddiff=False):
