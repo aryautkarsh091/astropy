@@ -112,6 +112,18 @@ def test_cstack():
                               [0, 0, 1]])
                     )
 
+    # Test with matrix inputs (ndarray) - regression test for nested compound models bug
+    left_matrix = np.array([[1, 1],
+                            [1, 1]], dtype=float)
+    right_matrix = np.array([[1, 0],
+                             [0, 1]], dtype=float)
+    result = _cstack(left_matrix, right_matrix)
+    expected = np.array([[1, 1, 0, 0],
+                         [1, 1, 0, 0],
+                         [0, 0, 1, 0],
+                         [0, 0, 0, 1]])
+    assert_allclose(result, expected)
+
 
 def test_arith_oper():
     # Models as inputs
@@ -148,3 +160,60 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """Test that nested compound models compute separability correctly.
+
+    This is a regression test for a bug where nested compound models
+    would not compute separability correctly. The bug was in the _cstack
+    function which was setting all values to 1 instead of copying the
+    matrix values when the right operand was already a matrix.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test the simple compound model first
+    result_cm = separability_matrix(cm)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(result_cm, expected_cm)
+
+    # Create non-nested version: Pix2Sky_TAN() & Linear1D(10) & Linear1D(5)
+    # This creates ((Pix2Sky_TAN() & Linear1D(10)) & Linear1D(5))
+    non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_non_nested = separability_matrix(non_nested)
+    expected = np.array([[True,  True, False, False],
+                         [True,  True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(result_non_nested, expected)
+
+    # Create nested version: Pix2Sky_TAN() & cm
+    # This should give the same result as the non-nested version
+    nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested)
+    assert_allclose(result_nested, expected,
+                    err_msg="Nested compound model separability does not match non-nested version")
+
+    # Test with different model combinations
+    # Test cm on the left side
+    nested_left = cm & models.Pix2Sky_TAN()
+    result_nested_left = separability_matrix(nested_left)
+    expected_left = np.array([[True, False, False, False],
+                              [False, True, False, False],
+                              [False, False, True, True],
+                              [False, False, True, True]])
+    assert_allclose(result_nested_left, expected_left)
+
+    # Test with more complex nesting: (Linear1D & Linear1D) & (Linear1D & Linear1D)
+    cm2 = models.Linear1D(3) & models.Linear1D(4)
+    nested_both = cm & cm2
+    result_nested_both = separability_matrix(nested_both)
+    expected_both = np.array([[True, False, False, False],
+                              [False, True, False, False],
+                              [False, False, True, False],
+                              [False, False, False, True]])
+    assert_allclose(result_nested_both, expected_both)
