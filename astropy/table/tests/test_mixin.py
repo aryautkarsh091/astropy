@@ -5,6 +5,7 @@
 import copy
 import pickle
 from io import StringIO
+import warnings
 
 import pytest
 import numpy as np
@@ -712,9 +713,12 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # Suppress FutureWarning about automatic conversion to NdarrayMixin
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="Automatic conversion of structured arrays", category=FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +761,37 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured array to a table raises a FutureWarning
+    about the automatic conversion to NdarrayMixin.
+    """
+    a = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test warning during Table initialization
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays to NdarrayMixin is deprecated"):
+        t = Table([a], names=['col'])
+    assert isinstance(t['col'], NdarrayMixin)
+
+    # Test warning when adding as new column
+    t2 = Table()
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays to NdarrayMixin is deprecated"):
+        t2['col'] = a
+    assert isinstance(t2['col'], NdarrayMixin)
+
+    # Test that wrapping in Column avoids the warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t3 = Table([Column(a)], names=['col'])
+        assert isinstance(t3['col'], Column)
+
+    # Test that wrapping in NdarrayMixin avoids the warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t4 = Table([NdarrayMixin(a)], names=['col'])
+        assert isinstance(t4['col'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
