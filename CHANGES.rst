@@ -235,6 +235,9 @@ astropy.uncertainty
 astropy.units
 ^^^^^^^^^^^^^
 
+- Fixed ``Quantity`` to preserve the ``float16`` dtype instead of
+  automatically upgrading it to ``float64``. [#6839]
+
 astropy.utils
 ^^^^^^^^^^^^^
 
