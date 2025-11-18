@@ -139,10 +139,97 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Check if either version contains pre-release indicators
+    # LooseVersion has bugs handling these, so use fallback comparison
+    import re
+    prerelease_pattern = r'(dev|alpha|beta|rc|a|b)\d*'
+    has_prerelease = (re.search(prerelease_pattern, str(have_version), re.IGNORECASE) or
+                      re.search(prerelease_pattern, str(version), re.IGNORECASE))
+
+    if not has_prerelease:
+        # Use LooseVersion for normal version strings (safer, well-tested)
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            # Fall through to manual comparison
+            has_prerelease = True
+
+    if has_prerelease:
+        # LooseVersion has a bug comparing versions with mixed int/str components
+        # (e.g., '1.14.3' vs '1.14dev'). Fall back to string-based comparison.
+        # This handles cases like comparing '1.14.3' >= '1.14dev' which should be True
+        # Parse versions manually for comparison
+        def parse_version_parts(v):
+            """Parse version string into comparable parts."""
+            # Split on dots and non-alphanumeric boundaries
+            parts = re.split(r'(\d+|[a-zA-Z]+)', str(v))
+            # Filter empty strings and convert digits to integers
+            parsed = []
+            for part in parts:
+                if part and part not in '.,-_':
+                    if part.isdigit():
+                        parsed.append(int(part))
+                    elif part.isalpha():
+                        # Convert alpha parts to lowercase for comparison
+                        # dev, alpha, beta, rc are pre-release indicators
+                        parsed.append(part.lower())
+            return parsed
+
+        have_parts = parse_version_parts(have_version)
+        need_parts = parse_version_parts(version)
+
+        # Compare the parsed parts
+        # Pre-release versions (with alpha suffixes like 'dev', 'alpha', 'rc') come before
+        # the release version. E.g., 1.14dev < 1.14 < 1.14.1
+        min_len = min(len(have_parts), len(need_parts))
+
+        for i in range(min_len):
+            have_part = have_parts[i]
+            need_part = need_parts[i]
+
+            # If both are same type, compare directly
+            if type(have_part) == type(need_part):
+                if have_part < need_part:
+                    return False if inclusive else False
+                elif have_part > need_part:
+                    return True
+                # Equal, continue to next part
+            # If types differ, string (pre-release) comes before number (release)
+            elif isinstance(have_part, str) and isinstance(need_part, int):
+                # have_version is pre-release (e.g., '1.14dev'), need is release (e.g., '1.14.3')
+                return False
+            elif isinstance(have_part, int) and isinstance(need_part, str):
+                # have_version is release (e.g., '1.14.3'), need is pre-release (e.g., '1.14dev')
+                return True
+
+        # All compared parts are equal up to min_len, check remaining parts
+        if len(have_parts) == len(need_parts):
+            return inclusive  # Exactly equal
+        elif len(have_parts) > len(need_parts):
+            # have_version has more parts (e.g., '1.14.3' vs '1.14' or '1.14.3' vs '1.14dev')
+            # If the next part in have_version is a string (pre-release), then have < need
+            # e.g., '1.14dev' < '1.14' (but we already handled this above)
+            # Otherwise, have > need, e.g., '1.14.3' > '1.14'
+            next_have_part = have_parts[min_len]
+            if isinstance(next_have_part, str):
+                # have_version is a pre-release (e.g., '1.14.0dev' vs '1.14')
+                return False
+            else:
+                # have_version has additional numeric parts (e.g., '1.14.3' vs '1.14')
+                return True
+        else:
+            # need_version has more parts (e.g., '1.14' vs '1.14.3' or '1.14' vs '1.14dev')
+            next_need_part = need_parts[min_len]
+            if isinstance(next_need_part, str):
+                # need_version is a pre-release (e.g., '1.14' vs '1.14dev')
+                # So have_version (release '1.14') > need_version (pre-release '1.14dev')
+                return True
+            else:
+                # need_version has additional numeric parts (e.g., '1.14' vs '1.14.3')
+                return False
 
 
 def find_current_module(depth=1, finddiff=False):
