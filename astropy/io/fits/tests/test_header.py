@@ -2329,6 +2329,44 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_fromstring_with_bytes(self):
+        """Test that Card.fromstring and Header.fromstring accept bytes."""
+        # Test Card.fromstring with bytes
+        card_str = "NAXIS   =                    2 / number of data axes                            "
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+        # Test Header.fromstring with bytes
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   16 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+
+        # Test with separator
+        header_str_sep = "SIMPLE  =                    T\nBITPIX  =                   16\n"
+        header_bytes_sep = header_str_sep.encode('ascii')
+
+        header_from_str_sep = fits.Header.fromstring(header_str_sep, sep='\n')
+        header_from_bytes_sep = fits.Header.fromstring(header_bytes_sep, sep='\n')
+
+        assert header_from_str_sep['SIMPLE'] == header_from_bytes_sep['SIMPLE']
+        assert header_from_str_sep['BITPIX'] == header_from_bytes_sep['BITPIX']
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
