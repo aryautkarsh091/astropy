@@ -1226,6 +1226,43 @@ def test_arithmetics_mask_func():
         nd1.add(nd2, handle_mask=mask_sad_func, fun=1)
 
 
+def test_arithmetics_handle_mask_with_None_operand():
+    """Test that handle_mask works correctly when one operand has no mask.
+
+    Regression test for issue where operations with handle_mask=np.bitwise_or
+    would fail when one operand had a mask and the other didn't.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test case 1: multiply mask by constant (mask * no mask)
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test case 2: multiply mask by no mask (mask * no mask)
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test case 3: multiply no mask by mask (no mask * mask)
+    result = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test case 4: add mask by constant (mask + no mask)
+    result = nref_mask.add(5., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test case 5: subtract mask by no mask (mask - no mask)
+    result = nref_mask.subtract(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test case 6: divide no mask by mask (no mask / mask)
+    result = nref_nomask.divide(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
