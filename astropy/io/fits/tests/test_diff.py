@@ -923,3 +923,39 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Test that comparing VLA (variable-length array) tables to themselves
+    reports no differences. This is a regression test for a bug where
+    Q-format VLAs were not properly handled.
+
+    See https://github.com/astropy/astropy/issues/xxxxx
+    """
+    path1 = tmp_path / "test_vla.fits"
+
+    # Test Q-format VLA (the original bug case)
+    col_q = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    hdu_q.writeto(path1, overwrite=True)
+
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "Q-format VLA table should be identical to itself"
+
+    # Test P-format VLA (should also work)
+    col_p = Column('b', format='PD', array=[[1.0], [2.0, 3.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path1, overwrite=True)
+
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "P-format VLA table should be identical to itself"
+
+    # Test with mixed VLA formats
+    col_q2 = Column('c', format='QI', array=[[1, 2], [3]])
+    col_p2 = Column('d', format='PJ', array=[[4], [5, 6, 7]])
+    hdu_mixed = BinTableHDU.from_columns([col_q2, col_p2])
+    hdu_mixed.writeto(path1, overwrite=True)
+
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "Mixed VLA format table should be identical to itself"
