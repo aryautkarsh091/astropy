@@ -245,3 +245,68 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase READ SERR
+    example_lowercase = """
+read serr 1 2
+1 0.5 1 0.5
+"""
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_lowercase)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        t = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    # Check that the table has the expected columns with errors
+    assert "col1" in t.colnames
+    assert "col1_err" in t.colnames
+    assert "col2" in t.colnames
+    assert "col2_err" in t.colnames
+    assert np.allclose(t["col1"], [1])
+    assert np.allclose(t["col1_err"], [0.5])
+    assert np.allclose(t["col2"], [1])
+    assert np.allclose(t["col2_err"], [0.5])
+
+
+def test_mixed_case_commands(tmp_path):
+    """Test various case combinations for QDP commands."""
+    # Test mixed case variations
+    test_cases = [
+        "READ TERR 1",  # Uppercase (original)
+        "read terr 1",  # All lowercase
+        "Read Terr 1",  # Title case
+        "ReAd TeRr 1",  # Mixed case
+        "READ serr 2",  # Mixed SERR
+        "read SERR 2",  # Mixed READ
+    ]
+
+    for i, command in enumerate(test_cases):
+        example_qdp = f"""
+{command}
+53000.5 0.25 -0.5 1.5
+54000.5 1.25 -1.5 2.5
+"""
+        test_file = tmp_path / f"test_case_{i}.qdp"
+        with open(test_file, "w") as fp:
+            fp.write(example_qdp)
+
+        with pytest.warns(AstropyUserWarning):
+            t = Table.read(test_file, format="ascii.qdp")
+
+        # Check that the table was read correctly
+        assert len(t) == 2
+        # Should have 2 data columns + 2 error columns (terr or serr)
+        if "terr" in command.lower():
+            assert len(t.colnames) == 4  # col1, col1_perr, col1_nerr, col2
+        elif "serr" in command.lower():
+            assert len(t.colnames) == 4  # col1, col2, col2_err
