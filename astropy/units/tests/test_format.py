@@ -140,6 +140,40 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple consecutive divisions in CDS format are parsed correctly.
+
+    Regression test for issue where consecutive divisions like a/b/c were being
+    parsed as a/(b/c) instead of (a/b)/c = a/(b*c).
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test three consecutive divisions
+    unit1 = u.Unit("J/m/s", format="cds")
+    expected1 = u.J / (u.m * u.s)
+    assert unit1 == expected1
+
+    # Test four consecutive divisions
+    unit2 = u.Unit("J/m/s/kpc2", format="cds")
+    expected2 = u.J / (u.m * u.s * u.kpc**2)
+    assert unit2 == expected2
+
+    # Test with scale factor (positive exponent)
+    unit3 = u.Unit("10+3J/m/s/kpc2", format="cds")
+    expected3 = 1000 * u.J / (u.m * u.s * u.kpc**2)
+    assert unit3 == expected3
+
+    # Test with scale factor (negative exponent)
+    unit4 = u.Unit("10-7J/s/kpc2", format="cds")
+    expected4 = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert unit4 == expected4
+
+    # Test leading division
+    unit5 = u.Unit("/m/s", format="cds")
+    expected5 = 1 / (u.m * u.s)
+    assert unit5 == expected5
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(
