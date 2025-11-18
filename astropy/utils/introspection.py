@@ -6,6 +6,7 @@
 import inspect
 import types
 import importlib
+import re
 from distutils.version import LooseVersion
 
 
@@ -139,10 +140,37 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion raises a TypeError when strings like dev, rc1 are part
+        # of the version number and one version has more numeric parts than
+        # the other. Match the dotted numbers only. Regex taken from PEP440,
+        # https://www.python.org/dev/peps/pep-0440/, Appendix B
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+        # Extract numeric version from have_version
+        m_have = re.match(expr, str(have_version))
+        if m_have:
+            have_version_numeric = m_have.group(0)
+        else:
+            have_version_numeric = str(have_version)
+
+        # Extract numeric version from version
+        m_version = re.match(expr, str(version))
+        if m_version:
+            version_numeric = m_version.group(0)
+        else:
+            version_numeric = str(version)
+
+        # Try comparison again with numeric-only versions
+        if inclusive:
+            return LooseVersion(have_version_numeric) >= LooseVersion(version_numeric)
+        else:
+            return LooseVersion(have_version_numeric) > LooseVersion(version_numeric)
 
 
 def find_current_module(depth=1, finddiff=False):
