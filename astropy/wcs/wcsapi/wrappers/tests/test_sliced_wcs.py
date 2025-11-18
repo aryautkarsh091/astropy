@@ -899,3 +899,66 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test world_to_pixel for SlicedLowLevelWCS when there's a non-trivial PC matrix
+    that couples spatial and spectral dimensions.
+
+    Regression test for https://github.com/astropy/astropy/issues/...
+    """
+    # Create a 3D WCS with coupled dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,
+        'CRPIX2': (ny + 1) / 2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,  # Coupling between spatial Y and spectral
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test unsliced WCS world_to_pixel
+    from astropy.wcs.utils import wcs_to_celestial_frame
+    pt = SkyCoord(Tx=0*u.arcsec, Ty=0*u.arcsec,
+                  frame=wcs_to_celestial_frame(fits_wcs))
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel(pt, 1.05*u.angstrom)
+
+    # Test sliced WCS world_to_pixel (slicing at first wavelength)
+    from astropy.wcs.wcsapi import HighLevelWCSWrapper
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+    hl_sliced_wcs = HighLevelWCSWrapper(ll_sliced_wcs)
+    px_sliced, py_sliced = hl_sliced_wcs.world_to_pixel(pt)
+
+    # The sliced WCS should give the same spatial pixel coordinates
+    # as the full WCS for the same world coordinates
+    assert_allclose(px_sliced, px_full, rtol=1e-6)
+    assert_allclose(py_sliced, py_full, rtol=1e-6)
+
+    # Also verify that pixel_to_world still works correctly
+    world_from_sliced = hl_sliced_wcs.pixel_to_world(px_full, py_full)
+    world_from_full = fits_wcs.pixel_to_world(px_full, py_full, pz_full)
+
+    # Check that the spatial coordinates match
+    assert_allclose(world_from_sliced.Tx.arcsec, world_from_full[0].Tx.arcsec, rtol=1e-6)
+    assert_allclose(world_from_sliced.Ty.arcsec, world_from_full[0].Ty.arcsec, rtol=1e-6)

@@ -244,17 +244,76 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
-        world_arrays_new = []
-        iworld_curr = -1
-        for iworld in range(self._wcs.world_n_dim):
-            if iworld in self._world_keep:
-                iworld_curr += 1
-                world_arrays_new.append(world_arrays[iworld_curr])
-            else:
-                world_arrays_new.append(1.)
 
-        world_arrays_new = np.broadcast_arrays(*world_arrays_new)
-        pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
+        # Check if there are any dropped world dimensions that are correlated
+        # with kept pixel dimensions
+        has_correlated_dropped = False
+        for iworld in range(self._wcs.world_n_dim):
+            if iworld not in self._world_keep:
+                # Check if this dropped world dimension is correlated with any kept pixel dimension
+                if np.any(self._wcs.axis_correlation_matrix[iworld, self._pixel_keep]):
+                    has_correlated_dropped = True
+                    break
+
+        # If we have correlated dropped dimensions, we need to iteratively solve
+        # for the correct world coordinates
+        if has_correlated_dropped:
+            # Start with an initial guess for the pixel coordinates
+            # Determine the shape of the output from the input world arrays
+            world_arrays_bcast = np.broadcast_arrays(*world_arrays)
+            output_shape = world_arrays_bcast[0].shape
+
+            # Use zeros as initial guess, with the correct shape
+            if output_shape:
+                pixel_guess = [np.zeros(output_shape) for _ in range(len(self._pixel_keep))]
+            else:
+                pixel_guess = [0.0] * len(self._pixel_keep)
+
+            # Iterate to find the correct solution
+            for iteration in range(10):  # Max 10 iterations
+                # Compute world coordinates for dropped dimensions using current pixel guess
+                world_coords_all = self._pixel_to_world_values_all(*pixel_guess)
+
+                # Build complete world coordinate arrays
+                world_arrays_new = []
+                iworld_curr = -1
+                for iworld in range(self._wcs.world_n_dim):
+                    if iworld in self._world_keep:
+                        iworld_curr += 1
+                        world_arrays_new.append(world_arrays[iworld_curr])
+                    else:
+                        world_arrays_new.append(world_coords_all[iworld])
+
+                world_arrays_new = np.broadcast_arrays(*world_arrays_new)
+                pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
+
+                # Extract pixel values for kept dimensions
+                pixel_new = [pixel_arrays[ip] for ip in self._pixel_keep]
+
+                # Check for convergence
+                converged = all(np.allclose(pn, pg, rtol=1e-10, atol=1e-10)
+                               for pn, pg in zip(pixel_new, pixel_guess))
+                if converged:
+                    break
+
+                pixel_guess = pixel_new
+        else:
+            # Original logic for uncorrelated dimensions
+            world_arrays_new = []
+            iworld_curr = -1
+            for iworld in range(self._wcs.world_n_dim):
+                if iworld in self._world_keep:
+                    iworld_curr += 1
+                    world_arrays_new.append(world_arrays[iworld_curr])
+                else:
+                    # For uncorrelated dropped dimensions, compute world coordinate at pixel 0
+                    if not hasattr(self, '_dropped_world_coords_cache'):
+                        self._dropped_world_coords_cache = self._pixel_to_world_values_all(
+                            *[0] * len(self._pixel_keep))
+                    world_arrays_new.append(self._dropped_world_coords_cache[iworld])
+
+            world_arrays_new = np.broadcast_arrays(*world_arrays_new)
+            pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
 
         for ipixel in range(self._wcs.pixel_n_dim):
             if isinstance(self._slices_pixel[ipixel], slice) and self._slices_pixel[ipixel].start is not None:
