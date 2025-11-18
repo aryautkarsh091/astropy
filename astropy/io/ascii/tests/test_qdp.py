@@ -245,3 +245,76 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test mixed case commands
+    example_qdp_mixed = """
+    Read Serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test uppercase commands (original behavior)
+    example_qdp_upper = """
+    READ SERR 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test with terr as well
+    example_qdp_terr_lower = """
+    read terr 1
+    read serr 2
+    1 0.5 -0.3 2 0.1
+    """
+
+    test_file_lower = tmp_path / "test_lower.qdp"
+    test_file_mixed = tmp_path / "test_mixed.qdp"
+    test_file_upper = tmp_path / "test_upper.qdp"
+    test_file_terr = tmp_path / "test_terr.qdp"
+
+    with open(test_file_lower, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    with open(test_file_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    with open(test_file_upper, "w") as fp:
+        print(example_qdp_upper, file=fp)
+
+    with open(test_file_terr, "w") as fp:
+        print(example_qdp_terr_lower, file=fp)
+
+    # All should read successfully
+    with pytest.warns(UserWarning):
+        t_lower = Table.read(test_file_lower, format="ascii.qdp")
+    with pytest.warns(UserWarning):
+        t_mixed = Table.read(test_file_mixed, format="ascii.qdp")
+    with pytest.warns(UserWarning):
+        t_upper = Table.read(test_file_upper, format="ascii.qdp")
+    with pytest.warns(UserWarning):
+        t_terr = Table.read(test_file_terr, format="ascii.qdp", names=["a", "b"])
+
+    # Verify the data is read correctly
+    assert len(t_lower) == 1
+    assert len(t_lower.colnames) == 3  # col1, col1_err, col2, col2_err -> but errors combined
+    assert t_lower["col1"][0] == 1
+    assert t_lower["col1_err"][0] == 0.5
+    assert t_lower["col2"][0] == 1
+    assert t_lower["col2_err"][0] == 0.5
+
+    # All three should produce the same result
+    assert np.allclose(t_lower["col1"], t_mixed["col1"])
+    assert np.allclose(t_lower["col1"], t_upper["col1"])
+
+    # Verify terr works with lowercase
+    assert len(t_terr) == 1
+    assert "a_perr" in t_terr.colnames
+    assert "a_nerr" in t_terr.colnames
+    assert "b_err" in t_terr.colnames
