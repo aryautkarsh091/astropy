@@ -1299,6 +1299,30 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try using Python's str() representation, which is often more
+    # compact while still being accurate
+    value_str = str(value)
+
+    # Normalize the exponential notation to use uppercase 'E'
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Check if str() representation is suitable (fits in 20 chars and has decimal point)
+    # Special case: inf and nan don't have decimal points but should still use str()
+    is_special = value_str.upper() in ("INF", "-INF", "NAN")
+    if len(value_str) <= 20 and (is_special or "." in value_str or "E" in value_str):
+        # Normalize exponent padding if present
+        if "E" in value_str:
+            significand, exponent = value_str.split("E")
+            if exponent[0] in ("+", "-"):
+                sign = exponent[0]
+                exponent = exponent[1:]
+            else:
+                sign = ""
+            value_str = f"{significand}E{sign}{int(exponent):02d}"
+        return value_str
+
+    # If str() doesn't work (too long or no decimal point), fall back to .16G format
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
