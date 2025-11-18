@@ -667,7 +667,24 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            if converter:
+                try:
+                    arrays.append(converter(input_))
+                except (ValueError, TypeError) as exc:
+                    # If the converter cannot handle the input (e.g., a duck-typed
+                    # array that is not recognized by the converter), return
+                    # NotImplemented to allow the other operand's reflected
+                    # operation (__radd__, __rmul__, etc.) to be tried.
+                    # However, we need to be careful not to suppress legitimate
+                    # errors like UnitConversionError which inherit from ValueError.
+                    if isinstance(exc, (UnitConversionError, UnitTypeError)):
+                        # This is a legitimate unit incompatibility, re-raise it
+                        raise
+                    # Otherwise, this is likely a duck-typed array that cannot
+                    # be handled by the converter
+                    return NotImplemented
+            else:
+                arrays.append(input_)
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
