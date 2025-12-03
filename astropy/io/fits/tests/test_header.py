@@ -147,6 +147,46 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_value_card_uses_minimal_representation(self):
+        """
+        Test that Card uses minimal float representation to avoid unnecessary
+        comment truncation. Regression test for issue where 0.009125 was
+        formatted as 0.009124999999999999.
+        """
+        # Test the specific case from the issue report
+        value = 0.009125
+        keyword = 'ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create the card - should not produce a warning about truncation
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The value should be represented as "0.009125" not "0.009124999999999999"
+        card_str = str(c)
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Test several other cases where minimal representation should be used
+        test_cases = [
+            (1.5, '1.5'),
+            (0.25, '0.25'),
+            (123.456, '123.456'),
+            (0.1, '0.1'),
+            (2.0, '2.0'),
+        ]
+
+        for value, expected_repr in test_cases:
+            c = fits.Card('TEST', value, 'test comment')
+            card_str = str(c)
+            # Check that the expected representation is in the card
+            assert expected_repr in card_str, (
+                f"Expected '{expected_repr}' in card for value {value}, "
+                f"but got: {card_str}"
+            )
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
