@@ -923,3 +923,57 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables():
+    """
+    Test that FITSDiff correctly identifies identical files with VLA columns.
+    Regression test for issue where VLA (variable-length array) columns with
+    'Q' format were incorrectly reported as different when comparing a file
+    to itself.
+    """
+    # Test with Q format (64-bit VLA descriptors)
+    col_q = fits.Column('a', format='QD', array=[[0], [0, 0]])
+    hdu_q = fits.BinTableHDU.from_columns([col_q])
+
+    # Test with P format (32-bit VLA descriptors)
+    col_p = fits.Column('b', format='PD', array=[[1.0, 2.0], [3.0]])
+    hdu_p = fits.BinTableHDU.from_columns([col_p])
+
+    # Compare the HDUs to themselves
+    diff_q = TableDataDiff(hdu_q.data, hdu_q.data)
+    diff_p = TableDataDiff(hdu_p.data, hdu_p.data)
+
+    assert diff_q.identical, "Q format VLA column should be identical to itself"
+    assert diff_p.identical, "P format VLA column should be identical to itself"
+
+    # Also test with FITSDiff on actual files
+    import tempfile
+    import os
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        filepath = os.path.join(tmpdir, 'test_vla.fits')
+        hdu_q.writeto(filepath, overwrite=True)
+
+        diff = FITSDiff(filepath, filepath)
+        assert diff.identical, "File with Q format VLA should be identical to itself"
+
+
+def test_vla_tables_with_tolerance():
+    """
+    Test that FITSDiff correctly compares VLA columns with tolerance parameters.
+    """
+    # Create two VLA columns with slightly different values
+    col_a = fits.Column('a', format='QD', array=[[1.0, 2.0], [3.0, 4.0, 5.0]])
+    col_b = fits.Column('a', format='QD', array=[[1.0001, 2.0001], [3.0, 4.0, 5.0001]])
+
+    hdu_a = fits.BinTableHDU.from_columns([col_a])
+    hdu_b = fits.BinTableHDU.from_columns([col_b])
+
+    # Without tolerance, should find differences
+    diff_no_tol = TableDataDiff(hdu_a.data, hdu_b.data, rtol=0.0, atol=0.0)
+    assert not diff_no_tol.identical, "VLA columns with small differences should not be identical without tolerance"
+
+    # With tolerance, should be identical
+    diff_with_tol = TableDataDiff(hdu_a.data, hdu_b.data, rtol=0.01, atol=0.0)
+    assert diff_with_tol.identical, "VLA columns with small differences should be identical with sufficient tolerance"

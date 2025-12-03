@@ -1449,16 +1449,29 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+            elif "P" in col.format or "Q" in col.format:
+                # Variable length arrays - compare element by element
+                # Check if tolerance-based comparison is needed
+                if self.rtol != 0.0 or self.atol != 0.0:
+                    diffs = (
+                        [
+                            idx
+                            for idx in range(len(arra))
+                            if not np.allclose(
+                                arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol,
+                                equal_nan=True
+                            )
+                        ],
+                    )
+                else:
+                    # Use array_equal for exact comparison (handles all dtypes correctly)
+                    diffs = (
+                        [
+                            idx
+                            for idx in range(len(arra))
+                            if not np.array_equal(arra[idx], arrb[idx])
+                        ],
+                    )
             else:
                 diffs = np.where(arra != arrb)
 
