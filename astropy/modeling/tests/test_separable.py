@@ -148,3 +148,43 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested CompoundModels compute separability correctly.
+
+    This is a regression test for a bug where nested CompoundModels
+    (e.g., Pix2Sky_TAN() & (Linear1D(10) & Linear1D(5))) produced
+    incorrect separability matrices compared to the equivalent flat
+    compound model (e.g., Pix2Sky_TAN() & Linear1D(10) & Linear1D(5)).
+
+    The bug was in the _cstack function which incorrectly set all values
+    to 1 when the right operand was an array (i.e., from a nested compound),
+    instead of copying the array values.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The separability matrix should be diagonal (separable inputs/outputs)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create a more complex compound model without nesting
+    complex_flat = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create the same model but with nesting
+    complex_nested = models.Pix2Sky_TAN() & cm
+
+    # Both should produce the same separability matrix
+    # Pix2Sky_TAN: 2 inputs -> 2 outputs (coupled)
+    # Linear1D(10): 1 input -> 1 output (independent)
+    # Linear1D(5): 1 input -> 1 output (independent)
+    expected = np.array([[True,  True,  False, False],
+                         [True,  True,  False, False],
+                         [False, False, True,  False],
+                         [False, False, False, True]])
+
+    assert_allclose(separability_matrix(complex_flat), expected)
+    assert_allclose(separability_matrix(complex_nested), expected)
