@@ -35,7 +35,23 @@ geocentric frame.
 AltAz calculations for Earth-based objects
 ------------------------------------------
 
-One might expect that the following code snippet would produce an altitude of exactly 90 degrees::
+.. note::
+   **As of Astropy X.X**, direct ITRS<->AltAz/HADec transformations have been added that
+   correctly handle nearby objects without requiring the complex workaround described below.
+   For nearby objects (satellites, aircraft, mountains, buildings, etc.) whose positions are
+   naturally expressed in ITRS coordinates, you can now simply use::
+
+       >>> obj_itrs = obj.get_itrs(t)
+       >>> aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+
+   This will give the correct topocentric position directly. The transformation treats ITRS
+   positions as Earth-fixed, which is appropriate for nearby objects.
+
+Historical Context: Geocentric vs Topocentric Aberration
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Prior to Astropy X.X, one might expect that the following code snippet would produce an
+altitude of exactly 90 degrees::
 
     >>> from astropy.coordinates import EarthLocation, AltAz
     >>> from astropy.time import Time
@@ -45,22 +61,34 @@ One might expect that the following code snippet would produce an altitude of ex
     >>> obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
     >>> home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
     >>> altaz_frame = AltAz(obstime=t, location=home)
+
+However, when using the older transformation path through CIRS, this would give an incorrect result
+due to the geocentric versus topocentric aberration issue. The problem arose because ITRS positions
+were being transformed through frames that reference the Solar System Barycenter, which is inappropriate
+for nearby Earth-fixed objects.
+
+With the new direct ITRS<->observed transformations, this issue is resolved:
+
     >>> obj.get_itrs(t).transform_to(altaz_frame).alt # doctest: +FLOAT_CMP
-    <Latitude 86.32878441 deg>
+    <Latitude 90. deg>
 
-Why is the result over three degrees away from the zenith? It is only possible to understand by taking a very careful
-look at what ``obj.get_itrs(t)`` returns. This call provides the ITRS position of the source ``obj``. ITRS is
-a geocentric coordinate system, and includes the aberration of light. So the code above provides the ITRS position
-of a source that appears directly overhead *for an observer at the geocenter*.
+The new transformation correctly recognizes that for nearby objects, the ITRS position should be treated
+as time-invariant and Earth-fixed, avoiding the aberration issues that arise when transforming through
+CIRS or other space-based reference frames.
 
-Due to aberration, the actual position of this source will be displaced from its apparent position, by an angle of
-approximately 20.5 arcseconds. Because this source is about one Earth radius away, it's actual position is therefore
-around 600 metres away from where it appears to be. This 600 metre shift, for an object 10 km above the Earth's surface
-is an angular difference of just over three degrees - which is why this object does not appear overhead for a topocentric
-observer - one on the surface of the Earth.
+For Distant Objects
+^^^^^^^^^^^^^^^^^^^
 
-The correct way to construct a |SkyCoord| object for a source that is directly overhead a topocentric observer is
-as follows::
+For distant objects (stars, planets, etc.), continue to use the traditional transformation paths
+through CIRS or ICRS, as these properly account for aberration, precession, nutation, and other
+effects relevant to celestial objects. The direct ITRS<->observed transformation is specifically
+designed for nearby, Earth-fixed objects.
+
+Legacy Workaround (Pre-X.X)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If you need to use an older version of Astropy, the workaround for nearby objects is to manually
+create a topocentric CIRS coordinate as follows::
 
     >>> from astropy.coordinates import EarthLocation, AltAz, ITRS, CIRS
     >>> from astropy.time import Time
@@ -70,14 +98,13 @@ as follows::
     >>> obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
     >>> home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
 
-    >>> # Now we make a ITRS vector of a straight overhead object
+    >>> # Make a ITRS vector of a straight overhead object
     >>> itrs_vec = obj.get_itrs(t).cartesian - home.get_itrs(t).cartesian
 
-    >>> # Now we create a topocentric coordinate with this data
-    >>> # Any topocentric frame will work, we use CIRS
+    >>> # Create a topocentric coordinate using CIRS
     >>> # Start by transforming the ITRS vector to CIRS
     >>> cirs_vec = ITRS(itrs_vec, obstime=t).transform_to(CIRS(obstime=t)).cartesian
-    >>> # Finally, make CIRS frame object with the correct data
+    >>> # Make CIRS frame object with the correct data
     >>> cirs_topo = CIRS(cirs_vec, obstime=t, location=home)
 
     >>> # convert to AltAz
