@@ -140,6 +140,52 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple divisions in CDS format are parsed correctly.
+    Regression test for issue where units like "J/m/s/kpc2" were incorrectly
+    parsed due to right-associative division.
+    """
+    # Test case 1: J/m/s/kpc2 should be J / (m * s * kpc^2)
+    unit1 = u.Unit("J/m/s/kpc2", format="cds")
+    assert len(unit1.bases) == 4
+    assert str(unit1.bases[0]) == "J"
+    assert str(unit1.bases[1]) == "m"
+    assert str(unit1.bases[2]) == "s"
+    assert str(unit1.bases[3]) == "kpc"
+    assert unit1.powers[0] == 1  # J in numerator
+    assert unit1.powers[1] == -1  # m in denominator
+    assert unit1.powers[2] == -1  # s in denominator
+    assert unit1.powers[3] == -2  # kpc^2 in denominator
+
+    # Test case 2: J/s/kpc2 should be J / (s * kpc^2)
+    unit2 = u.Unit("J/s/kpc2", format="cds")
+    assert len(unit2.bases) == 3
+    assert str(unit2.bases[0]) == "J"
+    assert str(unit2.bases[1]) == "s"
+    assert str(unit2.bases[2]) == "kpc"
+    assert unit2.powers[0] == 1  # J in numerator
+    assert unit2.powers[1] == -1  # s in denominator
+    assert unit2.powers[2] == -2  # kpc^2 in denominator
+
+    # Test case 3: With scale factor 10+3J/m/s/kpc2
+    unit3 = u.Unit("10+3J/m/s/kpc2", format="cds")
+    assert unit3.scale == 1000
+    assert len(unit3.bases) == 4
+    assert unit3.powers[0] == 1  # J in numerator
+    assert unit3.powers[1] == -1  # m in denominator
+    assert unit3.powers[2] == -1  # s in denominator
+    assert unit3.powers[3] == -2  # kpc^2 in denominator
+
+    # Test case 4: With scale factor 10-7J/s/kpc2
+    unit4 = u.Unit("10-7J/s/kpc2", format="cds")
+    assert unit4.scale == 1e-7
+    assert len(unit4.bases) == 3
+    assert unit4.powers[0] == 1  # J in numerator
+    assert unit4.powers[1] == -1  # s in denominator
+    assert unit4.powers[2] == -2  # kpc^2 in denominator
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(

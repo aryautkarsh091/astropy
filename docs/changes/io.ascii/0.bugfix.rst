@@ -1,0 +1,3 @@
+Fixed incorrect parsing of CDS format units with multiple divisions. Units like
+``10+3J/m/s/kpc2`` are now correctly parsed as ``J / (m * s * kpc^2)`` instead of
+being incorrectly parsed with wrong associativity.
