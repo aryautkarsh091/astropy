@@ -514,6 +514,62 @@ class TestQuantityOperations:
         with pytest.raises(TypeError):
             q1 + u.meter
 
+    def test_duck_array_with_different_units(self):
+        """Test that Quantity.__array_ufunc__ returns NotImplemented for duck arrays.
+
+        When a Quantity operation encounters an incompatible duck-array-like type
+        with different units, it should return NotImplemented to allow the
+        duck array's reflected operation to be called.
+
+        Regression test for issue where ValueError was raised instead of
+        returning NotImplemented, preventing duck arrays from handling the operation.
+        """
+
+        # Define a minimal duck array that implements __array_ufunc__
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            def __init__(self, ndarray):
+                self.ndarray = ndarray
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                converted_inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to delegate to Quantity
+                for inp in converted_inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(
+                            function, method, *converted_inputs, **kwargs
+                        )
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test that duck array works when it's the left operand
+        duck = DuckArray(1 * u.mm)
+        q = 1 * u.m
+        result = duck + q
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 1001 * u.mm
+
+        # Test that duck array works when it's the right operand with same units
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+        # Test that duck array works when it's the right operand with different units
+        # This is the key test - previously raised ValueError, now should return
+        # NotImplemented and allow duck array's __radd__ to be called
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 1001 * u.mm
+
     def test_dimensionless_operations(self):
         # test conversion to dimensionless
         dq = 3.0 * u.m / u.km
