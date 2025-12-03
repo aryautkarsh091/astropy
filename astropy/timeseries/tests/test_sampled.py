@@ -396,6 +396,42 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    # Test the error message when a required column is removed from a TimeSeries
+    # This addresses the issue where removing a required column produced a
+    # misleading error message
+
+    ts = TimeSeries(time=INPUT_TIME,
+                    data=[[10, 2, 3]],
+                    names=['flux'])
+
+    # Manually set additional required columns (simulating subclasses like BinnedTimeSeries)
+    ts._required_columns = ["time", "flux"]
+
+    # Test removing a single required column (not the first one)
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column("flux")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 'flux' "
+                                 "as the required column but is missing")
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=INPUT_TIME,
+                     data=[[10, 2, 3], [4, 5, 6], [7, 8, 9]],
+                     names=['flux', 'error', 'quality'])
+    ts2._required_columns = ["time", "flux", "error"]
+
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(["flux", "error"])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected ['flux', 'error'] "
+                                 "as the required columns but are missing")
+
+    # Test removing only one of multiple required columns
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_column("error")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 'error' "
+                                 "as the required column but is missing")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
