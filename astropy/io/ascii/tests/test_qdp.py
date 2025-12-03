@@ -245,3 +245,97 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_qdp_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive.
+
+    This tests the fix for issue where lowercase commands like
+    'read serr 1 2' were not recognized.
+    """
+    # Test with all lowercase
+    qdp_lowercase = """
+read serr 1 2
+1 0.5 1 0.5
+2 0.6 2 0.6
+"""
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(qdp_lowercase)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_err"], [0.5, 0.6])
+
+
+def test_read_qdp_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    # Test with mixed case
+    qdp_mixed = """
+Read Terr 1
+Read Serr 2
+1 0.5 -0.5 2 0.2
+3 0.6 -0.6 4 0.3
+"""
+    test_file = tmp_path / "test_mixed.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(qdp_mixed)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert np.allclose(table["col1"], [1, 3])
+    assert np.allclose(table["col1_perr"], [0.5, 0.6])
+    assert np.allclose(table["col1_nerr"], [-0.5, -0.6])
+
+
+def test_read_qdp_uppercase_commands(tmp_path):
+    """Test that uppercase commands still work (regression test)."""
+    # Test with uppercase (should still work)
+    qdp_uppercase = """
+READ SERR 1
+1 0.5
+2 0.6
+"""
+    test_file = tmp_path / "test_uppercase.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(qdp_uppercase)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
