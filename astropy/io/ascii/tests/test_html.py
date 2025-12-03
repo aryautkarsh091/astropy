@@ -728,3 +728,72 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter correctly formats columns in HTML output.
+    This tests the fix for https://github.com/astropy/astropy/issues/xxxxx
+    where the formats parameter was being ignored for HTML output.
+    """
+    # Test with lambda format function
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Check that the unformatted values do NOT appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    t = Table([(1.5, 2.7), (3, 4)], names=('x', 'y'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'x': '%.1f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '>1.5<' in output
+    assert '>2.7<' in output
+
+    # Test with multiple column formats
+    t = Table([(1.23456, 9.87654), (100, 200), ('a', 'b')], names=('col1', 'col2', 'col3'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html',
+                formats={'col1': '%.2f', 'col2': '%d'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '>1.23<' in output
+    assert '>9.88<' in output
+    assert '>100<' in output
+    assert '>200<' in output
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that the formats parameter correctly formats multicolumn data in HTML output.
+    """
+    # Test with multicolumn data
+    col1 = [1, 2, 3]
+    col2 = [(1.234567, 9.876543), (2.345678, 8.765432), (3.456789, 7.654321)]
+    col3 = [('a', 'b', 'c'), ('d', 'e', 'f'), ('g', 'h', 'i')]
+
+    t = Table([col1, col2, col3], names=('C1', 'C2', 'C3'))
+
+    # Write with format for the numeric multicolumn
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'C2': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear
+    assert '>1.23<' in output
+    assert '>9.88<' in output
+    assert '>2.35<' in output
+    assert '>8.77<' in output
+    # Check that unformatted values do NOT appear
+    assert '1.234567' not in output
+    assert '9.876543' not in output
