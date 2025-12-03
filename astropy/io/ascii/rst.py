@@ -27,9 +27,18 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
+
+    @property
+    def start_line(self):
+        # Data starts after the separator line following all header rows
+        # Line 0: separator
+        # Lines 1 to N: header rows
+        # Line N+1: separator
+        # Line N+2: first data line
+        header_rows = getattr(self.header, "header_rows", ["name"])
+        return 1 + len(header_rows) + 1
 
 
 class RST(FixedWidth):
@@ -57,10 +66,23 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # The separator line is right after all header rows
+        # With header_rows, the structure from FixedWidth.write is:
+        # - header row 1 (e.g., names)
+        # - header row 2 (e.g., units)
+        # - ...
+        # - header row N
+        # - position line (the separator with === characters)
+        # - data lines
+        header_rows = getattr(self.header, "header_rows", ["name"])
+        # Position line is at index equal to the number of header rows
+        # (since indexing starts at 0)
+        sep_line_index = len(header_rows)
+        separator_line = lines[sep_line_index]
+        lines = [separator_line] + lines + [separator_line]
         return lines

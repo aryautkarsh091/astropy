@@ -185,3 +185,76 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_with_header_rows():
+    """Write a table with multiple header rows (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    expected = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_read_with_header_rows():
+    """Read a table with multiple header rows"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
+
+
+def test_write_with_multiple_header_rows():
+    """Write a table with multiple header rows including format and description"""
+    from astropy.table import Table
+
+    tbl = Table(
+        [[1, 2, 3], [1.0, 2.0, 3.0], ["c", "d", "e"]],
+        names=["a", "b", "c"],
+    )
+    tbl["a"].info.format = "%d"
+    tbl["b"].info.format = "%.2f"
+    tbl["a"].info.description = "A column"
+    tbl["b"].info.description = "B column"
+    tbl["c"].info.description = "C column"
+
+    out = StringIO()
+    ascii.write(
+        tbl, out, format="ascii.rst", header_rows=["name", "format", "description"]
+    )
+    expected = """\
+=== ===== ========
+  a     b        c
+ %d  %.2f
+  A     B C column
+=== ===== ========
+  1  1.00        c
+  2  2.00        d
+  3  3.00        e
+=== ===== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
