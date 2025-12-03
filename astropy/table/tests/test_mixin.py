@@ -20,7 +20,7 @@ from astropy import coordinates
 from astropy import units as u
 from astropy.table.column import BaseColumn
 from astropy.table import table_helpers
-from astropy.utils.exceptions import AstropyUserWarning
+from astropy.utils.exceptions import AstropyUserWarning, AstropyDeprecationWarning
 from astropy.utils.metadata import MergeConflictWarning
 from astropy.coordinates.tests.test_representation import representation_equal
 from astropy.coordinates.tests.helper import skycoord_equal
@@ -712,10 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # Suppress deprecation warnings since we're testing the current behavior
+    with pytest.warns(AstropyDeprecationWarning):
+        t = Table([a], names=['a'])
+    with pytest.warns(AstropyDeprecationWarning):
+        t['b'] = b
+    with pytest.warns(AstropyDeprecationWarning):
+        t['c'] = c
+    t['d'] = d  # d is already an NdarrayMixin, no warning expected
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +761,37 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_ndarray_mixin_deprecation_warning():
+    """
+    Test that adding structured arrays to a table raises a deprecation warning
+    about automatic conversion to NdarrayMixin.
+    """
+    # Create a structured array
+    arr = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test warning is raised when adding during table initialization
+    with pytest.warns(AstropyDeprecationWarning,
+                      match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t = Table([arr], names=['col'])
+
+    # Test warning is raised when adding as a new column
+    t2 = Table()
+    with pytest.warns(AstropyDeprecationWarning,
+                      match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t2['col'] = arr
+
+    # Verify the column is still an NdarrayMixin (current behavior)
+    assert isinstance(t['col'], NdarrayMixin)
+    assert isinstance(t2['col'], NdarrayMixin)
+
+    # Test that wrapping in Column does not raise warning
+    with pytest.warns() as warning_list:
+        t3 = Table([Column(arr)], names=['col'])
+    # Filter out any warnings that are not AstropyDeprecationWarning
+    deprecation_warnings = [w for w in warning_list if issubclass(w.category, AstropyDeprecationWarning)]
+    assert len(deprecation_warnings) == 0, "Column-wrapped array should not raise deprecation warning"
 
 
 def test_possible_string_format_functions():
