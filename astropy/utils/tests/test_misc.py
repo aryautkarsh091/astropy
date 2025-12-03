@@ -89,6 +89,37 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Property docstring from Base."""
+            return 42
+
+        def my_method(self):
+            """Method docstring from Base."""
+            pass
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            # No docstring - should inherit from Base
+            return 43
+
+        def my_method(self):
+            # No docstring - should inherit from Base
+            pass
+
+    # Test property docstring inheritance
+    if Base.my_property.__doc__ is not None:
+        assert Derived.my_property.__doc__ == "Property docstring from Base."
+
+    # Test method docstring inheritance still works
+    if Base.my_method.__doc__ is not None:
+        assert Derived.my_method.__doc__ == "Method docstring from Base."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
