@@ -626,6 +626,44 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_handling_in_continue_cards(self):
+        """
+        Test that double single-quotes ('') representing a single quote in FITS
+        strings are handled correctly when split across CONTINUE cards.
+
+        This is a regression test for an issue where strings ending with ''
+        would lose or gain quotes when the string was long enough to require
+        CONTINUE cards and the split happened to occur within the '' pair.
+        """
+        # Test various lengths around the boundary where CONTINUE cards are used
+        # The critical lengths are where the split might occur in the middle of
+        # an escaped quote sequence
+        for n in range(60, 70):
+            value1 = "x" * n + "''"
+            card1 = fits.Card("CONFIG", value1)
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Failed for n={n}: {card1.value!r} != {card2.value!r}"
+
+        # Test with quotes in the middle of the string
+        for n in range(50, 70):
+            value1 = "x" * n + "''" + "x" * 10
+            card1 = fits.Card("CONFIG", value1)
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Failed for n={n} (middle): {card1.value!r} != {card2.value!r}"
+
+        # Test with multiple quote pairs
+        for n in range(50, 65):
+            value1 = "x" * n + "''''" + "y" * 5
+            card1 = fits.Card("CONFIG", value1)
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Failed for n={n} (multiple): {card1.value!r} != {card2.value!r}"
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

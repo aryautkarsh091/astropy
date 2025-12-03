@@ -1059,6 +1059,8 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+        # Fix split escaped quotes to ensure '' pairs are not split
+        words = _fix_split_quotes(words)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1295,6 +1297,65 @@ def _format_value(value):
         return ""
     else:
         return ""
+
+
+def _fix_split_quotes(words):
+    """
+    Fix word boundaries to ensure escaped quotes ('') are not split.
+
+    When a string with escaped quotes is split into multiple parts, we might
+    end up with an odd number of quotes at a split boundary. For example, if
+    we split "xxxx''''" at position 5, we get "xxxx'" and "'''". The first
+    part has an odd number of trailing quotes, which means we split in the
+    middle of an escaped quote pair.
+
+    This function moves quotes between adjacent parts to ensure each part
+    (except possibly the last) has an even number of trailing quotes.
+
+    Parameters
+    ----------
+    words : list of str
+        The list of string parts after splitting.
+
+    Returns
+    -------
+    list of str
+        The adjusted list of string parts.
+    """
+    if len(words) <= 1:
+        return words
+
+    adjusted = []
+    for i, word in enumerate(words):
+        # Count trailing quotes in current word
+        trailing = 0
+        for char in reversed(word):
+            if char == "'":
+                trailing += 1
+            else:
+                break
+
+        # If we have an odd number of trailing quotes and there's a next word,
+        # move one quote to the next word to keep pairs together
+        if trailing > 0 and trailing % 2 == 1 and i < len(words) - 1:
+            next_word = words[i + 1]
+            # Count leading quotes in next word
+            leading = 0
+            for char in next_word:
+                if char == "'":
+                    leading += 1
+                else:
+                    break
+
+            # If the next word starts with quotes, we likely split a pair
+            if leading > 0:
+                # Move one quote from current word to next word
+                word = word[:-1]
+                words[i + 1] = "'" + next_word
+
+        adjusted.append(word)
+
+    return adjusted
 
 
 def _format_float(value):
