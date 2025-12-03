@@ -73,3 +73,46 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_suffix():
+    """
+    Test minversion with development version strings that trigger
+    LooseVersion TypeError bug (https://bugs.python.org/issue30272).
+    Regression test for issue where comparing '1.14.3' >= '1.14dev'
+    would raise TypeError.
+    """
+    from types import ModuleType
+
+    # Test case from the issue: numpy 1.14.3 vs 1.14dev
+    # This is the main bug - it used to raise TypeError
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    # Should return True (release version >= pre-release version)
+    assert minversion(test_module, '1.14dev')
+
+    # Test with rc versions that trigger TypeError
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0rc1')
+
+    # Test with alpha/beta versions that trigger TypeError
+    test_module.__version__ = '1.5.0'
+    assert minversion(test_module, '1.5a1')
+    assert minversion(test_module, '1.5b2')
+
+    # Test edge cases with multiple dots and shorter suffix version
+    test_module.__version__ = '1.2.3.4'
+    assert minversion(test_module, '1.2.3dev')
+
+    # Test that normal comparisons still work
+    test_module.__version__ = '2.1.0'
+    assert minversion(test_module, '2.0.0')
+    assert minversion(test_module, '2.1.0')
+    assert not minversion(test_module, '2.2.0')
+    assert not minversion(test_module, '3.0.0')
+
+    # Test non-inclusive comparisons with dev versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)
+    assert minversion(test_module, '1.14.2', inclusive=False)

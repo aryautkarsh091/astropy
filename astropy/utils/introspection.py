@@ -4,6 +4,7 @@
 
 
 import inspect
+import re
 import types
 import importlib
 from distutils.version import LooseVersion
@@ -14,6 +15,95 @@ __all__ = ['resolve_name', 'minversion', 'find_current_module',
 
 
 __doctest_skip__ = ['find_current_module']
+
+
+def _compare_versions(version1, version2, operator):
+    """
+    Compare two version strings using LooseVersion with fallback handling.
+
+    Parameters
+    ----------
+    version1 : str
+        First version string to compare
+    version2 : str
+        Second version string to compare
+    operator : str
+        Comparison operator: '>=' or '>'
+
+    Returns
+    -------
+    bool
+        Result of the comparison
+
+    Notes
+    -----
+    LooseVersion has a bug (https://bugs.python.org/issue30272) where
+    comparing versions with mixed int/str components (e.g., '1.14.3' vs '1.14dev')
+    raises a TypeError. This function catches that error and falls back to
+    a string-based comparison approach.
+    """
+    try:
+        v1 = LooseVersion(version1)
+        v2 = LooseVersion(version2)
+        if operator == '>=':
+            return v1 >= v2
+        else:  # operator == '>'
+            return v1 > v2
+    except TypeError:
+        # LooseVersion comparison failed due to mixed int/str components
+        # Fall back to a more robust comparison by normalizing the versions
+
+        # Extract version components using regex
+        # This matches the main version numbers (e.g., "1.14.3" from "1.14.3")
+        # and any pre-release identifiers (e.g., "dev", "rc1", "a1", "b2")
+        version_pattern = re.compile(
+            r'^([0-9]+(?:\.[0-9]+)*)'  # Main version numbers
+            r'(.*)$'                     # Everything else (dev, rc, etc.)
+        )
+
+        m1 = version_pattern.match(version1)
+        m2 = version_pattern.match(version2)
+
+        if m1 and m2:
+            # Compare main version numbers
+            main1, suffix1 = m1.groups()
+            main2, suffix2 = m2.groups()
+
+            # Parse main version numbers into tuples of integers
+            parts1 = tuple(int(x) for x in main1.split('.'))
+            parts2 = tuple(int(x) for x in main2.split('.'))
+
+            # Compare main version numbers
+            if parts1 != parts2:
+                if operator == '>=':
+                    return parts1 >= parts2
+                else:
+                    return parts1 > parts2
+
+            # Main versions are equal, compare suffixes
+            # Versions without suffixes are considered greater than versions with suffixes
+            # (e.g., "1.14" > "1.14dev")
+            if not suffix1 and not suffix2:
+                # Both are release versions, equal
+                return operator == '>='
+            elif not suffix1:
+                # version1 is release, version2 is pre-release
+                return True
+            elif not suffix2:
+                # version1 is pre-release, version2 is release
+                return False
+            else:
+                # Both have suffixes, compare lexicographically
+                if operator == '>=':
+                    return suffix1 >= suffix2
+                else:
+                    return suffix1 > suffix2
+
+        # If regex matching failed, fall back to string comparison
+        if operator == '>=':
+            return version1 >= version2
+        else:
+            return version1 > version2
 
 
 def resolve_name(name, *additional_parts):
@@ -139,10 +229,8 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    operator = '>=' if inclusive else '>'
+    return _compare_versions(have_version, version, operator)
 
 
 def find_current_module(depth=1, finddiff=False):
