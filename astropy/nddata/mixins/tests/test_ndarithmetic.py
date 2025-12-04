@@ -1226,6 +1226,46 @@ def test_arithmetics_mask_func():
         nd1.add(nd2, handle_mask=mask_sad_func, fun=1)
 
 
+@pytest.mark.parametrize("operation", ["add", "subtract", "multiply", "divide"])
+def test_arithmetics_handle_mask_bitwise_or_with_none(operation):
+    """
+    Test that mask propagation with np.bitwise_or works when one operand
+    has no mask. Regression test for issue where bitwise_or would fail
+    when trying to operate on an integer array and None.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test: no mask * no mask
+    result = getattr(nref_nomask, operation)(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test: no mask * constant (no mask)
+    result = getattr(nref_nomask, operation)(1.0, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test: mask * mask
+    result = getattr(nref_mask, operation)(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask | mask)
+
+    # Test: mask * constant (no mask) - this was failing before the fix
+    result = getattr(nref_mask, operation)(1.0, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test: mask * no mask - this was failing before the fix
+    result = getattr(nref_mask, operation)(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test: no mask * mask
+    result = getattr(nref_nomask, operation)(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
