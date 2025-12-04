@@ -142,6 +142,21 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # and we should preserve float16
+        a3b = np.array([1., 2.], dtype=np.float16)
+        q3b = u.Quantity(a3b, u.yr)
+        assert q3b.dtype == a3b.dtype
+        # Test float16 with scalar multiplication
+        q3c = np.float16(1.0) * u.km
+        assert q3c.dtype == np.float16
+
+        # and we should preserve float128 (extended precision)
+        if hasattr(np, 'float128'):
+            a3d = np.array([1., 2.], dtype=np.float128)
+            q3d = u.Quantity(a3d, u.yr)
+            assert q3d.dtype == a3d.dtype
+
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
