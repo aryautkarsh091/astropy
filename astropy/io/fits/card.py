@@ -551,7 +551,20 @@ class Card(_Verify):
         if it is not the length of a card image (80 columns).  If the card
         image is longer than 80 columns, assume it contains ``CONTINUE``
         card(s).
+
+        Parameters
+        ----------
+        image : str or bytes
+            The card image as a string or bytes. Bytes will be decoded
+            as ASCII.
         """
+
+        # Import decode_ascii here to avoid circular imports
+        from .util import decode_ascii
+
+        # If image is bytes, decode it to string
+        if isinstance(image, bytes):
+            image = decode_ascii(image)
 
         card = cls()
         card._image = _pad(image)

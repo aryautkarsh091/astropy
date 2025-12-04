@@ -2329,6 +2329,109 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_header_fromstring_accepts_bytes(self):
+        """Test that Header.fromstring accepts bytes as well as strings."""
+        # Test with a simple header as bytes
+        header_str = (
+            'SIMPLE  =                    T / file does conform to FITS standard             '
+            'BITPIX  =                   16 / number of bits per data pixel                  '
+            'NAXIS   =                    2 / number of data axes                            '
+            'NAXIS1  =                  512 / length of data axis 1                          '
+            'NAXIS2  =                  512 / length of data axis 2                          '
+            'END                                                                             '
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Both should work and produce the same result
+        h_from_str = fits.Header.fromstring(header_str)
+        h_from_bytes = fits.Header.fromstring(header_bytes)
+
+        # Verify they have the same number of cards
+        assert len(h_from_str) == len(h_from_bytes)
+
+        # Verify the values are the same
+        assert h_from_str['SIMPLE'] == h_from_bytes['SIMPLE'] == True
+        assert h_from_str['BITPIX'] == h_from_bytes['BITPIX'] == 16
+        assert h_from_str['NAXIS'] == h_from_bytes['NAXIS'] == 2
+        assert h_from_str['NAXIS1'] == h_from_bytes['NAXIS1'] == 512
+        assert h_from_str['NAXIS2'] == h_from_bytes['NAXIS2'] == 512
+
+        # Verify string representations are the same
+        assert str(h_from_str) == str(h_from_bytes)
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """Test that Header.fromstring handles bytes with newline separators."""
+        header_str = (
+            'SIMPLE  =                    T / file does conform to FITS standard\n'
+            'BITPIX  =                   16 / number of bits per data pixel\n'
+            'NAXIS   =                    2 / number of data axes\n'
+            'END\n'
+        )
+        header_bytes = header_str.encode('ascii')
+
+        h_from_str = fits.Header.fromstring(header_str, sep='\n')
+        h_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert len(h_from_str) == len(h_from_bytes) == 3
+        assert h_from_str['SIMPLE'] == h_from_bytes['SIMPLE'] == True
+        assert h_from_str['BITPIX'] == h_from_bytes['BITPIX'] == 16
+        assert h_from_str['NAXIS'] == h_from_bytes['NAXIS'] == 2
+
+    def test_card_fromstring_accepts_bytes(self):
+        """Test that Card.fromstring accepts bytes as well as strings."""
+        # Test with a simple card
+        card_str = 'SIMPLE  =                    T / file does conform to FITS standard             '
+        card_bytes = card_str.encode('ascii')
+
+        c_from_str = fits.Card.fromstring(card_str)
+        c_from_bytes = fits.Card.fromstring(card_bytes)
+
+        # Verify they produce the same result
+        assert c_from_str.keyword == c_from_bytes.keyword == 'SIMPLE'
+        assert c_from_str.value == c_from_bytes.value == True
+        assert c_from_str.comment == c_from_bytes.comment
+        assert str(c_from_str) == str(c_from_bytes)
+
+    def test_card_fromstring_bytes_with_string_value(self):
+        """Test Card.fromstring with bytes containing string values."""
+        card_str = "OBJECT  = 'NGC 4151'           / name of observed object                        "
+        card_bytes = card_str.encode('ascii')
+
+        c_from_str = fits.Card.fromstring(card_str)
+        c_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_from_str.keyword == c_from_bytes.keyword == 'OBJECT'
+        assert c_from_str.value == c_from_bytes.value == 'NGC 4151'
+        assert str(c_from_str) == str(c_from_bytes)
+
+    def test_card_fromstring_bytes_commentary(self):
+        """Test Card.fromstring with bytes for commentary cards."""
+        card_str = "COMMENT This is a comment card                                                  "
+        card_bytes = card_str.encode('ascii')
+
+        c_from_str = fits.Card.fromstring(card_str)
+        c_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_from_str.keyword == c_from_bytes.keyword == 'COMMENT'
+        assert c_from_str.value == c_from_bytes.value
+        assert str(c_from_str) == str(c_from_bytes)
+
+    def test_card_fromstring_bytes_long_string(self):
+        """Test Card.fromstring with bytes for long string values using CONTINUE."""
+        card_str = (
+            _pad("LONGSTR = 'This is a very long string value that continues&' ") +
+            _pad("CONTINUE  'across multiple cards using CONTINUE keyword'      ")
+        )
+        card_bytes = card_str.encode('ascii')
+
+        c_from_str = fits.Card.fromstring(card_str)
+        c_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_from_str.keyword == c_from_bytes.keyword == 'LONGSTR'
+        assert c_from_str.value == c_from_bytes.value
+        assert 'continues' in c_from_str.value
+        assert str(c_from_str) == str(c_from_bytes)
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
