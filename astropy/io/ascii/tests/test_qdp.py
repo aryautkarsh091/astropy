@@ -245,3 +245,53 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    example_qdp = """read serr 1 2
+1 0.5 1 0.5
+"""
+    test_file = tmp_path / "test.qdp"
+
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    # This should not raise a ValueError
+    with pytest.warns(UserWarning) as record:
+        t = Table.read(test_file, format="ascii.qdp")
+
+    # Verify the table was read correctly
+    assert len(t) == 1
+    assert len(t.colnames) == 4  # 2 data columns + 2 error columns
+    assert t.colnames == ["col1", "col1_err", "col2", "col2_err"]
+    assert t["col1"][0] == 1
+    assert t["col1_err"][0] == 0.5
+    assert t["col2"][0] == 1
+    assert t["col2_err"][0] == 0.5
+
+
+def test_read_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    example_qdp = """Read Terr 1
+ReAd SeRr 2
+1 0.5 -0.5 2 1.0
+"""
+    test_file = tmp_path / "test.qdp"
+
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    # This should not raise a ValueError
+    with pytest.warns(UserWarning) as record:
+        t = Table.read(test_file, format="ascii.qdp")
+
+    # Verify the table was read correctly
+    assert len(t) == 1
+    assert len(t.colnames) == 5  # 2 data columns + 3 error columns
+    assert t.colnames == ["col1", "col1_perr", "col1_nerr", "col2", "col2_err"]
+    assert t["col1"][0] == 1
+    assert t["col1_perr"][0] == 0.5
+    assert t["col1_nerr"][0] == -0.5
+    assert t["col2"][0] == 2
+    assert t["col2_err"][0] == 1.0
