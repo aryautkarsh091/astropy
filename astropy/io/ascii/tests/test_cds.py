@@ -509,6 +509,39 @@ def test_write_extra_skycoord_cols():
         )
 
 
+def test_cds_composite_unit_parsing():
+    """
+    Test that composite units with multiple divisions are parsed correctly.
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s      SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s        SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+    dat = ascii.read(mrt_content, format='cds')
+
+    # Check that units are parsed correctly
+    # Expected: 10+3J/m/s should be 1e3 * J / m / s
+    assert dat['SBCONT'].unit == u.Unit(1e3 * u.J / u.m / u.s)
+
+    # Expected: 10-7J/s should be 1e-7 * J / s
+    assert dat['SBLINE'].unit == u.Unit(1e-7 * u.J / u.s)
+
+
 def test_write_skycoord_with_format():
     """
     Tests output with custom setting for ``SkyCoord`` (second) columns.
