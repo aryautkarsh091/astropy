@@ -148,3 +148,49 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that separability_matrix works correctly for nested CompoundModels.
+
+    This is a regression test for a bug where nested CompoundModels were not
+    handled correctly in the _cstack function, causing the separability matrix
+    to incorrectly show dependencies between independent models.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The separability matrix should be diagonal (models are independent)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create a more complex unnested model
+    model_unnested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_unnested = np.array([[True, True, False, False],
+                                   [True, True, False, False],
+                                   [False, False, True, False],
+                                   [False, False, False, True]])
+    assert_allclose(separability_matrix(model_unnested), expected_unnested)
+
+    # Create a nested compound model - this was buggy before the fix
+    model_nested = models.Pix2Sky_TAN() & cm
+    # Should produce the same result as the unnested version
+    assert_allclose(separability_matrix(model_nested), expected_unnested)
+
+    # Test with different nesting
+    cm2 = models.Shift(1) & models.Shift(2)
+    model_nested2 = cm2 & models.Scale(1.5)
+    expected_nested2 = np.array([[True, False, False],
+                                  [False, True, False],
+                                  [False, False, True]])
+    assert_allclose(separability_matrix(model_nested2), expected_nested2)
+
+    # Test triple nesting
+    cm3 = models.Linear1D(1) & models.Linear1D(2)
+    cm4 = models.Linear1D(3) & cm3
+    expected_cm4 = np.array([[True, False, False],
+                             [False, True, False],
+                             [False, False, True]])
+    assert_allclose(separability_matrix(cm4), expected_cm4)
