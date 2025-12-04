@@ -899,3 +899,60 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test that world_to_pixel works correctly on a sliced WCS when dimensions
+    are coupled through the PC matrix.
+
+    This is a regression test for a bug where using a placeholder value of 1.0
+    for dropped world dimensions caused incorrect results when those dimensions
+    were coupled with kept dimensions through the PC matrix.
+    """
+    # Create a 3D WCS with coupled spectral and spatial dimensions
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': 50.5,
+        'CRPIX2': 12.5,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test world_to_pixel on the full WCS
+    # Using the reference position (0, 0) in arcsec and reference wavelength
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05)
+
+    # Now test on a wavelength slice (first slice, index 0)
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # The sliced WCS should return the same spatial pixel coordinates
+    px_sliced, py_sliced = ll_sliced_wcs.world_to_pixel_values(0.0, 0.0)
+
+    # These should match (within numerical precision)
+    assert_allclose(px_sliced, px_full, rtol=1e-10,
+                   err_msg=f"X pixel mismatch: sliced={px_sliced}, full={px_full}")
+    assert_allclose(py_sliced, py_full, rtol=1e-10,
+                   err_msg=f"Y pixel mismatch: sliced={py_sliced}, full={py_full}")
+
+    # Also test that pixel_to_world still works correctly (should be unchanged)
+    world_sliced = ll_sliced_wcs.pixel_to_world_values(px_sliced, py_sliced)
+    assert_allclose(world_sliced, (0.0, 0.0), rtol=1e-10)

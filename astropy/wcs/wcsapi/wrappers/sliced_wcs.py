@@ -244,6 +244,15 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # For dropped world dimensions, we need to provide appropriate world coordinate
+        # values. When dimensions are coupled, the world coordinate for a dropped dimension
+        # can depend on the position in the kept dimensions. We handle this by:
+        # 1. First, get an initial guess for pixel coordinates using placeholder world values
+        # 2. Then, compute the actual world coordinates for dropped dimensions at those pixels
+        # 3. Finally, recompute pixel coordinates using the correct world values
+
+        # First pass: use placeholder values for dropped dimensions
         world_arrays_new = []
         iworld_curr = -1
         for iworld in range(self._wcs.world_n_dim):
@@ -251,7 +260,41 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Placeholder - will be refined below
+                world_arrays_new.append(0.)
+
+        world_arrays_new = np.broadcast_arrays(*world_arrays_new)
+        pixel_arrays_guess = self._wcs.world_to_pixel_values(*world_arrays_new)
+
+        # Construct the full pixel coordinate array at the slice
+        # For dropped (sliced) dimensions: use the slice index
+        # For kept dimensions: use the guessed pixel values
+        pixel_arrays_at_slice = []
+        ipix_curr = -1
+        for ipixel in range(self._wcs.pixel_n_dim):
+            if isinstance(self._slices_pixel[ipixel], numbers.Integral):
+                pixel_arrays_at_slice.append(self._slices_pixel[ipixel])
+            else:
+                ipix_curr += 1
+                # Use guessed value, and adjust for any slice offset
+                if self._slices_pixel[ipixel].start is not None:
+                    pixel_arrays_at_slice.append(pixel_arrays_guess[ipixel] +
+                                                self._slices_pixel[ipixel].start)
+                else:
+                    pixel_arrays_at_slice.append(pixel_arrays_guess[ipixel])
+
+        # Get world coordinates at the slice position
+        world_coords_at_slice = self._wcs.pixel_to_world_values(*pixel_arrays_at_slice)
+
+        # Second pass: use correct world coordinates for dropped dimensions
+        world_arrays_new = []
+        iworld_curr = -1
+        for iworld in range(self._wcs.world_n_dim):
+            if iworld in self._world_keep:
+                iworld_curr += 1
+                world_arrays_new.append(world_arrays[iworld_curr])
+            else:
+                world_arrays_new.append(world_coords_at_slice[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
