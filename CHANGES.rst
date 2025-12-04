@@ -432,6 +432,11 @@ astropy.units
 astropy.utils
 ^^^^^^^^^^^^^
 
+- Fixed ``minversion()`` to use ``packaging.version.Version`` instead of the
+  deprecated ``distutils.version.LooseVersion``, which had a bug when comparing
+  version strings with mixed integer and string components (e.g., ``'1.14.3'``
+  vs ``'1.14dev'``). This issue was introduced in PR #7647. []
+
 - Fixed a bug due to which ``report_diff_values()`` was reporting incorrect
   number of differences when comparing two ``numpy.ndarray``. [#7470]
 

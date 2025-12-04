@@ -73,3 +73,60 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_dev_versions():
+    """Test minversion with development versions (issue from PR #7647)."""
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    # Test the specific case reported: '1.14.3' >= '1.14dev'
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Test without the third component - 1.14 is also >= 1.14dev
+    # (1.14 = 1.14.0 which comes after 1.14.dev0)
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with rc versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14rc1')
+
+    # Test dev version in have_version
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14.3')
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.13')
+
+    # Test rc version in have_version
+    test_module.__version__ = '1.14rc1'
+    assert not minversion(test_module, '1.14')
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.13')
+
+    # Test alpha/beta versions
+    test_module.__version__ = '2.0a1'
+    assert not minversion(test_module, '2.0')
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '1.99')
+
+    test_module.__version__ = '2.0b1'
+    assert not minversion(test_module, '2.0')
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b1')
+
+
+def test_minversion_non_inclusive():
+    """Test minversion with inclusive=False."""
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14.2', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)
+    assert not minversion(test_module, '1.14.4', inclusive=False)
+
+    # Test with dev versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
