@@ -1724,3 +1724,61 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+def test_duck_array_with_incompatible_units():
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck arrays.
+
+    Regression test for issue where Quantity + DuckArray failed when the
+    Quantity had different (but compatible) units than the DuckArray.
+    This ensures that the reflected operation is tried when Quantity cannot
+    handle the duck array type.
+    """
+    import dataclasses
+
+    @dataclasses.dataclass
+    class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+        """Minimal duck array for testing."""
+
+        ndarray: u.Quantity
+
+        @property
+        def unit(self):
+            return self.ndarray.unit
+
+        def __array_ufunc__(self, function, method, *inputs, **kwargs):
+            # Convert DuckArray inputs to their underlying Quantity
+            inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+            # Try to handle with underlying Quantity's __array_ufunc__
+            for inp in inputs:
+                if isinstance(inp, np.ndarray):
+                    result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                    if result is not NotImplemented:
+                        return DuckArray(result)
+
+            return NotImplemented
+
+    # Test 1: DuckArray + Quantity (compatible units, DuckArray on left)
+    # This works because DuckArray's __array_ufunc__ is tried first
+    result = DuckArray(1 * u.mm) + (1 * u.m)
+    assert isinstance(result, DuckArray)
+    assert result.ndarray == 1001 * u.mm
+
+    # Test 2: DuckArray + Quantity (same units)
+    result = (1 * u.mm) + DuckArray(1 * u.mm)
+    assert isinstance(result, DuckArray)
+    assert result.ndarray == 2 * u.mm
+
+    # Test 3: Quantity + DuckArray (compatible units, Quantity on left)
+    # This is the case that was broken before the fix. Quantity's __array_ufunc__
+    # tries to convert the DuckArray, fails, and should return NotImplemented
+    # to allow the reflected operation (__radd__) to be tried.
+    result = (1 * u.m) + DuckArray(1 * u.mm)
+    assert isinstance(result, DuckArray)
+    assert result.ndarray == 1001 * u.mm
+
+    # Test 4: Also test subtraction to ensure it works for other operations
+    result = (1 * u.m) - DuckArray(1 * u.mm)
+    assert isinstance(result, DuckArray)
+    assert result.ndarray == 999 * u.mm
