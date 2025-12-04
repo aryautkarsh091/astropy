@@ -871,7 +871,9 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Re-escape single quotes in the combined value before wrapping
+                combined_value = ''.join(values).replace("'", "''")
+                valuecomment = f"'{combined_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:
@@ -1059,6 +1061,19 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix any words that end with an odd number of quotes, which would
+        # break the quote escaping. This can happen when _words_group splits
+        # in the middle of an escaped quote pair (e.g., splitting '''' into
+        # ''' and ').
+        for i in range(len(words) - 1):
+            # Count trailing quotes in current word
+            trailing_quotes = len(words[i]) - len(words[i].rstrip("'"))
+            if trailing_quotes % 2 == 1:
+                # Odd number of trailing quotes - move one to the next word
+                words[i] = words[i][:-1]
+                words[i + 1] = "'" + words[i + 1]
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
