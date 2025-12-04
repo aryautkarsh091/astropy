@@ -436,6 +436,52 @@ class TestDiff(FitsTestCase):
         diff = FITSDiff(hdula, hdulb)
         assert diff.identical
 
+    def test_identical_files_with_vla_columns(self):
+        """
+        Regression test for GitHub issue - FITSDiff should not report
+        differences between identical files with VLA (Q format) columns.
+
+        VLA columns use Q format (64-bit pointers) or P format (32-bit pointers)
+        and contain variable-length arrays. The comparison logic must handle
+        these specially because they are stored as object arrays containing
+        numpy arrays.
+        """
+        # Test Q format (64-bit VLA)
+        col_q = Column('a', format='QD', array=[[0], [0, 0]])
+        hdu_q = BinTableHDU.from_columns([col_q])
+        hdu_q.writeto(self.temp('vla_q.fits'), overwrite=True)
+
+        # File compared to itself should be identical
+        diff = FITSDiff(self.temp('vla_q.fits'), self.temp('vla_q.fits'))
+        assert diff.identical, "Q format VLA columns should compare as identical"
+
+        # Also test that two separately created identical VLA tables compare as identical
+        col_q1 = Column('a', format='QD', array=[[0], [0, 0]])
+        col_q2 = Column('a', format='QD', array=[[0], [0, 0]])
+        hdu_q1 = BinTableHDU.from_columns([col_q1])
+        hdu_q2 = BinTableHDU.from_columns([col_q2])
+
+        diff2 = TableDataDiff(hdu_q1.data, hdu_q2.data)
+        assert diff2.identical, "Identical Q format VLA tables should compare as identical"
+        assert diff2.diff_total == 0
+
+        # Test P format (32-bit VLA) for completeness
+        col_p = Column('b', format='PI', array=[[1, 2], [3]])
+        hdu_p = BinTableHDU.from_columns([col_p])
+        hdu_p.writeto(self.temp('vla_p.fits'), overwrite=True)
+
+        diff3 = FITSDiff(self.temp('vla_p.fits'), self.temp('vla_p.fits'))
+        assert diff3.identical, "P format VLA columns should compare as identical"
+
+        # Test mixed VLA columns with different data types
+        col_qf = Column('c', format='QE', array=[[1.0, 2.0], [3.0]])
+        col_qi = Column('d', format='QI', array=[[1, 2, 3], [4, 5]])
+        hdu_mixed = BinTableHDU.from_columns([col_qf, col_qi])
+        hdu_mixed.writeto(self.temp('vla_mixed.fits'), overwrite=True)
+
+        diff4 = FITSDiff(self.temp('vla_mixed.fits'), self.temp('vla_mixed.fits'))
+        assert diff4.identical, "Mixed Q format VLA columns should compare as identical"
+
     def test_ignore_table_fields(self):
         c1 = Column("A", format="L", array=[True, False])
         c2 = Column("B", format="X", array=[[0], [1]])
