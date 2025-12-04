@@ -395,6 +395,19 @@ def test_required_columns():
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
                                  "'time' as the first column but found 'banana'")
 
+    # Test case for the issue with misleading error message when removing
+    # a required column (other than 'time')
+    ts_multi_required = TimeSeries(time=INPUT_TIME,
+                                   data=[[10, 2, 3]],
+                                   names=['flux'])
+    ts_multi_required._required_columns = ['time', 'flux']
+
+    with pytest.raises(ValueError) as exc:
+        ts_multi_required.copy().remove_column('flux')
+    # Should give a clear message about missing required columns
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "'time', 'flux' as the required columns but some are missing")
+
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
