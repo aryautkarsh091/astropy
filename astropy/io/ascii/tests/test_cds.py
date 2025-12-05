@@ -509,6 +509,44 @@ def test_write_extra_skycoord_cols():
         )
 
 
+def test_read_multiple_divisions_in_units():
+    """
+    Test that units with multiple divisions are parsed correctly.
+    Regression test for issue #13977.
+    """
+    from io import StringIO
+
+    # MRT table with composite units containing multiple divisions
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+    t = ascii.read(mrt_content, format="cds")
+
+    # Check that units are parsed correctly
+    # Expected: 1000 * J / m / s / kpc^2 (not J * s / (m * kpc^2))
+    expected_sbcont = 1000 * u.J / u.m / u.s / u.kpc**2
+    assert t["SBCONT"].unit == expected_sbcont
+
+    # Expected: 1e-7 * J / s / kpc^2 (not J * kpc^2 / s)
+    expected_sbline = 1e-7 * u.J / u.s / u.kpc**2
+    assert t["SBLINE"].unit == expected_sbline
+
+
 def test_write_skycoord_with_format():
     """
     Tests output with custom setting for ``SkyCoord`` (second) columns.

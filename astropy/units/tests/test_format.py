@@ -90,6 +90,12 @@ def test_unit_grammar_fail(string):
         (["[cm/s2]"], dex(u.cm / u.s**2)),
         (["[K]"], dex(u.K)),
         (["[-]"], dex(u.dimensionless_unscaled)),
+        # Test multiple divisions (issue #13977)
+        (["J/m/s/kpc2"], u.J / u.m / u.s / u.kpc**2),
+        (["J/s/kpc2"], u.J / u.s / u.kpc**2),
+        (["10+3J/m/s/kpc2"], 1e3 * u.J / u.m / u.s / u.kpc**2),
+        (["10-7J/s/kpc2"], 1e-7 * u.J / u.s / u.kpc**2),
+        (["erg/cm/s/sr"], u.erg / u.cm / u.s / u.sr),
     ],
 )
 def test_cds_grammar(strings, unit):
