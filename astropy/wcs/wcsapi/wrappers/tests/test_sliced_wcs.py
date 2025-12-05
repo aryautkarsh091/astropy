@@ -899,3 +899,75 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_coupled_dimensions():
+    """
+    Test world_to_pixel on a sliced WCS with coupled dimensions.
+
+    This is a regression test for a bug where world_to_pixel on a sliced WCS
+    with a non-trivial PC matrix that couples dimensions would give incorrect
+    results. The bug was caused by using an arbitrary value (1.0) for dropped
+    world dimensions instead of the actual world coordinate at the sliced pixel.
+
+    Regression test for https://github.com/astropy/astropy/issues/...
+    """
+    # Create a 3D WCS with dimensions corresponding to space, space, and wavelength
+    # with a non-trivial PC matrix that couples the spectral and spatial dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test world_to_pixel on the unsliced WCS
+    result_full = fits_wcs.world_to_pixel_values(0, 0, 1.05)
+
+    # Expected result: central pixel in space and first pixel in wavelength
+    expected_px = 49.5
+    expected_py = 12.0
+    expected_pz = 0.0  # approximately
+
+    assert_allclose(result_full[0], expected_px, rtol=1e-10)
+    assert_allclose(result_full[1], expected_py, rtol=1e-10)
+    assert_allclose(result_full[2], expected_pz, atol=1e-10)
+
+    # Now slice at the first wavelength position (index 0)
+    # This should give us a 2D WCS
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # Test world_to_pixel on the sliced WCS
+    # We should get the same first two coordinates as the full WCS
+    result_sliced = sliced_wcs.world_to_pixel_values(0, 0)
+
+    # This should give us the same x,y pixel coordinates as the full WCS
+    assert_allclose(result_sliced[0], expected_px, rtol=1e-10)
+    assert_allclose(result_sliced[1], expected_py, rtol=1e-10)
+
+    # Also verify that pixel_to_world works correctly in both directions
+    world_from_sliced = sliced_wcs.pixel_to_world_values(expected_px, expected_py)
+    assert_allclose(world_from_sliced[0], 0, atol=1e-10)
+    assert_allclose(world_from_sliced[1], 0, atol=1e-10)
