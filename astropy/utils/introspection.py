@@ -120,6 +120,14 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     >>> import astropy
     >>> minversion(astropy, '0.4.4')
     True
+
+    Notes
+    -----
+    This function uses a custom version comparison for pre-release versions
+    (dev, alpha, beta, rc, etc.) to avoid issues with ``LooseVersion`` from
+    ``distutils.version``, which has known bugs when comparing versions with
+    mixed numeric and string components (https://bugs.python.org/issue30272).
+    For standard release versions, it falls back to using ``LooseVersion``.
     """
     if isinstance(module, types.ModuleType):
         module_name = module.__name__
@@ -139,10 +147,75 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+    # Check if either version contains pre-release/dev markers
+    # LooseVersion incorrectly handles these, so we need custom logic
+    import re
+    prerelease_pattern = r'\d+(dev|alpha|a|beta|b|rc|pre|post)'
+
+    has_prerelease = (re.search(prerelease_pattern, have_version, re.IGNORECASE) or
+                      re.search(prerelease_pattern, version, re.IGNORECASE))
+
+    if has_prerelease:
+        # Use custom version comparison for pre-release versions
+        def parse_version(v):
+            """
+            Parse version into comparable components.
+            Returns a tuple of (numeric_parts, prerelease_parts) where:
+            - numeric_parts is a tuple of integers (e.g., (1, 14, 3))
+            - prerelease_parts is a string for pre-release tags (e.g., 'dev', 'rc1')
+
+            Pre-release versions (with tags) sort before release versions.
+            """
+            # Extract leading numeric parts
+            match = re.match(r'^(\d+(?:\.\d+)*)', v)
+            if match:
+                numeric_str = match.group(1)
+                numeric_parts = tuple(int(x) for x in numeric_str.split('.'))
+                # Get any remaining part after the numeric version
+                remainder = v[len(numeric_str):]
+            else:
+                # No numeric part found
+                numeric_parts = (0,)
+                remainder = v
+
+            return (numeric_parts, remainder)
+
+        have_parts = parse_version(have_version)
+        want_parts = parse_version(version)
+
+        have_numeric, have_tag = have_parts
+        want_numeric, want_tag = want_parts
+
+        # Compare numeric parts first
+        if have_numeric > want_numeric:
+            return True
+        elif have_numeric < want_numeric:
+            return False
+
+        # Numeric parts are equal, compare tags
+        # A release version (empty tag) is considered greater than a pre-release
+        # So: '1.14' > '1.14dev', '1.14.3' > '1.14dev'
+        if not have_tag and not want_tag:
+            # Both are releases, they're equal
+            return inclusive
+        elif not have_tag and want_tag:
+            # have is release, want is pre-release: have > want
+            return True
+        elif have_tag and not want_tag:
+            # have is pre-release, want is release: have < want
+            return False
+        else:
+            # Both are pre-releases, compare tags lexicographically
+            if inclusive:
+                return have_tag >= want_tag
+            else:
+                return have_tag > want_tag
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        # No pre-release tags, use standard LooseVersion
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
 
 
 def find_current_module(depth=1, finddiff=False):

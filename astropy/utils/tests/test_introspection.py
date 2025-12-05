@@ -73,3 +73,72 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_prerelease():
+    """
+    Test minversion with dev and pre-release versions that trigger
+    LooseVersion TypeError due to mixed int/str components.
+    Regression test for issue #7647.
+    """
+    from types import ModuleType
+
+    # Test case from the issue: '1.14.3' >= '1.14dev'
+    # This should return True because 1.14.3 > 1.14dev (release > pre-release)
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Test that '1.14' >= '1.14dev' works (doesn't trigger TypeError)
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    # Test that a dev version doesn't satisfy a release requirement
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14')
+    assert not minversion(test_module, '1.14.0')
+
+    # Test other pre-release tags
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0rc1')
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b1')
+
+    test_module.__version__ = '2.0rc1'
+    assert not minversion(test_module, '2.0')
+    assert not minversion(test_module, '2.0.0')
+
+    # Test inclusive=False
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+
+    # Test pre-release to pre-release comparison
+    test_module.__version__ = '1.14rc2'
+    assert minversion(test_module, '1.14rc1')
+    assert not minversion(test_module, '1.14rc3')
+
+    # Test edge case: same version base, different tags
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.14dev', inclusive=True)
+    assert not minversion(test_module, '1.14dev', inclusive=False)
+
+
+def test_minversion_complex_dev_versions():
+    """Test various complex version strings with dev/rc/alpha/beta tags."""
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    # Test version with multiple components and dev tag
+    test_module.__version__ = '3.2.1'
+    assert minversion(test_module, '3.2.0dev')
+    assert minversion(test_module, '3.2dev')
+
+    # Test that higher dev version still doesn't satisfy release
+    test_module.__version__ = '3.2.999dev'
+    assert not minversion(test_module, '3.3')
+    assert minversion(test_module, '3.2')
+
+    # Test numeric comparisons work correctly
+    test_module.__version__ = '1.10.0'
+    assert minversion(test_module, '1.9.9')
+    assert not minversion(test_module, '1.11.0')
