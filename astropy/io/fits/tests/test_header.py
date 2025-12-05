@@ -2329,6 +2329,82 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_header_fromstring_accepts_bytes(self):
+        """Test that Header.fromstring accepts Python 3 bytes"""
+
+        # Test with simple header as bytes
+        header_str = "SIMPLE  =                    T / file does conform to FITS standard             "
+        header_bytes = header_str.encode('ascii')
+
+        # Both str and bytes should work
+        h_str = fits.Header.fromstring(header_str)
+        h_bytes = fits.Header.fromstring(header_bytes)
+
+        assert h_str['SIMPLE'] is True
+        assert h_bytes['SIMPLE'] is True
+        assert str(h_str) == str(h_bytes)
+
+    def test_header_fromstring_accepts_bytes_multiple_cards(self):
+        """Test that Header.fromstring accepts bytes with multiple cards"""
+
+        # Test with multiple cards
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        h_str = fits.Header.fromstring(header_str)
+        h_bytes = fits.Header.fromstring(header_bytes)
+
+        assert h_str['SIMPLE'] is True
+        assert h_bytes['SIMPLE'] is True
+        assert h_str['BITPIX'] == 8
+        assert h_bytes['BITPIX'] == 8
+        assert h_str['NAXIS'] == 2
+        assert h_bytes['NAXIS'] == 2
+
+    def test_card_fromstring_accepts_bytes(self):
+        """Test that Card.fromstring accepts Python 3 bytes"""
+
+        # Test with simple card as bytes
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard             "
+        card_bytes = card_str.encode('ascii')
+
+        # Both str and bytes should work
+        c_str = fits.Card.fromstring(card_str)
+        c_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_str.keyword == 'SIMPLE'
+        assert c_bytes.keyword == 'SIMPLE'
+        assert c_str.value is True
+        assert c_bytes.value is True
+        assert str(c_str) == str(c_bytes)
+
+    def test_card_fromstring_accepts_bytes_various_types(self):
+        """Test that Card.fromstring accepts bytes with various value types"""
+
+        # String value
+        card = fits.Card.fromstring(b"OBJECT  = 'NGC 4321'           / Name of the object observed                ")
+        assert card.keyword == 'OBJECT'
+        assert card.value == 'NGC 4321'
+
+        # Integer value
+        card = fits.Card.fromstring(b"BITPIX  =                    8 / number of bits per data pixel              ")
+        assert card.keyword == 'BITPIX'
+        assert card.value == 8
+
+        # Float value
+        card = fits.Card.fromstring(b"CRVAL1  =              3.14159 / Coordinate reference value                ")
+        assert card.keyword == 'CRVAL1'
+        assert abs(card.value - 3.14159) < 1e-5
+
+        # Boolean value
+        card = fits.Card.fromstring(b"SIMPLE  =                    T / file does conform to FITS standard        ")
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
