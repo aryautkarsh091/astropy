@@ -1002,3 +1002,41 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """Test that identify_format does not raise IndexError for non-FITS files.
+
+    Regression test for https://github.com/astropy/astropy/issues/14508
+    """
+    from astropy.io.registry import identify_format
+
+    # Test with a non-FITS extension - should not raise IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The format list should not include 'fits' for .ecsv files
+    assert "fits" not in formats
+
+    # Test with FITS extension - should include 'fits'
+    formats = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in formats
+
+
+def test_is_fits_with_empty_args():
+    """Test that is_fits does not raise IndexError when args is empty.
+
+    Regression test for https://github.com/astropy/astropy/issues/14508
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test with non-FITS filepath and empty args
+    result = is_fits("write", "test.ecsv", None)
+    assert result is False
+
+    # Test with FITS filepath and empty args
+    result = is_fits("write", "test.fits", None)
+    assert result is True
+
+    # Test with FITS HDU object in args
+    hdu = BinTableHDU()
+    result = is_fits("write", None, None, hdu)
+    assert result is True
