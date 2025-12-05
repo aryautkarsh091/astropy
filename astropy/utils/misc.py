@@ -500,6 +500,8 @@ class InheritDocstrings(type):
     docstrings filled in from the methods they override in the base
     class.
 
+    This includes both regular methods and properties.
+
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
@@ -518,6 +520,20 @@ class InheritDocstrings(type):
         ...         pass
         >>> B.wiggle.__doc__
         u'Wiggle the thingamajig'
+
+    This also works with properties::
+
+        >>> class C(metaclass=InheritDocstrings):
+        ...     @property
+        ...     def version(self):
+        ...         "The version number"
+        ...         return 1
+        >>> class D(C):
+        ...     @property
+        ...     def version(self):
+        ...         return 2
+        >>> D.version.__doc__
+        u'The version number'
     """
 
     def __init__(cls, name, bases, dct):
@@ -528,14 +544,27 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
-                for base in cls.__mro__[1:]:
-                    super_method = getattr(base, key, None)
-                    if super_method is not None:
-                        val.__doc__ = super_method.__doc__
-                        break
+            if not is_public_member(key):
+                continue
+
+            # Handle both regular functions and properties
+            if inspect.isfunction(val):
+                if val.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__doc__ = super_method.__doc__
+                            break
+            elif isinstance(val, property):
+                if val.fget is not None and val.fget.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_prop = getattr(base, key, None)
+                        if super_prop is not None and isinstance(super_prop, property):
+                            if super_prop.fget is not None and super_prop.fget.__doc__ is not None:
+                                # Create a new property with the inherited docstring
+                                val = property(val.fget, val.fset, val.fdel, super_prop.fget.__doc__)
+                                setattr(cls, key, val)
+                                break
 
         super().__init__(name, bases, dct)
 
