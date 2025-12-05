@@ -923,3 +923,70 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_vla_identical(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+    Ensure that FITSDiff correctly identifies identical files containing
+    variable-length arrays (VLAs) with both P format (32-bit) and Q format
+    (64-bit) descriptors. Previously, Q format VLAs would incorrectly report
+    differences even when comparing identical data.
+    """
+    path1 = tmp_path / "test_vla_p.fits"
+    path2 = tmp_path / "test_vla_q.fits"
+
+    # Test with P format (32-bit VLA pointers)
+    col_p = Column('a', format='PD', array=[[0], [0, 0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff_p = FITSDiff(path1, path1)
+    assert diff_p.identical, "P format VLA file should be identical to itself"
+
+    # Test with Q format (64-bit VLA pointers)
+    col_q = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    hdu_q.writeto(path2, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff_q = FITSDiff(path2, path2)
+    assert diff_q.identical, "Q format VLA file should be identical to itself"
+
+    # Test with more complex VLA data
+    path3 = tmp_path / "test_vla_q_complex.fits"
+    col_q_complex = Column('b', format='QD', array=[[1.0, 2.0, 3.0], [4.0], [5.0, 6.0]])
+    hdu_q_complex = BinTableHDU.from_columns([col_q_complex])
+    hdu_q_complex.writeto(path3, overwrite=True)
+
+    diff_q_complex = FITSDiff(path3, path3)
+    assert diff_q_complex.identical, "Complex Q format VLA file should be identical to itself"
+
+
+def test_fitsdiff_vla_different(tmp_path):
+    """
+    Test that FITSDiff correctly identifies differences in VLA data for both
+    P and Q formats.
+    """
+    path1 = tmp_path / "test_vla1.fits"
+    path2 = tmp_path / "test_vla2.fits"
+
+    # Test with Q format - different data
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    col2 = Column('a', format='QD', array=[[0], [0, 1]])  # Different value in second row
+
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu2 = BinTableHDU.from_columns([col2])
+
+    hdu1.writeto(path1, overwrite=True)
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Q format VLA files with different data should not be identical"
+    assert diff.diff_hdus, "Should detect HDU differences"
+
+    # Verify the report mentions the difference
+    report = diff.report()
+    assert "Column a data differs" in report
