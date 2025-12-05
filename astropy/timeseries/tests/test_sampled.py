@@ -382,18 +382,41 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column ['time'] is missing")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column ['time'] is missing")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
                                  "'time' as the first column but found 'banana'")
+
+
+def test_required_columns_missing():
+    """Test that removing a required column gives a clear error message."""
+
+    # Test case from issue report - TimeSeries with additional required columns
+    ts = TimeSeries(time=INPUT_TIME,
+                    data={'flux': [99.9, 99.8, 99.7]})
+
+    # Manually set additional required columns (beyond just 'time')
+    ts._required_columns = ['time', 'flux']
+
+    # Removing a required column should give a clear error message
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column ['flux'] is missing")
+
+    # Test with multiple missing columns
+    ts2 = TimeSeries(time=INPUT_TIME,
+                     data={'flux': [99.9, 99.8, 99.7], 'magnitude': [1, 2, 3]})
+    ts2._required_columns = ['time', 'flux', 'magnitude']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(['flux', 'magnitude'])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required columns ['flux', 'magnitude'] are missing")
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
