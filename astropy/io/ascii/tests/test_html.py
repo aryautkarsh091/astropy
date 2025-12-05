@@ -728,3 +728,54 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_with_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    This tests the fix for the issue where formats were ignored in HTML output.
+    """
+    # Create table with float values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={"a": lambda x: f"{x:.2e}"})
+    output = buffer_output.getvalue()
+
+    # Check that formatting was applied (should show 1.24e-24, not 1.23875234858e-24)
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={"a": "%.2e"})
+    output = buffer_output.getvalue()
+
+    # Check that formatting was applied
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+
+
+def test_write_table_html_with_formats_and_multicols():
+    """
+    Test that formats work correctly with multicol tables.
+    Ensure the fix doesn't break multicolumn table writing.
+    """
+    col1 = [1.111, 2.222, 3.333]
+    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
+    table = Table([col1, col2], names=('C1', 'C2'))
+
+    # Write with format on the regular column
+    buffer_output = StringIO()
+    ascii.write(table, buffer_output, format='html', formats={'C1': '%.1f'})
+    output = buffer_output.getvalue()
+
+    # Check that the format was applied to C1
+    assert '1.1' in output
+    assert '2.2' in output
+    assert '3.3' in output
+    # Make sure we didn't break multicolumn writing
+    assert 'colspan="2"' in output
