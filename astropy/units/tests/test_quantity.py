@@ -1724,3 +1724,72 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestDuckArrayInteraction:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for incompatible inputs.
+
+    This allows duck-typed arrays to use reflected operators when they have
+    equivalent but different units. See issue #XXXXX.
+    """
+
+    def setup_method(self):
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to the first ndarray we find
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        self.DuckArray = DuckArray
+
+    def test_quantity_left_duckarray_right_same_units(self):
+        """Test Quantity + DuckArray with same units."""
+        result = (1 * u.mm) + self.DuckArray(1 * u.mm)
+        assert isinstance(result, u.Quantity)
+        assert result.value == 2
+        assert result.unit == u.mm
+
+    def test_duckarray_left_quantity_right_same_units(self):
+        """Test DuckArray + Quantity with same units."""
+        result = self.DuckArray(1 * u.mm) + (1 * u.mm)
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray.value == 2
+        assert result.ndarray.unit == u.mm
+
+    def test_quantity_left_duckarray_right_different_units(self):
+        """Test Quantity + DuckArray with equivalent but different units.
+
+        This should use the reflected operator (__radd__) from DuckArray
+        because Quantity's __array_ufunc__ should return NotImplemented
+        when it cannot convert the DuckArray input.
+        """
+        result = (1 * u.m) + self.DuckArray(1 * u.mm)
+        # The result should be a DuckArray because Quantity.__array_ufunc__
+        # returns NotImplemented, so DuckArray.__radd__ is called
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray.value == 1.001
+        assert result.ndarray.unit == u.m
+
+    def test_duckarray_left_quantity_right_different_units(self):
+        """Test DuckArray + Quantity with equivalent but different units."""
+        result = self.DuckArray(1 * u.m) + (1 * u.mm)
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray.value == 1.001
+        assert result.ndarray.unit == u.m
