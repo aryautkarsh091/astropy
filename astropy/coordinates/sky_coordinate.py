@@ -871,6 +871,25 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # Check if attr is defined in the class hierarchy as a property or descriptor.
+        # If it is, then __getattr__ is being called because that descriptor raised
+        # AttributeError, and we should re-raise the original exception instead of
+        # masking it with a generic error message.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                class_attr = cls.__dict__[attr]
+                # Check if it's a descriptor (has __get__)
+                if hasattr(type(class_attr), '__get__'):
+                    # This is a descriptor (property, staticmethod, classmethod, etc.).
+                    # Since __getattr__ is being called, the descriptor must have
+                    # raised AttributeError. Check if we stored the original exception.
+                    if hasattr(self, '_getattr_exception'):
+                        exc = self._getattr_exception
+                        # Clean up the stored exception
+                        object.__delattr__(self, '_getattr_exception')
+                        raise exc
+                    # Fallthrough to raise the normal error
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
@@ -894,10 +913,19 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
-        raise AttributeError(
+        # Fail - store the exception in case it's being accessed from within
+        # a property/descriptor, so we can re-raise it with the correct attribute name
+        exc = AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
+        try:
+            # Store using object.__setattr__ to bypass any custom __setattr__
+            object.__setattr__(self, '_getattr_exception', exc)
+        except (AttributeError, TypeError):
+            # If we can't set the attribute (e.g., __slots__ or frozen), just ignore
+            pass
+
+        raise exc
 
     def __setattr__(self, attr, val):
         # This is to make anything available through __getattr__ immutable
