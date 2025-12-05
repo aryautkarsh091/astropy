@@ -142,13 +142,31 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # we should also preserve float16 (issue #6604)
+        a4 = np.array([1., 2.], dtype=np.float16)
+        q4 = u.Quantity(a4, u.yr)
+        assert q4.dtype == a4.dtype
+        # test with scalar float16
+        q4_scalar = np.float16(1) * u.km
+        assert q4_scalar.dtype == np.float16
+
+        # and also float64 and float128 (if available)
+        a5 = np.array([1., 2.], dtype=np.float64)
+        q5 = u.Quantity(a5, u.yr)
+        assert q5.dtype == a5.dtype
+        if hasattr(np, 'float128'):
+            a6 = np.array([1., 2.], dtype=np.float128)
+            q6 = u.Quantity(a6, u.yr)
+            assert q6.dtype == a6.dtype
+
         # items stored as objects by numpy should be converted to float
         # by default
-        q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
-        assert q4.dtype == float
+        q7 = u.Quantity(decimal.Decimal('10.25'), u.m)
+        assert q7.dtype == float
 
-        q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
-        assert q5.dtype == object
+        q8 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
+        assert q8.dtype == object
 
     def test_copy(self):
 
