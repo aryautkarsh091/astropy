@@ -134,6 +134,17 @@ class QuantityInput:
             def myfunction(myangle: u.arcsec) -> u.deg**2:
                 return myangle**2
 
+        You can also use ``-> None`` for functions or constructors that don't
+        return a value, which is useful for type checking with tools like mypy.
+
+        .. code-block:: python
+
+            import astropy.units as u
+            class MyClass:
+                @u.quantity_input
+                def __init__(self, voltage: u.V) -> None:
+                    self.voltage = voltage
+
         Using equivalencies::
 
             import astropy.units as u
@@ -221,6 +232,10 @@ class QuantityInput:
             with add_enabled_equivalencies(self.equivalencies):
                 return_ = wrapped_function(*func_args, **func_kwargs)
             if wrapped_signature.return_annotation is not inspect.Signature.empty:
+                # If the return annotation is None, just return the value as-is
+                # (e.g., for __init__ methods that return None)
+                if wrapped_signature.return_annotation is None:
+                    return return_
                 return return_.to(wrapped_signature.return_annotation)
             else:
                 return return_
