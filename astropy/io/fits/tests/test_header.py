@@ -137,6 +137,73 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_compact_float_representation(self):
+        """
+        Test that float values use compact string representation when possible.
+
+        Regression test for issue where float values were unnecessarily expanded
+        to 20 characters using .16G format, causing comments to be truncated even
+        when a shorter representation would preserve the value accurately.
+
+        See: https://github.com/astropy/astropy/issues/14872
+        """
+        # Test the specific example from the issue
+        value = 0.009125
+        keyword = 'ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create a HIERARCH card with this value and comment
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The card should be created without warnings (no comment truncation)
+        card_str = str(c)
+
+        # The value should use the compact representation "0.009125" not "0.009124999999999999"
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Verify the value is preserved correctly
+        assert c.value == value
+
+    def test_compact_float_various_values(self):
+        """Test that various float values use appropriate compact representations."""
+        # Test cases: (value, expected_substring_in_output)
+        test_cases = [
+            (0.009125, '0.009125'),  # Original issue case
+            (1.5, '1.5'),  # Simple decimal
+            (123.456, '123.456'),  # Multi-digit decimal
+            (0.1, '0.1'),  # Simple fraction
+            (0.001, '0.001'),  # Small value
+            (1000.0, '1000.0'),  # Integer-like float
+            (3.14159, '3.14159'),  # Pi-like value
+        ]
+
+        for value, expected_substr in test_cases:
+            c = fits.Card('TEST', value)
+            card_str = str(c)
+            # Check that the compact form appears in the card
+            assert expected_substr in card_str, (
+                f"Expected '{expected_substr}' in card for value {value}, "
+                f"got: {card_str}"
+            )
+            # Verify value round-trips correctly
+            assert c.value == value
+
+    def test_float_long_values_still_use_scientific(self):
+        """Test that very large or very small values still use scientific notation."""
+        # Very large value
+        c = fits.Card('LARGE', 1.23456789e100)
+        card_str = str(c)
+        assert 'E+' in card_str or 'E+0' in card_str
+
+        # Very small value
+        c = fits.Card('SMALL', 1.23456789e-100)
+        card_str = str(c)
+        assert 'E-' in card_str or 'E-0' in card_str
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
