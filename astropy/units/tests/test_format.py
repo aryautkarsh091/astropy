@@ -140,6 +140,36 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple divisions are parsed left-to-right (left-associative).
+
+    This is a regression test for https://github.com/astropy/astropy/issues/XXXXX
+    where units like "J/m/s/kpc2" were being incorrectly parsed as right-associative,
+    resulting in "J * s / (m * kpc2)" instead of "J / (m * s * kpc2)".
+    """
+    # Test case from the issue: erg/AA/s/kpc^2 (surface brightness)
+    # Should be: erg / Angstrom / s / kpc^2
+    result = u_format.CDS.parse("erg/AA/s/kpc2")
+    expected = u.erg / u.AA / u.s / u.kpc**2
+    assert result == expected
+
+    # Test with factor: 10^3 J/m/s/kpc^2
+    result = u_format.CDS.parse("10+3J/m/s/kpc2")
+    expected = 1e3 * u.J / u.m / u.s / u.kpc**2
+    assert result == expected
+
+    # Test with negative exponent factor: 10^-7 J/s/kpc^2
+    result = u_format.CDS.parse("10-7J/s/kpc2")
+    expected = 1e-7 * u.J / u.s / u.kpc**2
+    assert result == expected
+
+    # Simple case: J/m/s
+    result = u_format.CDS.parse("J/m/s")
+    expected = u.J / u.m / u.s
+    assert result == expected
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(

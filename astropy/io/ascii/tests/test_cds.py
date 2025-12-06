@@ -552,3 +552,54 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_unit_parsing_multiple_divisions():
+    """
+    Test that MRT files with composite units containing multiple divisions
+    are parsed correctly (left-associative).
+
+    This is a regression test for the issue where units like "10+3J/m/s/kpc2"
+    (surface brightness) were being parsed incorrectly, with divisions being
+    evaluated right-to-left instead of left-to-right.
+    """
+    # Create a test MRT table with composite units
+    mrt_table = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+  34- 43 F10.5  erg/AA/s/kpc2         SBCONT2    Another surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   12.34567
+ID0002     13.05120   28.19240   98.76543
+"""
+
+    # Read the table
+    from io import StringIO
+
+    dat = Table.read(StringIO(mrt_table), format="ascii.cds")
+
+    # Check that the units are parsed correctly
+    # SBCONT should be 10^3 J / (m * s * kpc^2)
+    expected_sbcont = 1e3 * u.J / u.m / u.s / u.kpc**2
+    assert dat["SBCONT"].unit == expected_sbcont, f"Expected {expected_sbcont}, got {dat['SBCONT'].unit}"
+
+    # SBLINE should be 10^-7 J / (s * kpc^2)
+    expected_sbline = 1e-7 * u.J / u.s / u.kpc**2
+    assert dat["SBLINE"].unit == expected_sbline, f"Expected {expected_sbline}, got {dat['SBLINE'].unit}"
+
+    # SBCONT2 should be erg / (AA * s * kpc^2)
+    expected_sbcont2 = u.erg / u.AA / u.s / u.kpc**2
+    assert dat["SBCONT2"].unit == expected_sbcont2, f"Expected {expected_sbcont2}, got {dat['SBCONT2'].unit}"
+
+    # Verify the data was read correctly
+    assert len(dat) == 2
+    assert dat["ID"][0] == "ID0001"
+    assert dat["SBCONT"][0] == 70.99200
