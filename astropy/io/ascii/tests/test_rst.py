@@ -185,3 +185,64 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Check that the output has the correct structure
+    lines = result.splitlines()
+    assert len(lines) == 6  # separator, name, unit, separator, data1, data2, separator
+
+    # First and fourth lines should be separators
+    assert "=" in lines[0]
+    assert "=" in lines[3]
+    assert "=" in lines[5]
+
+    # Second line should contain column names
+    assert "wave" in lines[1]
+    assert "response" in lines[1]
+
+    # Third line should contain units
+    assert "nm" in lines[2]
+    assert "ct" in lines[2]
+
+    # Data lines
+    assert "350" in lines[4] or "350.0" in lines[4]
+    assert "950" in lines[4] or "950.0" in lines[4]
+
+
+def test_rst_with_multiple_header_rows():
+    """Test RST table with multiple header_rows"""
+    from astropy.table import Table
+
+    tbl = Table({"a": [1, 2], "b": [3, 4]})
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].format = ".1f"
+    tbl["b"].format = ".2f"
+
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit", "format"])
+    result = out.getvalue()
+
+    lines = result.splitlines()
+    # Should have: separator, name, unit, format, separator, data1, data2, separator
+    assert len(lines) == 8
+
+    # Check separators
+    assert "=" in lines[0]
+    assert "=" in lines[4]
+    assert "=" in lines[7]
+
+    # Check header rows
+    assert "a" in lines[1] and "b" in lines[1]  # names
+    assert "m" in lines[2] and "s" in lines[2]  # units
+    assert ".1f" in lines[3] and ".2f" in lines[3]  # formats

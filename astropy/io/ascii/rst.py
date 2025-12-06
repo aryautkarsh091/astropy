@@ -27,9 +27,16 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
+
+    def __init__(self):
+        super().__init__()
+        # start_line will be calculated based on header_rows in the parent class,
+        # but for RST we need to add 2 more lines (position line at 0 and header start at 1)
+        # Default is 3 if header_rows is not set (position line, name line, position line again)
+        if not hasattr(self, "start_line") or self.start_line is None:
+            self.start_line = 3
 
 
 class RST(FixedWidth):
@@ -57,10 +64,16 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # For RST format, we need to add the position line (separator with ===)
+        # at the beginning and at the end of the table.
+        # The position line is right after all header rows.
+        header_rows = getattr(self.data, "header_rows", ["name"])
+        # Position line is at index len(header_rows)
+        position_line_index = len(header_rows)
+        lines = [lines[position_line_index]] + lines + [lines[position_line_index]]
         return lines
