@@ -923,3 +923,78 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables():
+    """
+    Regression test for VLA (variable-length array) comparison bug.
+
+    Test that comparing a file with VLA columns to itself reports no differences.
+    This tests both P-format and Q-format VLAs.
+    """
+    # Test Q-format VLA (uses 64-bit descriptors)
+    col_q = fits.Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = fits.BinTableHDU.from_columns([col_q])
+
+    # Test comparing the same data - should be identical
+    diff = fits.TableDataDiff(hdu_q.data, hdu_q.data)
+    assert diff.identical, "Q-format VLA should be identical to itself"
+
+    # Test P-format VLA (uses 32-bit descriptors)
+    col_p = fits.Column("b", format="PI", array=[[1, 2], [3, 4, 5]])
+    hdu_p = fits.BinTableHDU.from_columns([col_p])
+
+    diff = fits.TableDataDiff(hdu_p.data, hdu_p.data)
+    assert diff.identical, "P-format VLA should be identical to itself"
+
+    # Test mixed VLA with different element lengths
+    col_mixed = fits.Column("c", format="QJ", array=[[1], [2, 3], [4, 5, 6]])
+    hdu_mixed = fits.BinTableHDU.from_columns([col_mixed])
+
+    diff = fits.TableDataDiff(hdu_mixed.data, hdu_mixed.data)
+    assert diff.identical, "Mixed-length VLA should be identical to itself"
+
+
+def test_different_vla_tables():
+    """Test that VLA columns with actual differences are properly detected."""
+    # Create two VLA columns with different data
+    col_a = fits.Column("a", format="QD", array=[[0], [0, 0]])
+    col_b = fits.Column("a", format="QD", array=[[0], [1, 1]])
+
+    hdu_a = fits.BinTableHDU.from_columns([col_a])
+    hdu_b = fits.BinTableHDU.from_columns([col_b])
+
+    diff = fits.TableDataDiff(hdu_a.data, hdu_b.data)
+    assert not diff.identical, "Different VLA data should not be identical"
+    assert diff.diff_total == 1, "Should find exactly 1 difference"
+
+    # Test VLAs with different lengths
+    col_c = fits.Column("a", format="QD", array=[[0], [0]])
+    col_d = fits.Column("a", format="QD", array=[[0], [0, 0]])
+
+    hdu_c = fits.BinTableHDU.from_columns([col_c])
+    hdu_d = fits.BinTableHDU.from_columns([col_d])
+
+    diff = fits.TableDataDiff(hdu_c.data, hdu_d.data)
+    assert not diff.identical, "VLA with different element lengths should not be identical"
+    assert diff.diff_total == 1, "Should find exactly 1 difference"
+
+
+def test_fitsdiff_identical_vla_file(tmp_path):
+    """
+    Regression test for the reported bug where FITSDiff reports differences
+    between identical VLA files.
+    """
+    path = tmp_path / "diffbug.fits"
+
+    col = fits.Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = fits.FITSDiff(path, path)
+    assert diff.identical, "File should be identical to itself"
+
+    # Also verify the report shows no differences
+    report = diff.report()
+    assert "No differences found" in report

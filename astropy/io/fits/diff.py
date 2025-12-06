@@ -1224,6 +1224,47 @@ class RawDataDiff(ImageDataDiff):
         )
 
 
+def _compare_vla_elements(a, b, rtol=0.0, atol=0.0):
+    """
+    Compare two variable-length array elements for equality.
+
+    This function properly handles VLA elements which may have different shapes
+    or contain floating-point values that need tolerance-based comparison.
+
+    Parameters
+    ----------
+    a : array-like
+        First VLA element to compare
+    b : array-like
+        Second VLA element to compare
+    rtol : float, optional
+        Relative tolerance for floating-point comparison (default: 0.0)
+    atol : float, optional
+        Absolute tolerance for floating-point comparison (default: 0.0)
+
+    Returns
+    -------
+    bool
+        True if the elements are equal (within tolerance), False otherwise
+    """
+    # Convert to arrays for consistent comparison
+    a_arr = np.asarray(a)
+    b_arr = np.asarray(b)
+
+    # First check if shapes are the same
+    if a_arr.shape != b_arr.shape:
+        return False
+
+    # For floating-point types, use allclose with tolerance
+    if np.issubdtype(a_arr.dtype, np.floating) or np.issubdtype(
+        b_arr.dtype, np.floating
+    ):
+        return np.allclose(a_arr, b_arr, rtol=rtol, atol=atol)
+    else:
+        # For other types, use exact equality
+        return np.array_equal(a_arr, b_arr)
+
+
 class TableDataDiff(_BaseDiff):
     """
     Diff two table data arrays. It doesn't matter whether the data originally
@@ -1449,12 +1490,13 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
+            elif "P" in col.format or "Q" in col.format:
+                # Variable-length arrays (VLA) need element-wise comparison
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
+                        if not _compare_vla_elements(
                             arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
                         )
                     ],
