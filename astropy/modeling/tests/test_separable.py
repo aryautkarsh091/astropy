@@ -148,3 +148,59 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested compound models have the same separability
+    as their flattened equivalents.
+
+    This is a regression test for a bug where nested CompoundModels
+    would have incorrect separability matrices.
+    """
+    # Create a simple nested compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The separability matrix should be diagonal
+    expected = np.array([[True, False],
+                         [False, True]])
+    assert_allclose(separability_matrix(cm), expected)
+
+    # Create an expanded (non-nested) compound model
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create a nested version of the same model
+    nested = models.Pix2Sky_TAN() & cm
+
+    # Both should have the same separability matrix
+    expected_matrix = np.array([[True, True, False, False],
+                                 [True, True, False, False],
+                                 [False, False, True, False],
+                                 [False, False, False, True]])
+
+    assert_allclose(separability_matrix(expanded), expected_matrix,
+                    err_msg="Expanded model has incorrect separability matrix")
+    assert_allclose(separability_matrix(nested), expected_matrix,
+                    err_msg="Nested model has incorrect separability matrix")
+
+    # Test another case: three-way nesting
+    cm1 = models.Linear1D(1) & models.Linear1D(2)
+    cm2 = models.Linear1D(3) & cm1
+
+    # Should be a 3x3 diagonal matrix
+    expected_triple = np.array([[True, False, False],
+                                [False, True, False],
+                                [False, False, True]])
+    assert_allclose(separability_matrix(cm2), expected_triple,
+                    err_msg="Triple nested model has incorrect separability matrix")
+
+    # Test with a more complex nested structure
+    # (rot & sh1) should be treated the same whether nested or not
+    inner = models.Rotation2D(2) & models.Shift(1)
+    outer = models.Shift(10) & inner
+
+    # Compare with non-nested version
+    flat = models.Shift(10) & models.Rotation2D(2) & models.Shift(1)
+
+    assert_allclose(separability_matrix(outer), separability_matrix(flat),
+                    err_msg="Complex nested model has incorrect separability matrix")
