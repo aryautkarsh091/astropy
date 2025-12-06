@@ -81,7 +81,7 @@ setup_requires = [min_numpy_version]
 if not os.path.exists(os.path.join(os.path.dirname(__file__), 'PKG-INFO')):
     setup_requires.extend(['cython>=0.21', 'jinja2>=2.7'])
 
-install_requires = [min_numpy_version]
+install_requires = [min_numpy_version, 'packaging>=16.0']
 
 extras_require = {
     'test': ['pytest-astropy']
