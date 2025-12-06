@@ -728,3 +728,38 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter correctly formats columns in HTML output.
+
+    This is a regression test for the issue where the HTML writer was ignoring
+    the formats parameter while other formats (CSV, RST, etc.) respected it.
+    """
+    from astropy.table import Table
+    from io import StringIO
+
+    # Create table with float values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write HTML with custom format for column 'a'
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output, "Format with 2 decimal places not applied"
+    assert '3.23e-15' in html_output, "Format with 2 decimal places not applied"
+
+    # Ensure the full precision values are NOT in the output
+    assert '1.23875234858e-24' not in html_output, "Original unformatted value should not appear"
+    assert '3.2348748432e-15' not in html_output, "Original unformatted value should not appear"
+
+    # Test with string format specification
+    buffer_output2 = StringIO()
+    t.write(buffer_output2, format='html', formats={'a': '%.3e'})
+    html_output2 = buffer_output2.getvalue()
+
+    assert '1.239e-24' in html_output2, "Format with 3 decimal places not applied"
+    assert '3.235e-15' in html_output2, "Format with 3 decimal places not applied"
