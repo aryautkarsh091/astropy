@@ -899,3 +899,74 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test world_to_pixel on a WCS with coupled spectral and spatial dimensions.
+
+    Regression test for issue where world_to_pixel on SlicedLowLevelWCS with
+    a non-trivial PC matrix coupling spectral and spatial dimensions would
+    return incorrect results due to dropped world dimensions being filled
+    with a constant 1.0 instead of their actual coordinate values.
+    """
+    # Create a 3D WCS with coupled spectral and spatial dimensions
+    # The PC matrix couples the axes in a non-trivial way
+    nx, ny, nz = 100, 25, 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,  # 50.5
+        'CRPIX2': (ny + 1) / 2,  # 13.0
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    wcs = WCS(header=wcs_header)
+
+    # Test point at reference position (should map to CRPIX - 1 in pixel coords)
+    # Using low-level API: values must be in units specified by world_axis_units
+    # For this WCS: (deg, deg, m) - note wavelength is in meters not Angstroms
+    lon, lat = 0.0, 0.0  # degrees
+    wave = 1.05e-10  # 1.05 Angstrom = 1.05e-10 meters
+
+    # Get pixel coordinates from full WCS
+    pixel_full = wcs.world_to_pixel_values(lon, lat, wave)
+
+    # The result should be close to (CRPIX1-1, CRPIX2-1, CRPIX3-1) = (49.5, 12.0, 0.0)
+    assert_allclose(pixel_full[0], 49.5, rtol=1e-5)
+    assert_allclose(pixel_full[1], 12.0, rtol=1e-5)
+    assert_allclose(pixel_full[2], 0.0, atol=1e-10)
+
+    # Now slice to the first wavelength plane (index 0)
+    wcs_sliced = SlicedLowLevelWCS(wcs, 0)
+
+    # The sliced WCS should return the same spatial pixel coordinates
+    pixel_sliced = wcs_sliced.world_to_pixel_values(lon, lat)
+
+    assert_allclose(pixel_sliced[0], 49.5, rtol=1e-5)
+    assert_allclose(pixel_sliced[1], 12.0, rtol=1e-5)
+
+    # Also test with a different point to ensure it's not just working at the reference
+    lon2, lat2 = 10.0 / 3600.0, 15.0 / 3600.0  # 10 arcsec, 15 arcsec in degrees
+    pixel_full2 = wcs.world_to_pixel_values(lon2, lat2, wave)
+    pixel_sliced2 = wcs_sliced.world_to_pixel_values(lon2, lat2)
+
+    # Spatial coordinates should match between full and sliced WCS
+    assert_allclose(pixel_sliced2[0], pixel_full2[0], rtol=1e-5)
+    assert_allclose(pixel_sliced2[1], pixel_full2[1], rtol=1e-5)
