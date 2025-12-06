@@ -1002,3 +1002,51 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14182
+
+    Ensure that identify_format doesn't raise IndexError when called
+    with a non-FITS file extension and empty args.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The file extension is .ecsv, not .fits, so 'fits' should not be in the list
+    assert "fits" not in formats
+
+    # Also test with .fits extension - should identify as fits
+    formats_fits = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in formats_fits
+
+
+def test_is_fits_identifier():
+    """
+    Test the is_fits identifier function with various inputs.
+
+    Regression test for https://github.com/astropy/astropy/issues/14182
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test 1: Non-FITS extension with empty args - should return False, not IndexError
+    assert is_fits("write", "test.ecsv", None) is False
+
+    # Test 2: FITS extension with empty args - should return True
+    assert is_fits("write", "test.fits", None) is True
+    assert is_fits("write", "test.fit", None) is True
+    assert is_fits("write", "test.fts", None) is True
+    assert is_fits("write", "test.fits.gz", None) is True
+
+    # Test 3: Non-FITS extension with HDUList in args - should return True
+    hdulist = HDUList([PrimaryHDU()])
+    assert is_fits("write", "test.ecsv", None, hdulist) is True
+
+    # Test 4: Non-FITS extension with non-HDU object in args - should return False
+    assert is_fits("write", "test.ecsv", None, "not an HDU") is False
+
+    # Test 5: No filepath, no fileobj, empty args - should return False
+    assert is_fits("write", None, None) is False
