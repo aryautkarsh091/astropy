@@ -871,7 +871,10 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Re-escape single quotes in the joined value since they were
+                # unescaped during parsing (line 862)
+                joined_value = "".join(values).replace("'", "''")
+                valuecomment = f"'{joined_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:
@@ -1059,6 +1062,25 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix words that end/start with an odd number of single quotes, which would
+        # break the quote escaping when parsed back. Since single quotes are escaped
+        # as '', we need to ensure that both the trailing quotes at the end of a word
+        # and the leading quotes at the start of the next word are even numbers.
+        # Otherwise, the quotes that span across the split will be incorrectly unescaped.
+        for i in range(len(words) - 1):
+            # Count trailing quotes in current word
+            trailing_quotes = len(words[i]) - len(words[i].rstrip("'"))
+
+            # Also count leading quotes in next word
+            leading_quotes = len(words[i + 1]) - len(words[i + 1].lstrip("'"))
+
+            # If either is odd, we need to adjust the split point
+            if trailing_quotes % 2 == 1 or leading_quotes % 2 == 1:
+                # Move one quote from the current word to the next word
+                words[i] = words[i][:-1]
+                words[i + 1] = "'" + words[i + 1]
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)

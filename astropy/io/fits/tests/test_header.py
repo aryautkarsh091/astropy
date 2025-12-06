@@ -3197,3 +3197,49 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_card_double_single_quote():
+    """
+    Test that double single-quotes ('') in FITS card values are handled
+    correctly when the card uses CONTINUE cards for long strings.
+
+    Regression test for issue where double single-quotes at certain string
+    lengths would be corrupted when the card is formatted and then parsed back.
+    This occurred when the split point for CONTINUE cards fell in the middle
+    of an escaped quote sequence.
+    """
+    # Test with double single-quote at end of string
+    for n in range(60, 75):
+        value = "x" * n + "''"
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={repr(card1.value)}, "
+            f"card2.value={repr(card2.value)}"
+        )
+
+    # Test with double single-quote in middle of string
+    for n in range(50, 75):
+        value = "x" * n + "''" + "y" * 10
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={repr(card1.value)}, "
+            f"card2.value={repr(card2.value)}"
+        )
+
+    # Test with multiple double single-quotes
+    for n in range(50, 70):
+        value = "x" * n + "''" + "y" * 10 + "''" + "z" * 5
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={repr(card1.value)}, "
+            f"card2.value={repr(card2.value)}"
+        )
+
+    # Test with empty string (null string represented as '')
+    card1 = fits.Card('CONFIG', "x" * 70 + "")
+    card2 = fits.Card.fromstring(str(card1))
+    assert card1.value == card2.value
