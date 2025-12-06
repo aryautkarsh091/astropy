@@ -2068,6 +2068,51 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(c) == _pad("APERTURE= 017")
         assert c.value == 17
 
+    def test_float_format_shorter_representation(self):
+        """
+        Regression test for GitHub issue about unnecessarily long float representations.
+
+        Tests that _format_float uses the shorter Python string representation when
+        possible, instead of always using 16 significant digits which can force
+        comment truncation.
+        """
+        # Test the specific case from the bug report
+        keyword = 'ESO IFM CL RADIUS'
+        value = 0.009125
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create a card with HIERARCH keyword
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The value should use the shorter representation '0.009125'
+        # instead of '0.009124999999999999'
+        assert '0.009125' in str(c)
+        assert '0.009124999999999999' not in str(c)
+
+        # The comment should NOT be truncated
+        assert comment in str(c)
+
+        # The card should be exactly 80 characters
+        assert len(str(c)) == 80
+
+        # Test that the value round-trips correctly
+        assert c.value == value
+
+        # Test additional float values to ensure they use shorter representations
+        test_cases = [
+            (1.23, '1.23'),
+            (0.0001, '0.0001'),
+            (123456.789, '123456.789'),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card('TEST', val)
+            card_str = str(c)
+            # The expected string should appear in the card
+            assert expected_str in card_str, f"Expected '{expected_str}' in card: {card_str}"
+            # Should not use the unnecessarily long format
+            assert f"{val:.16G}" not in card_str or f"{val:.16G}" == expected_str
+
     def test_assign_boolean(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/123
