@@ -4,6 +4,7 @@
 
 
 import inspect
+import re
 import types
 import importlib
 from distutils.version import LooseVersion
@@ -139,10 +140,26 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion can fail when comparing mixed int/str version components
+        # (e.g., '1.14.3' vs '1.14dev'). This is a known bug in LooseVersion:
+        # https://bugs.python.org/issue30272
+        # As a workaround, strip non-numeric version parts from the required version.
+        # Match only the numeric parts of the version string (e.g., '1.14dev' -> '1.14')
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+        m = re.match(expr, version)
+        if m:
+            version = m.group(0)
+
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
 
 
 def find_current_module(depth=1, finddiff=False):
