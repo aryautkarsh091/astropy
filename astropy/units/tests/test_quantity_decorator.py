@@ -327,3 +327,25 @@ def test_args_None_kwarg():
 
     with pytest.raises(TypeError):
         x, y = myfunc_args(None, None)
+
+
+def test_decorator_kwarg_with_none_return():
+    """Test that decorator works with constructors that have -> None annotation."""
+
+    # Test with constructor
+    class TestClass:
+        @u.quantity_input(voltage=u.V)
+        def __init__(self, voltage):
+            self.voltage = voltage
+
+    obj = TestClass(1.0 * u.V)
+    assert isinstance(obj, TestClass)
+    assert obj.voltage.unit == u.V
+
+    # Test with regular function returning None
+    @u.quantity_input(x=u.arcsec)
+    def func_returns_none(x):
+        return None
+
+    result = func_returns_none(1.0 * u.arcsec)
+    assert result is None
