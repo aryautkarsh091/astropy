@@ -703,6 +703,8 @@ def test_ndarray_mixin():
     view as an NdarrayMixin.  Once added as an NdarrayMixin then all the previous
     tests apply.
     """
+    import warnings
+
     a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
                  dtype='<i4,' + ('|U1'))
     b = np.array([(10, 'aa'), (20, 'bb'), (30, 'cc'), (40, 'dd')],
@@ -712,10 +714,13 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # Suppress FutureWarning for automatic conversion (tested separately)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
+        t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +762,54 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured array to a table raises a FutureWarning.
+    """
+    import warnings
+
+    # Create a structured array
+    a = np.array([(1, 'a'), (2, 'b')], dtype='<i4,|U1')
+
+    # Test adding during table initialization
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        t = Table([a], names=['a'])
+        assert len(w) == 1
+        assert issubclass(w[0].category, FutureWarning)
+        assert "Automatic conversion of structured arrays to NdarrayMixin is deprecated" in str(w[0].message)
+        assert isinstance(t['a'], NdarrayMixin)
+
+    # Test adding as a new column
+    t2 = Table([[1, 2]], names=['x'])
+    b = np.array([(10, 'aa'), (20, 'bb')], dtype=[('x', 'i4'), ('y', 'U2')])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        t2['b'] = b
+        assert len(w) == 1
+        assert issubclass(w[0].category, FutureWarning)
+        assert "Automatic conversion of structured arrays to NdarrayMixin is deprecated" in str(w[0].message)
+        assert isinstance(t2['b'], NdarrayMixin)
+
+    # Test that explicitly wrapping in NdarrayMixin does NOT raise warning
+    c = np.array([(100., 'raa'), (200., 'rbb')], dtype=[('rx', 'f8'), ('ry', 'U3')])
+    c_wrapped = c.view(NdarrayMixin)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        t3 = Table([c_wrapped], names=['c'])
+        assert len(w) == 0
+        assert isinstance(t3['c'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column does NOT raise warning
+    d = np.array([(1, 'x'), (2, 'y')], dtype='<i4,|U1')
+    d_col = Column(d)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        t4 = Table([d_col], names=['d'])
+        assert len(w) == 0
+        assert isinstance(t4['d'], Column)
 
 
 def test_possible_string_format_functions():
