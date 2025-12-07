@@ -140,6 +140,39 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple divisions are parsed correctly (left-to-right).
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    The CDS standard states units should be SI without spaces, so a unit like
+    erg/AA/s/kpc^2 should be written as 10+3J/m/s/kpc2.
+
+    Multiple divisions should be interpreted left-to-right:
+    J/m/s/kpc2 = ((J/m)/s)/kpc2 = J/(m*s*kpc2)
+    NOT as J/(m/(s/kpc2)) = J*s*kpc2/m
+    """
+    # Test basic multiple divisions
+    unit1 = u.Unit("J/m/s/kpc2", format="cds")
+    expected1 = u.J / u.m / u.s / u.kpc**2
+    assert unit1 == expected1
+
+    # Test with scale factor
+    unit2 = u.Unit("10+3J/m/s/kpc2", format="cds")
+    expected2 = 1000 * u.J / u.m / u.s / u.kpc**2
+    assert unit2 == expected2
+
+    # Test another case from the issue
+    unit3 = u.Unit("10-7J/s/kpc2", format="cds")
+    expected3 = 1e-7 * u.J / u.s / u.kpc**2
+    assert unit3 == expected3
+
+    # Test simpler case
+    unit4 = u.Unit("m/s/kg", format="cds")
+    expected4 = u.m / u.s / u.kg
+    assert unit4 == expected4
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(
