@@ -626,6 +626,47 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_escaped_quotes(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+        Test that double single-quotes (representing a single quote in FITS string
+        values) are handled correctly when split across CONTINUE cards. The issue
+        occurred when _words_group split a string in the middle of an escaped quote
+        sequence (''), leaving one chunk ending with an odd number of quotes.
+        """
+        # Test case 1: Double single-quote at end of long string
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 2: Double single-quote in middle of long string
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 3: Multiple escaped quotes
+        test_values = [
+            "x" * 60 + "''''",  # Two consecutive quotes
+            "x" * 55 + "''" + "x" * 5 + "''",  # Quotes in two places
+            "''" + "x" * 65,  # Quote at beginning
+            "x" * 30 + "''" * 5 + "x" * 30,  # Multiple quote pairs
+        ]
+        for value in test_values:
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for value {value!r}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

@@ -859,7 +859,10 @@ class Card(_Verify):
                     return kw, vc
 
                 value = m.group("strg") or ""
-                value = value.rstrip().replace("''", "'")
+                # Note: DO NOT unescape quotes here! Keep them as '' so that when we
+                # rejoin and parse, the escaping remains correct. Only _parse_value()
+                # should do the unescaping.
+                value = value.rstrip()
                 if value and value[-1] == "&":
                     value = value[:-1]
                 values.append(value)
@@ -1059,6 +1062,26 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix issue where _words_group might split in the middle of an escaped
+        # quote sequence (''), leaving one chunk ending with an odd number of
+        # quotes. We need to move one quote from the end of such a chunk to
+        # the beginning of the next chunk to maintain proper escaping.
+        for idx in range(len(words) - 1):
+            # Count trailing quotes in current word
+            trailing_quotes = 0
+            for j in range(len(words[idx]) - 1, -1, -1):
+                if words[idx][j] == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If odd number of trailing quotes, we've split an escaped quote pair
+            if trailing_quotes % 2 == 1:
+                # Move one quote from end of current word to start of next word
+                words[idx] = words[idx][:-1]
+                words[idx + 1] = "'" + words[idx + 1]
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
