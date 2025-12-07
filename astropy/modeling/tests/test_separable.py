@@ -148,3 +148,48 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """Test separability of nested compound models.
+
+    Regression test for issue where nested CompoundModels
+    had incorrect separability matrices computed.
+    """
+    # Create a simple nested compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test 1: cm by itself should be diagonal
+    sep_matrix = separability_matrix(cm)
+    expected = np.array([[True, False],
+                         [False, True]])
+    assert_allclose(sep_matrix, expected)
+
+    # Test 2: Pix2Sky_TAN & two Linear1D models (not nested)
+    model1 = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    sep_matrix = separability_matrix(model1)
+    expected = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(sep_matrix, expected)
+
+    # Test 3: Pix2Sky_TAN & cm (nested) - this was the bug
+    model2 = models.Pix2Sky_TAN() & cm
+    sep_matrix = separability_matrix(model2)
+    # Should match model1's separability matrix
+    expected = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(sep_matrix, expected)
+
+    # Test 4: More complex nesting
+    cm2 = models.Shift(1) & models.Shift(2)
+    model3 = cm2 & cm
+    sep_matrix = separability_matrix(model3)
+    expected = np.array([[True, False, False, False],
+                         [False, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(sep_matrix, expected)
