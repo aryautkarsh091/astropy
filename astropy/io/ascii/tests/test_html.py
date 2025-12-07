@@ -728,3 +728,76 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the HTML writer respects the formats parameter.
+    """
+    # Test with lambda function formatter
+    buffer_output = StringIO()
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+
+    # Check that unformatted values do not appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Column b should remain unformatted (as integers)
+    assert '<td>2</td>' in output
+    assert '<td>4</td>' in output
+
+
+def test_write_table_html_formats_string():
+    """
+    Test that the HTML writer respects the formats parameter with string format.
+    """
+    # Test with string formatter
+    buffer_output = StringIO()
+    t = Table([(1.234, 5.678), (10, 20)], names=('x', 'y'))
+    ascii.write(t, buffer_output, format='html', formats={'x': '%.1f'})
+
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.2' in output
+    assert '5.7' in output
+
+    # Check that column y remains unformatted (as integers)
+    assert '<td>10</td>' in output
+    assert '<td>20</td>' in output
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the HTML writer respects the formats parameter with multicolumn data.
+    """
+    # Create a table with multidimensional columns
+    col1 = [1, 2]
+    col2 = [(1.23456789, 2.3456789), (3.456789, 4.56789)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'C2': '%.2f'})
+
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in output for multicolumn
+    assert '1.23' in output
+    assert '2.35' in output  # rounded
+    assert '3.46' in output  # rounded
+    assert '4.57' in output  # rounded
+
+    # Check that unformatted values do not appear
+    assert '1.23456789' not in output
+    assert '2.3456789' not in output
+
+    # Column C1 should remain unformatted (as integers)
+    assert '<td>1</td>' in output
+    assert '<td>2</td>' in output
