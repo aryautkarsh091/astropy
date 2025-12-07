@@ -89,6 +89,73 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_prop(self):
+            """Base property docstring"""
+            return 1
+
+        def some_method(self):
+            """Base method docstring"""
+            return 2
+
+    class Derived(Base):
+        @property
+        def some_prop(self):
+            # No docstring - should inherit from Base
+            return 10
+
+        def some_method(self):
+            # No docstring - should inherit from Base
+            return 20
+
+    # Test that docstrings are inherited
+    assert Derived.some_prop.__doc__ == "Base property docstring"
+    assert Derived.some_method.__doc__ == "Base method docstring"
+
+    # Test that functionality is preserved
+    base_obj = Base()
+    derived_obj = Derived()
+    assert base_obj.some_prop == 1
+    assert derived_obj.some_prop == 10
+    assert base_obj.some_method() == 2
+    assert derived_obj.some_method() == 20
+
+
+def test_inherit_docstrings_property_with_setter():
+    """Test that InheritDocstrings preserves property setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """A value property"""
+            return self._value
+
+        @value.setter
+        def value(self, val):
+            self._value = val
+
+    class Derived(Base):
+        @property
+        def value(self):
+            # No docstring - should inherit
+            return self._value * 2
+
+        @value.setter
+        def value(self, val):
+            self._value = val * 2
+
+    # Test docstring inheritance
+    assert Derived.value.__doc__ == "A value property"
+
+    # Test that setter functionality is preserved
+    obj = Derived()
+    obj.value = 5
+    assert obj._value == 10  # Derived's setter multiplies by 2
+    assert obj.value == 20   # Derived's getter also multiplies by 2
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
