@@ -887,6 +887,50 @@ class TestHeaderFunctions(FitsTestCase):
             assert len(header) == 1
             assert header["bla bla"], "TESTE"
 
+    def test_hierarch_float_representation_compact(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/14707
+
+        Test that Card._format_float() uses a compact string representation
+        of floats when possible, to avoid unnecessarily truncating comments.
+        Previously, 0.009125 was being formatted as "0.009124999999999999"
+        which took up all 20 characters and forced comment truncation.
+        """
+        # Test the specific case from the issue
+        keyword = "ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create the card - should not issue a warning
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The value should be formatted compactly
+        assert "0.009125" in str(c)
+        assert "0.009124999999999999" not in str(c)
+
+        # The comment should not be truncated
+        assert c.comment == comment
+
+        # Verify the full card string is correct
+        expected = "HIERARCH ESO IFM CL RADIUS = 0.009125 / [m] radius arround actuator to avoid"
+        assert str(c).rstrip() == expected
+
+        # Test a few more values to ensure compact representation
+        test_cases = [
+            (0.009125, "0.009125"),
+            (123.456, "123.456"),
+            (0.1, "0.1"),
+            (1.0, "1.0"),
+        ]
+
+        for test_value, expected_str in test_cases:
+            c = fits.Card("TEST", test_value)
+            value_str = str(c).split("=")[1].split("/")[0].strip()
+            assert value_str == expected_str, (
+                f"Value {test_value} formatted as '{value_str}' "
+                f"instead of '{expected_str}'"
+            )
+
     def test_header_setitem_invalid(self):
         header = fits.Header()
 
