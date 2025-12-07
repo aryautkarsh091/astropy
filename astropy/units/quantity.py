@@ -667,7 +667,19 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            if converter:
+                try:
+                    arrays.append(converter(input_))
+                except (ValueError, TypeError):
+                    # If we cannot convert the input (e.g., it's an incompatible
+                    # duck array type that can't be converted to a numeric array),
+                    # return NotImplemented to give the other operand a chance to
+                    # handle the operation via its __array_ufunc__ or reflected
+                    # operator. This allows duck typing to work correctly per
+                    # NEP 13 (numpy.org/neps/nep-0013-ufunc-overrides.html).
+                    return NotImplemented
+            else:
+                arrays.append(input_)
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
