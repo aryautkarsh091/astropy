@@ -150,6 +150,18 @@ class TestQuantityCreation:
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
 
+        # Test preservation of other float types (float16, float64, float128)
+        # float16
+        q6 = u.Quantity(np.float16(1.5), u.km)
+        assert q6.dtype == np.float16
+        # float64
+        q7 = u.Quantity(np.float64(1.5), u.km)
+        assert q7.dtype == np.float64
+        # float128 (longdouble) if available
+        if hasattr(np, 'float128'):
+            q8 = u.Quantity(np.float128(1.5), u.km)
+            assert q8.dtype == np.float128
+
     def test_copy(self):
 
         # By default, a new quantity is constructed, but not if copy=False
@@ -385,6 +397,23 @@ class TestQuantityOperations:
         new_quantity = self.q1 * 15.
         assert new_quantity.value == 171.3
         assert new_quantity.unit == u.meter
+
+        # Test preservation of float16 dtype during multiplication
+        f16 = np.float16(1.0)
+        q_f16 = f16 * u.km
+        assert q_f16.dtype == np.float16
+        assert q_f16.value == f16
+        assert q_f16.unit == u.km
+
+        # Test preservation of float32 dtype during multiplication
+        f32 = np.float32(1.0)
+        q_f32 = f32 * u.km
+        assert q_f32.dtype == np.float32
+
+        # Test preservation of float64 dtype during multiplication
+        f64 = np.float64(1.0)
+        q_f64 = f64 * u.km
+        assert q_f64.dtype == np.float64
 
     def test_division(self):
         # Take units from left object, q1
