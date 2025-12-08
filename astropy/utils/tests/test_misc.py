@@ -89,6 +89,79 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_property():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """Base property docstring"""
+            return 42
+
+        def some_method(self):
+            """Base method docstring"""
+            pass
+
+    class Derived(Base):
+        @property
+        def some_property(self):
+            # No docstring - should inherit from Base
+            return 43
+
+        def some_method(self):
+            # No docstring - should inherit from Base
+            pass
+
+    # Test that both methods and properties inherit docstrings
+    assert Derived.some_method.__doc__ == "Base method docstring"
+    assert Derived.some_property.__doc__ == "Base property docstring"
+    assert Derived.some_property.fget.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_property_with_setter():
+    """Test that InheritDocstrings works with properties that have setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """Base property docstring"""
+            return self._value
+
+        @some_property.setter
+        def some_property(self, value):
+            self._value = value
+
+    class Derived(Base):
+        @property
+        def some_property(self):
+            # No docstring - should inherit from Base
+            return self._value * 2
+
+        @some_property.setter
+        def some_property(self, value):
+            self._value = value * 2
+
+    # Test that property with setter inherits docstring
+    assert Derived.some_property.__doc__ == "Base property docstring"
+    assert Derived.some_property.fget.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_property_explicit_doc():
+    """Test that explicit docstrings on properties are not overridden."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """Base property docstring"""
+            return 42
+
+    class Derived(Base):
+        @property
+        def some_property(self):
+            """Derived property docstring"""
+            return 43
+
+    # Test that explicit docstring is preserved
+    assert Derived.some_property.__doc__ == "Derived property docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
