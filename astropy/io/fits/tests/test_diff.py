@@ -923,3 +923,27 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for VLA (variable-length array) comparison bug.
+
+    When comparing VLA columns, FITSDiff should correctly identify identical
+    files and not report spurious differences due to numpy broadcasting in
+    np.allclose for arrays of different shapes.
+    """
+    path = tmp_path / "test_vla.fits"
+
+    # Create a VLA column with rows of different lengths
+    col = fits.Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Comparing the file to itself should always be identical
+    diff = fits.FITSDiff(path, path)
+    assert diff.identical, "VLA table should be identical to itself"
+
+    # Also test with printdiff
+    report = diff.report()
+    assert "No differences found" in report

@@ -1449,12 +1449,16 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
+            elif "P" in col.format or "Q" in col.format:
+                # VLA (variable-length array) columns need special handling to avoid
+                # incorrect broadcasting in np.allclose when arrays have different shapes.
+                # Both P (32-bit) and Q (64-bit) format codes indicate VLA columns.
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
+                        if arra[idx].shape != arrb[idx].shape
+                        or not np.allclose(
                             arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
                         )
                     ],
