@@ -3197,3 +3197,52 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_double_single_quote_in_continue_cards():
+    """
+    Regression test for inconsistency in double single-quote ('') management
+    in FITS cards.
+
+    When a string value containing '' (empty string in FITS) is long enough
+    to require CONTINUE cards, the escaped quotes must not be split across
+    card boundaries, as this would corrupt the value when parsing.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Test 1: Double single-quotes at the end of string
+    # These lengths trigger the issue where the escaped quotes are split
+    for n in range(60, 70):
+        value = "x" * n + "''"
+        card1 = fits.Card("CONFIG", value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: original={card1.value!r}, "
+            f"parsed={card2.value!r}"
+        )
+
+    # Test 2: Double single-quotes in the middle of string
+    for n in range(50, 70):
+        value = "x" * n + "''" + "x" * 10
+        card1 = fits.Card("CONFIG", value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: original={card1.value!r}, "
+            f"parsed={card2.value!r}"
+        )
+
+    # Test 3: Multiple pairs of double single-quotes
+    for n in range(20, 35):
+        value = "x" * n + "''" + "y" * 20 + "''" + "z" * 10
+        card1 = fits.Card("CONFIG", value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: original={card1.value!r}, "
+            f"parsed={card2.value!r}"
+        )
+
+    # Test 4: String ending with multiple double single-quotes
+    value = "x" * 60 + "''" + "''" + "''"
+    card1 = fits.Card("CONFIG", value)
+    card2 = fits.Card.fromstring(str(card1))
+    assert card1.value == card2.value

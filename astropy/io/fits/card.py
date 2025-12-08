@@ -1059,6 +1059,21 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix: Ensure no chunk ends with an odd number of quotes, which would
+        # split an escaped quote pair ('') across CONTINUE cards
+        fixed_words = []
+        for idx, word in enumerate(words):
+            if idx < len(words) - 1:  # Not the last word
+                # Count trailing single quotes
+                trailing_quotes = len(word) - len(word.rstrip("'"))
+                # If odd number of trailing quotes, move one to next word
+                if trailing_quotes % 2 == 1:
+                    word = word[:-1]
+                    words[idx + 1] = "'" + words[idx + 1]
+            fixed_words.append(word)
+        words = fixed_words
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
