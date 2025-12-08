@@ -285,3 +285,54 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_return_annotation_none():
+    """Test that -> None annotation works (e.g., for constructors)"""
+    src = """
+    @u.quantity_input
+    def myfunc_none(solarx: u.arcsec) -> None:
+        pass
+
+    result = myfunc_none(1*u.arcsec)
+    assert result is None
+    """
+    return src
+
+
+@py3only
+def test_constructor_with_none_annotation():
+    """Test that quantity_input works with __init__ methods"""
+    src = """
+    class MyClass:
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    obj = MyClass(1*u.V)
+    assert isinstance(obj, MyClass)
+    assert obj.voltage.unit == u.V
+    """
+    return src
+
+
+@py3only
+def test_method_with_none_annotation():
+    """Test that quantity_input works with regular methods returning None"""
+    src = """
+    class MyClass:
+        def __init__(self):
+            self.voltage = None
+
+        @u.quantity_input
+        def set_voltage(self, voltage: u.V) -> None:
+            self.voltage = voltage
+            return None
+
+    obj = MyClass()
+    result = obj.set_voltage(5*u.V)
+    assert result is None
+    assert obj.voltage.unit == u.V
+    """
+    return src
