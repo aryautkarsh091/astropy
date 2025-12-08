@@ -1724,3 +1724,129 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckTypeInteroperability:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck types.
+
+    This allows duck types to implement their own array ufunc behavior and
+    ensures that reflected operations work correctly when the left operand
+    is a Quantity and the right operand is a duck type.
+
+    See https://github.com/astropy/astropy/issues/xxxxx
+    """
+
+    def test_quantity_with_duck_array_same_units(self):
+        """Test that Quantity + DuckArray works when units match."""
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array that wraps a Quantity."""
+
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to Quantity
+                converted_inputs = [
+                    inp.quantity if isinstance(inp, DuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to delegate to the first ndarray-like input
+                for inp in converted_inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *converted_inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test with same units - should work regardless of order
+        q1 = 1 * u.mm
+        da1 = DuckArray(1 * u.mm)
+
+        # DuckArray on left
+        result = da1 + q1
+        assert isinstance(result, DuckArray)
+        assert result.quantity == 2 * u.mm
+
+        # DuckArray on right (Quantity.__array_ufunc__ should delegate)
+        result = q1 + da1
+        assert isinstance(result, DuckArray)
+        assert result.quantity == 2 * u.mm
+
+    def test_quantity_with_duck_array_different_units(self):
+        """Test that Quantity + DuckArray works with different but convertible units.
+
+        This is the key test case - when the left operand is a Quantity with
+        different units than the DuckArray on the right, Quantity.__array_ufunc__
+        should return NotImplemented (not raise ValueError), allowing the
+        DuckArray to handle the operation.
+        """
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array that wraps a Quantity."""
+
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to Quantity
+                converted_inputs = [
+                    inp.quantity if isinstance(inp, DuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to delegate to the first ndarray-like input
+                for inp in converted_inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *converted_inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test with different but convertible units
+        q_m = 1 * u.m
+        da_mm = DuckArray(1 * u.mm)
+
+        # DuckArray on left - should work (DuckArray.__array_ufunc__ called first)
+        result = da_mm + q_m
+        assert isinstance(result, DuckArray)
+        # DuckArray converts to Quantity, which handles unit conversion
+        assert result.quantity.value == pytest.approx(1.001)
+        assert result.quantity.unit == u.m
+
+        # DuckArray on right - this is the critical test case
+        # Previously raised ValueError, should now work via reflected operation
+        result = q_m + da_mm
+        assert isinstance(result, DuckArray)
+        assert result.quantity.value == pytest.approx(1.001)
+        assert result.quantity.unit == u.m
+
+    def test_quantity_array_ufunc_returns_notimplemented_for_incompatible_type(self):
+        """Test that __array_ufunc__ returns NotImplemented for truly incompatible types.
+
+        When the converter cannot handle an input (e.g., a duck type that isn't
+        recognized by _condition_arg), __array_ufunc__ should return NotImplemented
+        rather than raising ValueError.
+        """
+
+        class IncompatibleType:
+            """A type that is not array-like and cannot be converted."""
+            pass
+
+        q = 1 * u.m
+        incompatible = IncompatibleType()
+
+        # This should return NotImplemented, not raise an exception
+        result = q.__array_ufunc__(np.add, "__call__", q, incompatible)
+        assert result is NotImplemented
