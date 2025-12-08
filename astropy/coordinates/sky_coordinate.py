@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import sys
 import warnings
 
 import erfa
@@ -871,6 +872,26 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # If this attribute is defined as a descriptor/property in any parent
+        # class, then we're being called because the descriptor's __get__ raised
+        # AttributeError. Since we can't access the original exception (Python's
+        # attribute lookup mechanism has already consumed it), we should at least
+        # avoid giving a misleading error message saying the attribute doesn't exist.
+        # See https://github.com/astropy/astropy/issues/XXXXX
+        # We explicitly check __dict__ rather than using hasattr to avoid
+        # triggering descriptors again.
+        for cls in self.__class__.__mro__:
+            if attr in getattr(cls, '__dict__', {}):
+                # This attribute is defined in the class (e.g., as a property).
+                # Raise an AttributeError that makes it clear the attribute exists
+                # but its access failed.
+                raise AttributeError(
+                    f"'{self.__class__.__name__}' object attribute '{attr}' exists but "
+                    f"could not be accessed. It likely raised an AttributeError while "
+                    f"trying to access another attribute. See the property "
+                    f"definition for more details."
+                )
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?

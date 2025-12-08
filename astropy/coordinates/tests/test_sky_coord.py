@@ -2165,3 +2165,37 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_error_message():
+    """
+    Test that subclassed SkyCoord gives informative error message when properties fail.
+
+    When a property in a subclass raises an AttributeError, the error message
+    should make it clear that the property exists but failed, rather than saying
+    it doesn't exist.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    """
+
+    class CustomSkyCoord(SkyCoord):
+        @property
+        def custom_prop(self):
+            # This tries to access a non-existent attribute
+            return self.nonexistent_attr
+
+    coord = CustomSkyCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # The error should make it clear that 'custom_prop' exists but couldn't be accessed
+    # Rather than saying "object has no attribute 'custom_prop'"
+    with pytest.raises(
+        AttributeError,
+        match=r"object attribute 'custom_prop' exists but could not be accessed",
+    ):
+        coord.custom_prop
+
+    # Also test that normal non-existent attributes still raise proper errors
+    with pytest.raises(
+        AttributeError, match="'CustomSkyCoord' object has no attribute 'does_not_exist'"
+    ):
+        coord.does_not_exist
