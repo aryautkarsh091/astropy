@@ -396,6 +396,40 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_custom_required_columns():
+    # Regression test for issue where the exception message is misleading
+    # when a required column (other than time) is removed.
+    # Issue: https://github.com/astropy/astropy/issues/14644
+
+    import numpy as np
+
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Test removing a single required column (not the first one)
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column("flux")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 'flux' "
+                                 "as the required column but it is missing")
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7],
+                                       "flux_err": [0.1, 0.1, 0.1]})
+    ts2._required_columns = ["time", "flux", "flux_err"]
+
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(["flux", "flux_err"])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 'flux', 'flux_err' "
+                                 "as the required columns but they are missing")
+
+    # Test keeping only some columns when more are required
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().keep_columns(["time", "flux"])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 'flux_err' "
+                                 "as the required column but it is missing")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
