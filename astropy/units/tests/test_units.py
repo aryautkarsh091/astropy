@@ -198,6 +198,17 @@ def test_unknown_unit3():
         unit5 = u.Unit(None)
 
 
+def test_unrecognized_unit_comparison_with_none():
+    # Regression test for issue where comparing UnrecognizedUnit with None raised TypeError
+    # See issue where x = u.Unit('asdf', parse_strict='silent'); x == None raised TypeError
+    unit = u.Unit('asdf', parse_strict='silent')
+    assert isinstance(unit, u.UnrecognizedUnit)
+    # Ensure that equality comparisons with `None` work and don't raise exceptions.
+    # We are deliberately not using `is None` here to trigger the __eq__ method.
+    assert not (unit == None)  # nopep8
+    assert unit != None  # nopep8
+
+
 @raises(TypeError)
 def test_invalid_scale():
     x = ['a', 'b', 'c'] * u.m
