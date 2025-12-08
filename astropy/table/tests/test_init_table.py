@@ -284,7 +284,8 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
         """Init with ndarray and copy=False and show that table uses reference
         to input ndarray"""
         self._setup(table_type)
-        t = table_type(self.data, copy=False)
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            t = table_type(self.data, copy=False)
 
         t['x'][1] = 0  # Column-wise assignment
         t[0]['y'] = 0  # Row-wise assignment
@@ -295,7 +296,8 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
 
     def test_partial_names_dtype(self, table_type):
         self._setup(table_type)
-        t = table_type(self.data, names=['e', None, 'd'], dtype=['f4', None, 'f8'])
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            t = table_type(self.data, names=['e', None, 'd'], dtype=['f4', None, 'f8'])
         assert t.colnames == ['e', 'y', 'd']
         assert t['e'].dtype.type == np.float32
         assert t['y'].dtype.type == np.int32
@@ -304,7 +306,8 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
 
     def test_partial_names_ref(self, table_type):
         self._setup(table_type)
-        t = table_type(self.data, names=['e', None, 'd'], copy=False)
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            t = table_type(self.data, names=['e', None, 'd'], copy=False)
         assert t.colnames == ['e', 'y', 'd']
         assert t['e'].dtype.type == np.int64
         assert t['y'].dtype.type == np.int32
@@ -353,7 +356,8 @@ class TestInitFromRow(BaseInitFromDictLike):
         arr = np.array([(1, 2, 3),
                         (3, 4, 5)],
                        dtype=[('x', 'i8'), ('y', 'i8'), ('z', 'f8')])
-        self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
 
     def test_init_from_row(self, table_type):
         self._setup(table_type)
@@ -380,7 +384,8 @@ class TestInitFromTable(BaseInitFromDictLike):
         arr = np.array([(1, 2, 3),
                         (3, 4, 5)],
                        dtype=[('x', 'i8'), ('y', 'i8'), ('z', 'f8')])
-        self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
 
     def test_data_meta_copy(self, table_type):
         self._setup(table_type)
@@ -524,7 +529,8 @@ def test_init_and_ref_from_multidim_ndarray(table_type):
         nd = np.array([(1, [10, 20]),
                        (3, [30, 40])],
                       dtype=[('a', 'i8'), ('b', 'i8', (2,))])
-        t = table_type(nd, copy=copy)
+        with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+            t = table_type(nd, copy=copy)
         assert t.colnames == ['a', 'b']
         assert t['a'].shape == (2,)
         assert t['b'].shape == (2, 2)
