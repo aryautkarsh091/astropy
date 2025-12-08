@@ -185,3 +185,28 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_header_rows():
+    """Test RST table with header_rows parameter"""
+    tbl = [
+        "===== ========",
+        " wave response",
+        "   nm       ct",
+        "===== ========",
+        "350.0      0.7",
+        "950.0      1.2",
+        "===== ========",
+    ]
+    header_rows = ["name", "unit"]
+    dat = ascii.read(tbl, format="rst", header_rows=header_rows)
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
+
+    # Test round-trip
+    out = StringIO()
+    ascii.write(dat, out, format="rst", header_rows=header_rows)
+    assert_equal(out.getvalue().splitlines(), tbl)
