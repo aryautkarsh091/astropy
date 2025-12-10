@@ -500,6 +500,8 @@ class InheritDocstrings(type):
     docstrings filled in from the methods they override in the base
     class.
 
+    This works for regular methods, properties, classmethods, and staticmethods.
+
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
@@ -513,11 +515,20 @@ class InheritDocstrings(type):
         ...     def wiggle(self):
         ...         "Wiggle the thingamajig"
         ...         pass
+        ...     @property
+        ...     def color(self):
+        ...         "Color of the thingamajig"
+        ...         return "blue"
         >>> class B(A):
         ...     def wiggle(self):
         ...         pass
+        ...     @property
+        ...     def color(self):
+        ...         return "red"
         >>> B.wiggle.__doc__
         u'Wiggle the thingamajig'
+        >>> B.color.__doc__
+        u'Color of the thingamajig'
     """
 
     def __init__(cls, name, bases, dct):
@@ -528,13 +539,33 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Check if the member has no docstring and should inherit one
+            should_inherit = False
+            is_classmethod = isinstance(val, classmethod)
+            is_staticmethod = isinstance(val, staticmethod)
+
+            if inspect.isfunction(val) and val.__doc__ is None:
+                should_inherit = True
+            elif isinstance(val, property) and val.__doc__ is None:
+                should_inherit = True
+            elif is_classmethod and val.__func__.__doc__ is None:
+                should_inherit = True
+            elif is_staticmethod and val.__func__.__doc__ is None:
+                should_inherit = True
+
+            if should_inherit:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
-                        val.__doc__ = super_method.__doc__
+                        # For classmethod and staticmethod, we need to set
+                        # the docstring on the underlying function
+                        if is_classmethod or is_staticmethod:
+                            val.__func__.__doc__ = super_method.__doc__
+                        else:
+                            val.__doc__ = super_method.__doc__
                         break
 
         super().__init__(name, bases, dct)
