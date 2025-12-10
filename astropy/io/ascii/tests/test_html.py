@@ -728,3 +728,67 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is correctly applied when writing HTML tables.
+
+    This tests the fix for a bug where the formats parameter was ignored for HTML
+    output, even though it worked correctly for other formats like CSV and RST.
+    """
+    from io import StringIO
+
+    # Create a table with floating point numbers
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    output = StringIO()
+    t.write(output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = output.getvalue()
+
+    # Check that formatted values are present in HTML output
+    assert '1.24e-24' in html_output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in html_output, "Expected formatted value '3.23e-15' not found in HTML output"
+
+    # Also verify that unformatted values are NOT present
+    assert '1.23875234858e-24' not in html_output, "Unformatted value should not be present"
+    assert '3.2348748432e-15' not in html_output, "Unformatted value should not be present"
+
+    # Test with string format
+    output2 = StringIO()
+    t.write(output2, format='html', formats={'a': '%.3e'})
+    html_output2 = output2.getvalue()
+
+    assert '1.239e-24' in html_output2, "Expected string-formatted value '1.239e-24' not found"
+    assert '3.235e-15' in html_output2, "Expected string-formatted value '3.235e-15' not found"
+
+    # Test that column b (without format) is still output correctly
+    assert '<td>2</td>' in html_output, "Column b value should be present"
+    assert '<td>4</td>' in html_output, "Column b value should be present"
+
+
+def test_write_table_html_formats_multiple_columns():
+    """
+    Test that the formats parameter works correctly with multiple columns.
+    """
+    from io import StringIO
+
+    # Create a table with multiple numeric columns
+    t = Table([[1.23456, 2.34567], [9.87654, 8.76543], [100, 200]],
+              names=('col1', 'col2', 'col3'))
+
+    # Apply different formats to different columns
+    output = StringIO()
+    t.write(output, format='html', formats={'col1': '%.2f', 'col2': '%.1f'})
+    html_output = output.getvalue()
+
+    # Check formatted values
+    assert '1.23' in html_output, "col1 should be formatted to 2 decimal places"
+    assert '2.35' in html_output, "col1 should be formatted to 2 decimal places"
+    assert '9.9' in html_output or '9.88' in html_output, "col2 should be formatted to 1 decimal place"
+    assert '8.8' in html_output or '8.77' in html_output, "col2 should be formatted to 1 decimal place"
+
+    # col3 should remain unformatted (as integers)
+    assert '100' in html_output
+    assert '200' in html_output
