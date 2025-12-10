@@ -1,0 +1,7 @@
+Added direct ITRS<->AltAz and ITRS<->HADec transformations that stay within the
+ITRS frame, avoiding issues with geocentric vs topocentric aberration. These
+transformations are particularly useful for observing nearby objects like
+satellites, airplanes, or other terrestrial targets where the standard celestial
+frame transformations can give apparently inaccurate results. The new
+transformations treat ITRS positions as time-invariant and perform pure geometric
+rotations to convert to local horizontal or equatorial coordinates.

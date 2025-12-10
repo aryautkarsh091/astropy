@@ -806,6 +806,31 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_straight_overhead_itrs():
+    """
+    Test the direct ITRS<->Observed transformation for an object overhead.
+
+    This is a simpler, more intuitive approach than test_straight_overhead
+    for nearby objects like satellites. An object that is physically overhead
+    in ITRS should appear at Alt=90 in AltAz without any complex gymnastics.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get the ITRS position of the object (directly overhead)
+    obj_itrs = obj.get_itrs(t)
+
+    # Transform directly to AltAz - should be at altitude 90 degrees
+    aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.marcsec, rtol=0)
+
+    # Transform directly to HADec - should be at HA=0, Dec=latitude
+    hd = obj_itrs.transform_to(HADec(obstime=t, location=home))
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.marcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.marcsec, rtol=0)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza
