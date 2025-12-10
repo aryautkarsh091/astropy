@@ -626,6 +626,40 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_double_single_quote(self):
+        """
+        Regression test for issue with double single-quote ('') management
+        in FITS cards when dealing with CONTINUE cards.
+
+        The issue occurred when a string value ending with '' (null string)
+        was long enough to trigger CONTINUE card formatting, and the splitting
+        happened to separate the escaped quotes across different cards.
+        """
+        # Test case 1: Double single-quotes at the end of string
+        # These values trigger CONTINUE cards and previously failed
+        for n in [65, 67, 68, 69]:
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={card1.value!r}, "
+                f"card2.value={card2.value!r}"
+            )
+
+        # Test case 2: Double single-quotes in the middle of string
+        # These also trigger CONTINUE cards
+        for n in [55, 56, 57, 58, 59, 65, 67]:
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={card1.value!r}, "
+                f"card2.value={card2.value!r}"
+            )
+
+        # Test case 3: Multiple double single-quotes in a long string
+        card1 = fits.Card('CONFIG', "x" * 30 + "''" + "y" * 30 + "''" + "z" * 10)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
