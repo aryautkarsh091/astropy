@@ -620,3 +620,45 @@ def test_init_Table_from_list_of_quantity():
     assert np.all(t['x'] == [5, 10])
     assert t['y'][0] == 1 * u.m
     assert t['y'][1] == 3
+
+
+def test_structured_array_future_warning():
+    """Test that adding structured arrays raises FutureWarning."""
+    from astropy.table import NdarrayMixin
+
+    # Create a structured array
+    arr = np.array([(1, 2.0), (3, 4.0)], dtype=[('a', 'i4'), ('b', 'f4')])
+
+    # Test that FutureWarning is raised when adding structured array directly to Table init
+    with pytest.warns(FutureWarning, match="Structured numpy arrays are being automatically converted"):
+        t = Table([arr])
+
+    # Verify it's converted to NdarrayMixin
+    assert isinstance(t.columns[0], NdarrayMixin)
+
+    # Test that no warning is raised when explicitly wrapping in Column
+    with pytest.warns(None) as warning_list:
+        t2 = Table([Column(arr)])
+    # Filter out any unrelated warnings
+    future_warnings = [w for w in warning_list if issubclass(w.category, FutureWarning)]
+    assert len(future_warnings) == 0
+
+    # Test that no warning is raised when explicitly using NdarrayMixin
+    with pytest.warns(None) as warning_list:
+        t3 = Table([arr.view(NdarrayMixin)])
+    # Filter out any unrelated warnings
+    future_warnings = [w for w in warning_list if issubclass(w.category, FutureWarning)]
+    assert len(future_warnings) == 0
+
+    # Test warning with add_column
+    t4 = Table([[1, 2]])
+    with pytest.warns(FutureWarning, match="Structured numpy arrays are being automatically converted"):
+        t4.add_column(arr, name='struct_col')
+    assert isinstance(t4['struct_col'], NdarrayMixin)
+
+    # Test no warning when add_column with Column wrapper
+    t5 = Table([[1, 2]])
+    with pytest.warns(None) as warning_list:
+        t5.add_column(Column(arr), name='struct_col')
+    future_warnings = [w for w in warning_list if issubclass(w.category, FutureWarning)]
+    assert len(future_warnings) == 0
