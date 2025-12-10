@@ -923,3 +923,55 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables():
+    """
+    Test that comparing a file with VLA (variable-length array) columns
+    to itself reports no differences.
+
+    This is a regression test for a bug where Q format (64-bit VLA descriptors)
+    were not handled correctly, causing false positives when comparing identical files.
+    """
+    # Test with Q format (64-bit VLA descriptors)
+    col_q = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+
+    # Compare the HDU data to itself
+    diff = TableDataDiff(hdu_q.data, hdu_q.data)
+    assert diff.identical, "Q format VLA column should be identical to itself"
+
+    # Test with P format (32-bit VLA descriptors) as well
+    col_p = Column("b", format="PI", array=[[1, 2], [3, 4, 5]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+
+    diff = TableDataDiff(hdu_p.data, hdu_p.data)
+    assert diff.identical, "P format VLA column should be identical to itself"
+
+    # Test with both P and Q formats together
+    hdu_both = BinTableHDU.from_columns([col_q, col_p])
+    diff = TableDataDiff(hdu_both.data, hdu_both.data)
+    assert diff.identical, "Mixed P and Q format VLA columns should be identical to themselves"
+
+
+def test_identical_vla_files(tmp_path):
+    """
+    Test that FITSDiff correctly reports identical files with VLA columns.
+
+    This is a regression test for the bug reported in issue where comparing
+    a FITS file containing Q format VLA columns to itself would incorrectly
+    report differences.
+    """
+    # Create a test file with Q format VLA column (from the bug report)
+    col = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    filepath = tmp_path / "vla_test.fits"
+    hdu.writeto(filepath, overwrite=True)
+
+    # Compare the file to itself
+    diff = FITSDiff(filepath, filepath)
+    assert diff.identical, "File with Q format VLA should be identical to itself"
+
+    # Verify the report shows no differences
+    report = diff.report()
+    assert "No differences found." in report
