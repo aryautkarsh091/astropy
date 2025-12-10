@@ -148,3 +148,52 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested compound models have correct separability.
+
+    This is a regression test for a bug where nested compound models
+    were not properly handled in the _cstack function.
+    """
+    # Create a basic compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test the basic compound model separability
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Test non-nested compound model
+    non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_non_nested = np.array([[True, True, False, False],
+                                     [True, True, False, False],
+                                     [False, False, True, False],
+                                     [False, False, False, True]])
+    assert_allclose(separability_matrix(non_nested), expected_non_nested)
+
+    # Test nested compound model - this was the bug
+    nested = models.Pix2Sky_TAN() & cm
+    expected_nested = np.array([[True, True, False, False],
+                                 [True, True, False, False],
+                                 [False, False, True, False],
+                                 [False, False, False, True]])
+    assert_allclose(separability_matrix(nested), expected_nested)
+
+    # Test another nesting case: cm on the left
+    nested_left = cm & models.Pix2Sky_TAN()
+    expected_nested_left = np.array([[True, False, False, False],
+                                      [False, True, False, False],
+                                      [False, False, True, True],
+                                      [False, False, True, True]])
+    assert_allclose(separability_matrix(nested_left), expected_nested_left)
+
+    # Test deeper nesting
+    cm2 = models.Scale(2) & models.Scale(3)
+    deeply_nested = cm & cm2
+    expected_deeply_nested = np.array([[True, False, False, False],
+                                        [False, True, False, False],
+                                        [False, False, True, False],
+                                        [False, False, False, True]])
+    assert_allclose(separability_matrix(deeply_nested), expected_deeply_nested)
