@@ -3197,3 +3197,60 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_double_single_quote_handling():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+    Test that double single quotes ('') at the end or in the middle of long
+    string values are properly preserved when the card is formatted and parsed
+    back via fromstring().
+
+    The issue occurs when a long string value requires CONTINUE cards and
+    the splitting happens to separate a '' pair, which represents an escaped
+    single quote in FITS format.
+    """
+    # Test 1: Double quotes at the end of the value
+    # This tests strings of various lengths to ensure the fix works
+    # regardless of where the split happens
+    for n in range(60, 70):
+        value1 = "x" * n + "''"
+        card1 = fits.Card("CONFIG", value1)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Card value mismatch at n={n}: "
+            f"original={card1.value!r}, parsed={card2.value!r}"
+        )
+
+    # Test 2: Double quotes in the middle of the value
+    # This ensures that '' in the middle is also handled correctly
+    for n in range(50, 70):
+        value1 = "x" * n + "''" + "x" * 10
+        card1 = fits.Card("CONFIG", value1)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Card value mismatch at n={n}: "
+            f"original={card1.value!r}, parsed={card2.value!r}"
+        )
+
+    # Test 3: Multiple pairs of double quotes
+    # This tests that multiple '' pairs are handled correctly
+    value3 = "x" * 30 + "''" + "y" * 30 + "''" + "z" * 30
+    card3 = fits.Card("TESTKEY", value3)
+    card4 = fits.Card.fromstring(str(card3))
+    assert card3.value == card4.value, (
+        f"Card value mismatch with multiple quotes: "
+        f"original={card3.value!r}, parsed={card4.value!r}"
+    )
+
+    # Test 4: Quotes near CONTINUE boundary
+    # Test a specific case where the split would happen right in the middle
+    # of a '' pair (around character 65-67 in the escaped string)
+    value4 = "x" * 65 + "''"
+    card5 = fits.Card("LONGKEY", value4)
+    card6 = fits.Card.fromstring(str(card5))
+    assert card5.value == card6.value, (
+        f"Card value mismatch at boundary: "
+        f"original={card5.value!r}, parsed={card6.value!r}"
+    )

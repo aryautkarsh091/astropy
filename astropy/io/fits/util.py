@@ -768,6 +768,26 @@ def _words_group(s, width):
         # check for one word longer than strlen, break in the middle
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
+            # Avoid splitting escaped single quotes ('') when breaking in the
+            # middle of a long word. Escaped quotes in FITS are represented as
+            # '', and we need to ensure we don't split them apart.
+            if offset < slen and offset > xoffset:
+                # Count the number of consecutive quotes before the split point
+                # If we're splitting between quotes, we need to ensure we keep
+                # pairs together (each '' represents one escaped quote)
+                quote_count = 0
+                pos = offset - 1
+                while pos >= xoffset and s[pos] == "'":
+                    quote_count += 1
+                    pos -= 1
+
+                # If there are quotes before the split point, check if we would
+                # split a pair by checking the character at the split point
+                if quote_count > 0 and s[offset] == "'":
+                    # We have quotes before and after the split point
+                    # Move back by 1 if quote_count is odd (would split a pair)
+                    if quote_count % 2 == 1:
+                        offset -= 1
 
         # collect the pieces in a list
         words.append(s[xoffset:offset])
