@@ -245,3 +245,63 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    example_qdp_lower = """
+read serr 1 2
+1 0.5 1 0.5
+2 1.0 2 1.0
+    """
+    test_file_lower = tmp_path / "test_lower.qdp"
+    with open(test_file_lower, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    table_lower = Table.read(test_file_lower, format="ascii.qdp", names=["a", "b"])
+    assert len(table_lower) == 2
+    assert "a_err" in table_lower.colnames
+    assert "b_err" in table_lower.colnames
+    assert np.allclose(table_lower["a"], [1, 2])
+    assert np.allclose(table_lower["a_err"], [0.5, 1.0])
+    assert np.allclose(table_lower["b"], [1, 2])
+    assert np.allclose(table_lower["b_err"], [0.5, 1.0])
+
+    # Test mixed case commands
+    example_qdp_mixed = """
+Read Terr 1
+Read Serr 2
+1 0.5 -0.3 2 0.1
+3 1.0 -0.5 4 0.2
+    """
+    test_file_mixed = tmp_path / "test_mixed.qdp"
+    with open(test_file_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table_mixed = Table.read(test_file_mixed, format="ascii.qdp", names=["a", "b"])
+    assert len(table_mixed) == 2
+    assert "a_perr" in table_mixed.colnames
+    assert "a_nerr" in table_mixed.colnames
+    assert "b_err" in table_mixed.colnames
+    assert np.allclose(table_mixed["a"], [1, 3])
+    assert np.allclose(table_mixed["a_perr"], [0.5, 1.0])
+    assert np.allclose(table_mixed["a_nerr"], [-0.3, -0.5])
+    assert np.allclose(table_mixed["b"], [2, 4])
+    assert np.allclose(table_mixed["b_err"], [0.1, 0.2])
+
+    # Test uppercase (should still work as before)
+    example_qdp_upper = """
+READ SERR 1
+1 0.5
+2 1.0
+    """
+    test_file_upper = tmp_path / "test_upper.qdp"
+    with open(test_file_upper, "w") as fp:
+        print(example_qdp_upper, file=fp)
+
+    table_upper = Table.read(test_file_upper, format="ascii.qdp", names=["a"])
+    assert len(table_upper) == 2
+    assert "a_err" in table_upper.colnames
+    assert np.allclose(table_upper["a"], [1, 2])
+    assert np.allclose(table_upper["a_err"], [0.5, 1.0])
