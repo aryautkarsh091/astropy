@@ -1,3 +1,19 @@
+Version 5.2 (unreleased)
+========================
+
+API Changes
+-----------
+
+astropy.table
+^^^^^^^^^^^^^
+
+- Structured numpy arrays are no longer automatically converted to
+  ``NdarrayMixin`` when added as columns to a Table. They are now added as
+  regular ``Column`` objects with structured dtype, which provides better
+  support for serialization. Users who specifically need ``NdarrayMixin``
+  behavior can explicitly wrap their arrays with ``NdarrayMixin()``. []
+
+
 Version 5.0.4 (2022-03-31)
 ==========================
 

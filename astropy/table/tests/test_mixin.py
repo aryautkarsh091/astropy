@@ -699,9 +699,10 @@ def test_skycoord_representation():
 
 def test_ndarray_mixin():
     """
-    Test directly adding a plain structured array into a table instead of the
-    view as an NdarrayMixin.  Once added as an NdarrayMixin then all the previous
-    tests apply.
+    Test directly adding a plain structured array into a table.
+    As of v5.2, structured arrays are added as Columns rather than being
+    auto-converted to NdarrayMixin. An explicitly created NdarrayMixin
+    will still be added as such.
     """
     a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
                  dtype='<i4,' + ('|U1'))
@@ -717,7 +718,9 @@ def test_ndarray_mixin():
     t['c'] = c
     t['d'] = d
 
-    assert isinstance(t['a'], NdarrayMixin)
+    # a, b, c are now Columns (not NdarrayMixin) as of v5.2
+    assert isinstance(t['a'], Column)
+    assert not isinstance(t['a'], NdarrayMixin)
 
     assert t['a'][1][1] == a[1][1]
     assert t['a'][2][0] == a[2][0]
@@ -725,7 +728,8 @@ def test_ndarray_mixin():
     assert t[1]['a'][1] == a[1][1]
     assert t[2]['a'][0] == a[2][0]
 
-    assert isinstance(t['b'], NdarrayMixin)
+    assert isinstance(t['b'], Column)
+    assert not isinstance(t['b'], NdarrayMixin)
 
     assert t['b'][1]['x'] == b[1]['x']
     assert t['b'][1]['y'] == b[1]['y']
@@ -733,7 +737,8 @@ def test_ndarray_mixin():
     assert t[1]['b']['x'] == b[1]['x']
     assert t[1]['b']['y'] == b[1]['y']
 
-    assert isinstance(t['c'], NdarrayMixin)
+    assert isinstance(t['c'], Column)
+    assert not isinstance(t['c'], NdarrayMixin)
 
     assert t['c'][1]['rx'] == c[1]['rx']
     assert t['c'][1]['ry'] == c[1]['ry']
@@ -741,6 +746,7 @@ def test_ndarray_mixin():
     assert t[1]['c']['rx'] == c[1]['rx']
     assert t[1]['c']['ry'] == c[1]['ry']
 
+    # d was explicitly created as NdarrayMixin, so it remains one
     assert isinstance(t['d'], NdarrayMixin)
 
     assert t['d'][1][0] == d[1][0]
@@ -757,6 +763,44 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_as_column():
+    """
+    Test that structured arrays are now added as Column objects (not NdarrayMixin).
+    This is the new behavior as of v5.2.
+    """
+    # Create a simple structured array
+    arr = np.array([(1, 2.5), (3, 4.5), (5, 6.5)], dtype=[('x', 'i4'), ('y', 'f8')])
+
+    # Add it to a table
+    t = Table([arr], names=['struct_col'])
+
+    # Verify it's a Column, not NdarrayMixin
+    assert isinstance(t['struct_col'], Column)
+    assert not isinstance(t['struct_col'], NdarrayMixin)
+
+    # Verify the structured dtype is preserved
+    assert t['struct_col'].dtype == arr.dtype
+    assert t['struct_col'].dtype.names == ('x', 'y')
+
+    # Verify field access works
+    assert np.all(t['struct_col']['x'] == arr['x'])
+    assert np.all(t['struct_col']['y'] == arr['y'])
+
+    # Verify row access works
+    assert t['struct_col'][0]['x'] == 1
+    assert t['struct_col'][0]['y'] == 2.5
+
+    # Verify row-then-column access works
+    assert t[0]['struct_col']['x'] == 1
+    assert t[1]['struct_col']['y'] == 4.5
+
+    # Test that we can still explicitly create an NdarrayMixin if desired
+    arr2 = np.array([(10, 20.5), (30, 40.5)], dtype=[('a', 'i4'), ('b', 'f8')])
+    mixin_col = NdarrayMixin(arr2)
+    t2 = Table([mixin_col], names=['mixin_col'])
+    assert isinstance(t2['mixin_col'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
