@@ -728,3 +728,76 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is correctly applied to HTML output.
+    """
+    # Test with lambda format function
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that formatting was applied to column 'a'
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Ensure full precision is NOT present
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    t2 = Table([[1.234567, 2.345678], [10, 20]], names=('x', 'y'))
+    buffer_output2 = StringIO()
+    ascii.write(t2, buffer_output2, format='html', formats={'x': '%.2f'})
+    output2 = buffer_output2.getvalue()
+
+    assert '1.23' in output2
+    assert '2.35' in output2
+    # Full precision should not be present
+    assert '1.234567' not in output2
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the formats parameter works with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456789, 9.87654321), (2.11111111, 8.22222222), (3.33333333, 7.44444444)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'C2': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that formatting was applied to the multidimensional column
+    assert '1.23' in output
+    assert '9.88' in output
+    assert '2.11' in output
+    assert '8.22' in output
+    # Full precision should not be present
+    assert '1.23456789' not in output
+
+
+def test_write_table_html_formats_with_fill_values():
+    """
+    Test that formats and fill_values work together correctly.
+    """
+    t = Table([[1.23456, 2.34567, 3.45678], [10, 20, 30]], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html',
+                formats={'a': '%.2f'},
+                fill_values=[('2.35', 'REPLACED')])
+    output = buffer_output.getvalue()
+
+    # Check that formatting was applied
+    assert '1.23' in output
+    assert '3.46' in output
+    # Check that fill_values replacement worked on the formatted value
+    assert 'REPLACED' in output
+    # Full precision should not be present
+    assert '1.23456' not in output
+    assert '2.34567' not in output

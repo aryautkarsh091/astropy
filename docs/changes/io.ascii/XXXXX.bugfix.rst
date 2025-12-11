@@ -1,0 +1,1 @@
+Fixed bug in HTML table writer where the ``formats`` parameter was being ignored. The HTML writer now correctly applies custom formatting to column values, consistent with other ASCII table formats.
