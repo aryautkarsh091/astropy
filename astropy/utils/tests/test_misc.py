@@ -89,6 +89,60 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_with_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            "Property docstring from Base"
+            return 42
+
+    class Subclass(Base):
+        @property
+        def some_property(self):
+            return 100
+
+    # The property in the subclass should inherit the docstring from the base class
+    if Base.some_property.__doc__ is not None:
+        assert Subclass.some_property.__doc__ == "Property docstring from Base"
+
+
+def test_inherit_docstrings_with_classmethod():
+    """Test that InheritDocstrings works with classmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def some_classmethod(cls):
+            "Class method docstring from Base"
+            pass
+
+    class Subclass(Base):
+        @classmethod
+        def some_classmethod(cls):
+            pass
+
+    # The classmethod in the subclass should inherit the docstring from the base class
+    if Base.some_classmethod.__doc__ is not None:
+        assert Subclass.some_classmethod.__doc__ == "Class method docstring from Base"
+
+
+def test_inherit_docstrings_with_staticmethod():
+    """Test that InheritDocstrings works with staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def some_staticmethod():
+            "Static method docstring from Base"
+            pass
+
+    class Subclass(Base):
+        @staticmethod
+        def some_staticmethod():
+            pass
+
+    # The staticmethod in the subclass should inherit the docstring from the base class
+    if Base.some_staticmethod.__doc__ is not None:
+        assert Subclass.some_staticmethod.__doc__ == "Static method docstring from Base"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
