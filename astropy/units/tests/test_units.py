@@ -185,6 +185,10 @@ def test_unknown_unit3():
     assert unit != unit3
     assert not unit.is_equivalent(unit3)
 
+    # Test comparison with None should return False, not raise TypeError
+    assert unit != None
+    assert not (unit == None)
+
     with pytest.raises(ValueError):
         unit._get_converter(unit3)
 
