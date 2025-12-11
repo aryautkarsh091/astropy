@@ -899,3 +899,73 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that slicing works correctly when world dimensions are coupled
+    via a non-trivial PCij matrix.
+
+    This is a regression test for issue #14737 (originally from sunpy/ndcube#529)
+    where slicing a dimension that is coupled to other dimensions via the PC
+    matrix would cause incorrect results in world_to_pixel.
+    """
+    # Create a 3D WCS with dimensions corresponding to space, space, and wavelength
+    # with a non-trivial PC matrix that couples the spectral and spatial dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test world_to_pixel on the full WCS
+    # This should give us the central pixel in space (49.5, 12) and first pixel in wavelength (0)
+    world_full = fits_wcs.pixel_to_world_values(49.5, 12., 0.)
+    pixel_full = fits_wcs.world_to_pixel_values(*world_full)
+    assert_allclose(pixel_full, (49.5, 12., 0.), atol=1e-8)
+
+    # Now test on a sliced WCS (taking the first wavelength slice)
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # The sliced WCS should give us the same spatial pixel coordinates
+    # when we use the same spatial world coordinates
+    world_sliced = sliced_wcs.pixel_to_world_values(49.5, 12.)
+    pixel_sliced = sliced_wcs.world_to_pixel_values(*world_sliced)
+    assert_allclose(pixel_sliced, (49.5, 12.), atol=1e-8)
+
+    # The key test: world_to_pixel on the sliced WCS should give correct results
+    # even though the spectral dimension is coupled to spatial via PC matrix
+    # We take the world coordinates from the center of the spatial dimensions
+    pixel_sliced_direct = sliced_wcs.world_to_pixel_values(world_full[0], world_full[1])
+    assert_allclose(pixel_sliced_direct, (49.5, 12.), atol=1e-8)
+
+    # Additional test with different coordinates
+    world_full_2 = fits_wcs.pixel_to_world_values(30., 5., 0.)
+    pixel_full_2 = fits_wcs.world_to_pixel_values(*world_full_2)
+    assert_allclose(pixel_full_2, (30., 5., 0.), atol=1e-8)
+
+    pixel_sliced_2 = sliced_wcs.world_to_pixel_values(world_full_2[0], world_full_2[1])
+    assert_allclose(pixel_sliced_2, (30., 5.), atol=1e-8)
