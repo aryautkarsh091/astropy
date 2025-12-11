@@ -2046,6 +2046,72 @@ class TestHeaderFunctions(FitsTestCase):
         msg = str(w[3].message)
         assert "(invalid value string: '5.0022221e-07')" in msg
 
+    def test_float_format_short_representation(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/14507
+
+        Tests that float values use the shortest possible string representation
+        that still parses back to the same float value, avoiding unnecessarily
+        long representations that can force comment truncation.
+        """
+        # Test the specific case from the issue: 0.009125 should not be
+        # expanded to 0.009124999999999999
+        value = 0.009125
+        c = fits.Card("TEST", value, "This is a test comment")
+        assert str(c) == _pad("TEST    =              0.009125 / This is a test comment")
+        assert c.value == value
+
+        # Test creating a HIERARCH card with the exact values from the issue
+        # This should not trigger a warning about comment truncation
+        keyword = "HIERARCH ESO IFM CL RADIUS"
+        comment = "[m] radius arround actuator to avoid"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # Convert warnings to errors
+            c = fits.Card(keyword, value, comment)
+        # Verify the card was created correctly without truncation
+        assert c.value == value
+        assert c.comment == comment
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert comment in card_str
+
+        # Test that various float values still work correctly and use
+        # the shortest representation
+        test_cases = [
+            (0.1, "0.1"),
+            (0.01, "0.01"),
+            (0.001, "0.001"),
+            (0.0001, "0.0001"),
+            (1.0, "1.0"),
+            (3.14159265358979323846, "3.141592653589793"),  # pi
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            # Check that the expected string is in the card
+            assert expected_str in card_str
+            # Verify round-trip: parsing the card gives back the same value
+            assert c.value == value
+
+        # Test that very long representations still get truncated properly
+        # (this ensures we didn't break the truncation logic)
+        very_long_value = 1.2345678901234567890123456789
+        c = fits.Card("TEST", very_long_value)
+        card_str = str(c)
+        # The value portion should be right-justified in 20 chars
+        value_part = card_str[10:30]
+        assert len(value_part) == 20
+        # Should still parse back to the correct value
+        assert c.value == very_long_value
+
+        # Test exponential notation is still handled correctly
+        exp_value = 1e-20
+        c = fits.Card("TEST", exp_value)
+        card_str = str(c)
+        assert "E-20" in card_str
+        assert c.value == exp_value
+
     def test_leading_zeros(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/137, part 2
