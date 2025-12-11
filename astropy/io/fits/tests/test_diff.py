@@ -923,3 +923,114 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for VLA (Variable Length Array) comparison bug.
+
+    When comparing identical files with VLA columns where rows have different
+    lengths, FITSDiff should not report any differences.
+
+    This tests the fix for the issue where VLA columns with variable-length
+    rows were incorrectly reported as different when comparing a file to itself.
+    """
+    # Create a VLA column with different-sized rows
+    # Format 'QD' means variable-length array of doubles
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+
+    # Test 1: Compare the same HDU data to itself
+    diff = TableDataDiff(hdu.data, hdu.data)
+    assert diff.identical, "VLA column comparison should be identical when comparing to itself"
+    assert diff.diff_total == 0
+    assert diff.diff_ratio == 0
+
+    # Test 2: Compare files with VLA columns
+    path = tmp_path / "vla_test.fits"
+    hdu.writeto(path, overwrite=True)
+
+    diff = FITSDiff(path, path)
+    assert diff.identical, "File with VLA columns should be identical to itself"
+
+    # Test 3: Create two separate files with identical VLA data
+    path1 = tmp_path / "vla_test1.fits"
+    path2 = tmp_path / "vla_test2.fits"
+
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    col2 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert diff.identical, "Two files with identical VLA data should be identical"
+
+    # Test 4: Verify that actual differences are still detected
+    col3 = Column('a', format='QD', array=[[1], [0, 0]])  # First element is 1, not 0
+    hdu3 = BinTableHDU.from_columns([col3])
+    path3 = tmp_path / "vla_test3.fits"
+    hdu3.writeto(path3, overwrite=True)
+
+    diff = FITSDiff(path1, path3)
+    assert not diff.identical, "Files with different VLA data should not be identical"
+    assert diff.diff_total > 0
+
+
+def test_vla_tables_with_tolerance(tmp_path):
+    """
+    Test VLA comparison with rtol and atol tolerances.
+
+    Ensures that the VLA comparison logic properly handles floating point
+    tolerances when comparing arrays.
+    """
+    # Create VLA columns with small floating point differences
+    col1 = Column('a', format='QD', array=[[1.0], [2.0, 3.0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+
+    col2 = Column('a', format='QD', array=[[1.0001], [2.0001, 3.0001]])
+    hdu2 = BinTableHDU.from_columns([col2])
+
+    # Without tolerance, should be different
+    diff = TableDataDiff(hdu1.data, hdu2.data, rtol=0.0, atol=0.0)
+    assert not diff.identical
+    assert diff.diff_total > 0
+
+    # With appropriate tolerance, should be identical
+    diff = TableDataDiff(hdu1.data, hdu2.data, rtol=0.001, atol=0.0)
+    assert diff.identical
+    assert diff.diff_total == 0
+
+    # Test with atol
+    diff = TableDataDiff(hdu1.data, hdu2.data, rtol=0.0, atol=0.001)
+    assert diff.identical
+    assert diff.diff_total == 0
+
+
+def test_vla_tables_integer_types():
+    """
+    Test VLA comparison with integer types.
+
+    Ensures that VLA columns with integer data are compared correctly.
+    """
+    # Create VLA columns with integer data and variable lengths
+    col1 = Column('a', format='QJ', array=[[1, 2], [3, 4, 5]])
+    hdu1 = BinTableHDU.from_columns([col1])
+
+    # Same data - should be identical
+    col2 = Column('a', format='QJ', array=[[1, 2], [3, 4, 5]])
+    hdu2 = BinTableHDU.from_columns([col2])
+
+    diff = TableDataDiff(hdu1.data, hdu2.data)
+    assert diff.identical
+    assert diff.diff_total == 0
+
+    # Different data - should not be identical
+    col3 = Column('a', format='QJ', array=[[1, 2], [3, 4, 6]])  # Last element changed
+    hdu3 = BinTableHDU.from_columns([col3])
+
+    diff = TableDataDiff(hdu1.data, hdu3.data)
+    assert not diff.identical
+    assert diff.diff_total > 0

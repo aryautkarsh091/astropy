@@ -1450,15 +1450,40 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+                # Variable-length arrays require element-by-element comparison
+                # since each element can be an array of different size
+                diffs_list = []
+                for idx in range(len(arra)):
+                    arr_a = arra[idx]
+                    arr_b = arrb[idx]
+
+                    # Quick check for identical objects
+                    if arr_a is arr_b:
+                        continue
+
+                    # Check if arrays have different shapes
+                    if arr_a.shape != arr_b.shape:
+                        diffs_list.append(idx)
+                        continue
+
+                    # For floating point VLAs, use allclose if tolerances are specified
+                    # Otherwise use array_equal for exact comparison
+                    if (np.issubdtype(arr_a.dtype, np.inexact) and
+                        np.issubdtype(arr_b.dtype, np.inexact)):
+                        if self.rtol == 0.0 and self.atol == 0.0:
+                            # Use exact comparison
+                            if not np.array_equal(arr_a, arr_b):
+                                diffs_list.append(idx)
+                        else:
+                            # Use tolerant comparison
+                            if not np.allclose(arr_a, arr_b, rtol=self.rtol, atol=self.atol):
+                                diffs_list.append(idx)
+                    else:
+                        # For non-floating point types, use exact comparison
+                        if not np.array_equal(arr_a, arr_b):
+                            diffs_list.append(idx)
+
+                diffs = (diffs_list,)
             else:
                 diffs = np.where(arra != arrb)
 
