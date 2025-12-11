@@ -2329,6 +2329,77 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts both str and bytes (issue #4996)."""
+        # Test with simple keyword and value
+        card_str = 'BITPIX  =                   32'
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+
+        # Test with comment
+        card_str = 'NAXIS   =                    2 / number of array dimensions'
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+        # Test with string value
+        card_str = "AUTHOR  = 'John Doe'           / Name of the author                            "
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts both str and bytes (issue #4996)."""
+        # Test with standard FITS header
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   32 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+            "NAXIS1  =                  100 / length of data axis 1                          "
+            "NAXIS2  =                  100 / length of data axis 2                          "
+            "END                                                                             "
+            + " " * 2240  # Padding to complete the block
+        )
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        assert len(header_from_str) == len(header_from_bytes)
+        for key in header_from_str:
+            if key:  # Skip blank cards
+                assert key in header_from_bytes
+                assert header_from_str[key] == header_from_bytes[key]
+                assert header_from_str.comments[key] == header_from_bytes.comments[key]
+
+        # Test with newline separator
+        header_str = "SIMPLE  = T\nBITPIX  = 32\nNAXIS   = 2"
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str, sep='\n')
+        header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert len(header_from_str) == len(header_from_bytes)
+        for key in header_from_str:
+            if key:
+                assert key in header_from_bytes
+                assert header_from_str[key] == header_from_bytes[key]
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
