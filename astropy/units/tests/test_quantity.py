@@ -142,6 +142,16 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+        # and we should preserve float16
+        a3b = np.array([1., 2.], dtype=np.float16)
+        q3b = u.Quantity(a3b, u.yr)
+        assert q3b.dtype == a3b.dtype
+        # also test scalar float16
+        q3c = u.Quantity(np.float16(1), u.km)
+        assert q3c.dtype == np.float16
+        # test multiplication with units preserves float16
+        q3d = np.float16(1) * u.km
+        assert q3d.dtype == np.float16
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
@@ -177,6 +187,11 @@ class TestQuantityCreation:
         q4 = u.Quantity(q0, u.cm / u.s, copy=False)
         assert q4 is not q0
         assert q4.base is not q0.base
+
+        # Test that float16 dtype is preserved when copying
+        q5 = u.Quantity(np.float16(1), u.m)
+        q6 = u.Quantity(q5)
+        assert q6.dtype == np.float16
 
     def test_subok(self):
         """Test subok can be used to keep class, or to insist on Quantity"""
