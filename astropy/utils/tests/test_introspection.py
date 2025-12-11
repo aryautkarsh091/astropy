@@ -73,3 +73,46 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_dev_version():
+    """
+    Test minversion with dev versions, which caused issues with LooseVersion
+    comparing int and str version components. Regression test for issue
+    related to PR #7647.
+    """
+    from types import ModuleType
+
+    # Test case 1: installed version has .3, required version has dev
+    # This was the original failing case: LooseVersion('1.14.3') >= LooseVersion('1.14dev')
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14')
+
+    # Test case 2: installed version has dev, required version is numeric
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.14')
+    assert not minversion(test_module, '1.15')
+
+    # Test case 3: both versions have dev suffix
+    test_module.__version__ = '1.14.5dev'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14.0dev')
+
+    # Test case 4: rc versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14rc1')
+    assert minversion(test_module, '1.14rc2')
+
+    # Test case 5: alpha/beta versions
+    test_module.__version__ = '2.0.1'
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b1')
+    assert minversion(test_module, '2.0beta2')
+
+    # Test case 6: installed version with alpha/beta
+    test_module.__version__ = '2.0alpha1'
+    assert minversion(test_module, '2.0')
+    assert minversion(test_module, '1.99')
+    assert not minversion(test_module, '2.1')
