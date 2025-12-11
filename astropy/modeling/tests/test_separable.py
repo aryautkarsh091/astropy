@@ -148,3 +148,58 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that separability_matrix works correctly for nested CompoundModels.
+
+    Regression test for issue where nested compound models lose their
+    separability information when combined with other models using the & operator.
+    """
+    # Create a simple nested compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Basic case: Two parallel Linear1D models should be separable
+    expected_basic = np.array([[True, False],
+                               [False, True]])
+    assert_allclose(separability_matrix(cm), expected_basic)
+
+    # Non-nested case: Pix2Sky_TAN & Linear1D & Linear1D
+    model1 = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_non_nested = np.array([[True, True, False, False],
+                                     [True, True, False, False],
+                                     [False, False, True, False],
+                                     [False, False, False, True]])
+    assert_allclose(separability_matrix(model1), expected_non_nested)
+
+    # Nested case: Pix2Sky_TAN & (Linear1D & Linear1D)
+    # This should produce the same result as the non-nested case
+    model2 = models.Pix2Sky_TAN() & cm
+    assert_allclose(separability_matrix(model2), expected_non_nested)
+
+    # Additional test: (Linear1D & Linear1D) & Pix2Sky_TAN
+    model3 = cm & models.Pix2Sky_TAN()
+    expected_reversed = np.array([[True, False, False, False],
+                                   [False, True, False, False],
+                                   [False, False, True, True],
+                                   [False, False, True, True]])
+    assert_allclose(separability_matrix(model3), expected_reversed)
+
+    # Test with deeper nesting
+    cm2 = models.Shift(1) & models.Shift(2)
+    cm3 = cm2 & models.Shift(3)
+    expected_deep = np.array([[True, False, False],
+                               [False, True, False],
+                               [False, False, True]])
+    assert_allclose(separability_matrix(cm3), expected_deep)
+
+    # Test nested compound models on both sides
+    cm_left = models.Shift(1) & models.Shift(2)
+    cm_right = models.Scale(3) & models.Scale(4)
+    model4 = cm_left & cm_right
+    expected_both = np.array([[True, False, False, False],
+                               [False, True, False, False],
+                               [False, False, True, False],
+                               [False, False, False, True]])
+    assert_allclose(separability_matrix(model4), expected_both)
