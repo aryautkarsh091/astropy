@@ -285,3 +285,31 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_return_annotation_none():
+    src = """
+    class MyClass:
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    obj = MyClass(1.*u.V)
+    assert obj.voltage.unit is u.V
+    """
+    return src
+
+
+@py3only
+def test_return_annotation_none_regular_function():
+    src = """
+    @u.quantity_input
+    def my_function(voltage: u.V) -> None:
+        print(voltage)
+
+    # Should not raise AttributeError
+    result = my_function(1.*u.V)
+    assert result is None
+    """
+    return src

@@ -238,6 +238,10 @@ astropy.time
 astropy.units
 ^^^^^^^^^^^^^
 
+- Fixed ``quantity_input`` decorator to work correctly with type-hinted
+  constructors that have ``-> None`` return annotations. Previously, this
+  would raise ``AttributeError: 'NoneType' object has no attribute 'to'``. [#7396]
+
 astropy.utils
 ^^^^^^^^^^^^^
 
