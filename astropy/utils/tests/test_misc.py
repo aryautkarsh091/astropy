@@ -89,6 +89,24 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings metaclass works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring"
+            return 42
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            # No docstring - should inherit from Base
+            return 100
+
+    assert Base.my_property.__doc__ == "Property docstring"
+    assert Derived.my_property.__doc__ == "Property docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
