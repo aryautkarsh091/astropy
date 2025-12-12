@@ -552,3 +552,57 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_multi_division_units():
+    """
+    Test that composite units with multiple divisions are parsed correctly
+    (left-associative), not right-associative.
+
+    This is a regression test for the issue where units like "10+3J/m/s/kpc2"
+    (which should be 1000*J/m/s/kpc^2) were incorrectly parsed due to
+    right-associative division in the grammar.
+    """
+    # Create a test MRT table with composite units
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+  34- 43 F10.5  erg/AA/s/cm2           FLUX       Flux
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23456
+ID0001     13.05120   28.19240   2.34567
+ID0001     3.83610    10.98370   3.45678
+"""
+
+    # Read the table
+    dat = Table.read(StringIO(mrt_content), format='ascii.cds')
+
+    # Check that units are correctly parsed
+    # SBCONT should be 1e3 * J / m / s / kpc^2
+    expected_sbcont = u.Unit(1e3 * u.J / u.m / u.s / u.kpc**2)
+    assert dat['SBCONT'].unit == expected_sbcont, (
+        f"SBCONT unit incorrect: got {dat['SBCONT'].unit}, "
+        f"expected {expected_sbcont}"
+    )
+
+    # SBLINE should be 1e-7 * J / s / kpc^2
+    expected_sbline = u.Unit(1e-7 * u.J / u.s / u.kpc**2)
+    assert dat['SBLINE'].unit == expected_sbline, (
+        f"SBLINE unit incorrect: got {dat['SBLINE'].unit}, "
+        f"expected {expected_sbline}"
+    )
+
+    # FLUX should be erg / AA / s / cm^2
+    expected_flux = u.erg / u.AA / u.s / u.cm**2
+    assert dat['FLUX'].unit == expected_flux, (
+        f"FLUX unit incorrect: got {dat['FLUX'].unit}, "
+        f"expected {expected_flux}"
+    )

@@ -171,7 +171,7 @@ class CDS(Base):
 
         def p_product_of_units(p):
             """
-            product_of_units : unit_expression PRODUCT combined_units
+            product_of_units : product_of_units PRODUCT unit_expression
                              | unit_expression
             """
             if len(p) == 4:
@@ -181,13 +181,17 @@ class CDS(Base):
 
         def p_division_of_units(p):
             """
-            division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+            division_of_units : division_of_units DIVISION unit_expression
+                              | unit_expression DIVISION unit_expression
+                              | DIVISION unit_expression
             """
-            if len(p) == 3:
+            if len(p) == 4:
+                p[0] = p[1] / p[3]
+            elif len(p) == 3:
                 p[0] = p[2] ** -1
             else:
-                p[0] = p[1] / p[3]
+                # This shouldn't happen but keep for safety
+                p[0] = p[1]
 
         def p_unit_expression(p):
             """
