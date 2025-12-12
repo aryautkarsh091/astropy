@@ -474,3 +474,25 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_votable_identifier_with_empty_args():
+    """
+    Test that identify_format does not raise IndexError when called
+    with empty args list for non-read origin.
+
+    This is a regression test for a bug where the is_votable identifier
+    function tried to access args[0] without checking if args was empty.
+    """
+    from astropy.io.votable.connect import is_votable as is_votable_identifier
+
+    # Test the is_votable identifier directly with write origin
+    # Should not raise IndexError with empty args
+    # For non-read origins, the function returns False immediately
+    result = is_votable_identifier("write", None, None)
+    assert result is False
+
+    # Also test with read origin but no filepath or fileobj
+    # This should check args, and with empty args should return False
+    result = is_votable_identifier("read", None, None)
+    assert result is False
