@@ -148,3 +148,48 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that separability_matrix works correctly for nested CompoundModels.
+
+    This is a regression test for a bug where nested compound models would
+    incorrectly compute separability. The issue was that when a CompoundModel
+    was used as part of another CompoundModel with the '&' operator, the
+    separability matrix would not preserve the structure of the nested model.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # This should be diagonal - completely separable
+    expected_simple = np.array([[ True, False],
+                                [False,  True]])
+    assert_allclose(separability_matrix(cm), expected_simple)
+
+    # Non-nested compound model with 4 inputs/outputs
+    non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_non_nested = separability_matrix(non_nested)
+
+    # Expected: first 2 outputs depend on first 2 inputs (Pix2Sky_TAN)
+    # third output depends on third input (Linear1D)
+    # fourth output depends on fourth input (Linear1D)
+    expected_non_nested = np.array([[ True,  True, False, False],
+                                     [ True,  True, False, False],
+                                     [False, False,  True, False],
+                                     [False, False, False,  True]])
+    assert_allclose(result_non_nested, expected_non_nested)
+
+    # Nested compound model - should give the same result as non-nested
+    nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested)
+
+    # The bug was that this would return:
+    # array([[ True,  True, False, False],
+    #        [ True,  True, False, False],
+    #        [False, False,  True,  True],   # <-- Wrong! Should be [False, False, True, False]
+    #        [False, False,  True,  True]])  # <-- Wrong! Should be [False, False, False, True]
+
+    # After the fix, nested and non-nested should give the same result
+    assert_allclose(result_nested, expected_non_nested)
+    assert_allclose(result_nested, result_non_nested)
