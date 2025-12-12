@@ -245,3 +245,57 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    lowercase_qdp = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    path_lower = tmp_path / "test_lower.qdp"
+    with open(path_lower, "w") as fp:
+        print(lowercase_qdp, file=fp)
+
+    table_lower = _read_table_qdp(path_lower, names=["a", "b"], table_id=0)
+    assert "a_err" in table_lower.colnames
+    assert "b_err" in table_lower.colnames
+    assert table_lower["a"][0] == 1
+    assert table_lower["a_err"][0] == 0.5
+    assert table_lower["b"][0] == 1
+    assert table_lower["b_err"][0] == 0.5
+
+    # Test mixed case commands
+    mixed_qdp = """
+    Read Terr 1
+    Read Serr 2
+    1 0.5 -0.3 2 0.1
+    """
+    path_mixed = tmp_path / "test_mixed.qdp"
+    with open(path_mixed, "w") as fp:
+        print(mixed_qdp, file=fp)
+
+    table_mixed = _read_table_qdp(path_mixed, names=["a", "b"], table_id=0)
+    assert "a_perr" in table_mixed.colnames
+    assert "a_nerr" in table_mixed.colnames
+    assert "b_err" in table_mixed.colnames
+    assert table_mixed["a"][0] == 1
+    assert table_mixed["a_perr"][0] == 0.5
+    assert table_mixed["a_nerr"][0] == -0.3
+    assert table_mixed["b"][0] == 2
+    assert table_mixed["b_err"][0] == 0.1
+
+    # Test all uppercase (should still work)
+    uppercase_qdp = """
+    READ SERR 1
+    1 0.5
+    """
+    path_upper = tmp_path / "test_upper.qdp"
+    with open(path_upper, "w") as fp:
+        print(uppercase_qdp, file=fp)
+
+    table_upper = _read_table_qdp(path_upper, names=["a"], table_id=0)
+    assert "a_err" in table_upper.colnames
+    assert table_upper["a"][0] == 1
+    assert table_upper["a_err"][0] == 0.5
