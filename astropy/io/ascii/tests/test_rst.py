@@ -185,3 +185,43 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as RST with multiple header rows"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, Writer=ascii.RST, header_rows=["name", "unit"])
+    result = out.getvalue()
+    # Check structure rather than exact formatting
+    lines = result.strip().split('\n')
+    assert len(lines) == 7  # position, name, unit, position, data1, data2, position
+    assert all(c in '= ' for c in lines[0])  # First position line
+    assert 'wave' in lines[1] and 'response' in lines[1]  # Name row
+    assert 'nm' in lines[2] and 'ct' in lines[2]  # Unit row
+    assert all(c in '= ' for c in lines[3])  # Second position line
+    assert '350.0' in lines[4] and '0.7' in lines[4]  # Data rows
+    assert '950.0' in lines[5] and '1.2' in lines[5]
+    assert all(c in '= ' for c in lines[6])  # Final position line
+
+
+def test_read_header_rows():
+    """Read a table as RST with multiple header rows"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    dat = ascii.read(table, Reader=ascii.RST, header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
