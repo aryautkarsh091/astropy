@@ -728,3 +728,33 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_with_formats():
+    """
+    Test that the HTML writer respects the formats parameter.
+    Regression test for issue where formats were ignored in HTML output.
+    """
+    # Create a table with float values that need custom formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write with format specification to show 2 decimal places in scientific notation
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the full precision value is NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Also test with string format specification
+    buffer_output2 = StringIO()
+    ascii.write(t, buffer_output2, format='html', formats={'a': '%.2e'})
+    html_output2 = buffer_output2.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.24e-24' in html_output2
+    assert '3.23e-15' in html_output2
