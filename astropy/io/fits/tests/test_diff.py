@@ -923,3 +923,50 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for VLA (variable-length array) comparison bug.
+    FITSDiff should correctly identify identical files with VLA columns.
+    Tests both P format (32-bit descriptor) and Q format (64-bit descriptor).
+    """
+    # Test with Q format (64-bit VLA descriptor)
+    path1 = tmp_path / "test_vla_q.fits"
+    col_q = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    hdu_q.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "VLA column with Q format should be identical to itself"
+
+    # Test with P format (32-bit VLA descriptor)
+    path2 = tmp_path / "test_vla_p.fits"
+    col_p = Column("b", format="PI", array=[[1, 2], [3, 4, 5]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path2, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path2, path2)
+    assert diff.identical, "VLA column with P format should be identical to itself"
+
+    # Test with actual different VLA data
+    path3 = tmp_path / "test_vla_q_diff.fits"
+    col_q_diff = Column("a", format="QD", array=[[0], [0, 1]])  # Different data
+    hdu_q_diff = BinTableHDU.from_columns([col_q_diff])
+    hdu_q_diff.writeto(path3, overwrite=True)
+
+    # These should be different
+    diff = FITSDiff(path1, path3)
+    assert not diff.identical, "Different VLA data should not be identical"
+    assert len(diff.diff_hdus) > 0
+
+    # Test mixed VLA formats
+    path4 = tmp_path / "test_vla_mixed.fits"
+    col_mixed = Column("c", format="QE", array=[[1.0, 2.0], [3.0]])
+    hdu_mixed = BinTableHDU.from_columns([col_mixed])
+    hdu_mixed.writeto(path4, overwrite=True)
+
+    diff = FITSDiff(path4, path4)
+    assert diff.identical, "VLA column with QE format should be identical to itself"
