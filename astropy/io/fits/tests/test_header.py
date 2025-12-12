@@ -632,6 +632,51 @@ class TestHeaderFunctions(FitsTestCase):
             "'ENC=OFFSET+RESOL*acos((WID-(MAX+MIN))/(MAX-MIN)'"
         )
 
+    def test_hierarch_card_with_compact_float(self):
+        """Test that HIERARCH cards with float values use compact representation.
+
+        Regression test for issue where float values were unnecessarily
+        expanded, causing comments to be truncated.
+        https://github.com/astropy/astropy/issues/14872
+        """
+        # Test with the specific value from the issue report
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125,
+                      "[m] radius arround actuator to avoid")
+
+        # The float should be represented as "0.009125" (8 chars), not
+        # "0.009124999999999999" (20 chars), so the comment should fit
+        assert str(c) == _pad(
+            "HIERARCH ESO IFM CL RADIUS = 0.009125 / [m] radius arround actuator to avoid"
+        )
+
+        # Verify that the value is preserved correctly
+        assert c.value == 0.009125
+        assert c.comment == "[m] radius arround actuator to avoid"
+
+        # Test that we can also reconstruct the card from its parts
+        new_c = fits.Card(f"HIERARCH {c.keyword}", c.value, c.comment)
+        assert str(new_c) == str(c)
+
+    def test_float_format_uses_compact_representation(self):
+        """Test that float formatting prefers compact representations."""
+        # Values that have compact string representations should use them
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.0, "1.0"),
+            (0.5, "0.5"),
+            (123.456, "123.456"),
+            (1e-10, "1E-10"),  # Will be normalized to uppercase E
+        ]
+
+        for value, expected in test_cases:
+            c = fits.Card("TEST", value)
+            # Extract the value portion from the card string
+            card_str = str(c)
+            # Format is "TEST    =           <value> / comment" or "TEST    =           <value>"
+            # Value is right-aligned in 20 chars after the "= "
+            value_str = card_str[10:30].strip()
+            assert value_str == expected, f"Expected {expected}, got {value_str} for value {value}"
+
     def test_hierarch_with_abbrev_value_indicator(self):
         """Regression test for
         https://github.com/spacetelescope/PyFITS/issues/5
