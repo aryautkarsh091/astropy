@@ -728,3 +728,55 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    Regression test for issue where formats was ignored for HTML output.
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    result = out.getvalue()
+
+    # Check that formatted values appear in the output
+    assert '1.24e-24' in result
+    assert '3.23e-15' in result
+    # Check that unformatted values do not appear
+    assert '1.23875234858e-24' not in result
+    assert '3.2348748432e-15' not in result
+
+    # Test with string formatter
+    t = Table([(1.234, 5.678), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '%.1f'})
+    result = out.getvalue()
+
+    # Check that formatted values appear in the output
+    assert '>1.2<' in result or '1.2</td>' in result
+    assert '>5.7<' in result or '5.7</td>' in result
+
+
+def test_write_table_html_formats_with_multidim():
+    """
+    Test that the formats parameter works with multidimensional columns
+    """
+    col1 = [1.234, 2.345]
+    col2 = [(1.111, 2.222), (3.333, 4.444)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C1': '%.1f', 'C2': '%.2f'})
+    result = out.getvalue()
+
+    # Check C1 is formatted to 1 decimal place
+    assert '1.2' in result
+    assert '2.3' in result
+
+    # Check C2 is formatted to 2 decimal places
+    assert '1.11' in result
+    assert '2.22' in result
+    assert '3.33' in result
+    assert '4.44' in result
