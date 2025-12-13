@@ -148,3 +148,56 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test separability for nested compound models.
+
+    Regression test for issue where nested compound models
+    (e.g., Pix2Sky_TAN & (Linear1D & Linear1D)) were not
+    computing separability correctly.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test the simple compound model
+    result_cm = separability_matrix(cm)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(result_cm, expected_cm)
+
+    # Create a complex compound model (non-nested)
+    complex_model = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_complex = separability_matrix(complex_model)
+    expected_complex = np.array([[True, True, False, False],
+                                  [True, True, False, False],
+                                  [False, False, True, False],
+                                  [False, False, False, True]])
+    assert_allclose(result_complex, expected_complex)
+
+    # Create a nested compound model
+    nested_model = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested_model)
+
+    # The nested model should have the same separability as the complex model
+    assert_allclose(result_nested, expected_complex,
+                    err_msg="Nested compound model should have same separability as non-nested")
+
+    # Test another nesting pattern
+    cm2 = models.Shift(1) & models.Shift(2)
+    nested_model2 = cm2 & models.Scale(3)
+    result_nested2 = separability_matrix(nested_model2)
+    expected_nested2 = np.array([[True, False, False],
+                                  [False, True, False],
+                                  [False, False, True]])
+    assert_allclose(result_nested2, expected_nested2)
+
+    # Test triple nesting
+    cm3 = models.Linear1D(1) & models.Linear1D(2)
+    cm4 = cm3 & models.Linear1D(3)
+    result_triple = separability_matrix(cm4)
+    expected_triple = np.array([[True, False, False],
+                                 [False, True, False],
+                                 [False, False, True]])
+    assert_allclose(result_triple, expected_triple)
