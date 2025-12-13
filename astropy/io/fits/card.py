@@ -1059,6 +1059,8 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+        # Adjust word boundaries to avoid splitting escaped quotes ('')
+        words = _fix_quote_breaks(words)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1312,6 +1314,69 @@ def _format_float(value):
             value_str = value_str[: 20 - (str_len - idx)] + value_str[idx:]
 
     return value_str
+
+
+def _fix_quote_breaks(words):
+    """
+    Fix word boundaries to prevent splitting FITS escaped quotes ('').
+
+    When a string is split into chunks for CONTINUE cards, we must ensure
+    that we don't split in the middle of an escaped quote pair ('').
+    This function adjusts the word boundaries to move characters between
+    adjacent words so that each word ends with an even number of quotes.
+
+    Parameters
+    ----------
+    words : list of str
+        List of string chunks that may have unbalanced quotes at boundaries
+
+    Returns
+    -------
+    list of str
+        List of string chunks with balanced quote boundaries
+    """
+    if len(words) <= 1:
+        return words
+
+    fixed_words = []
+    for i, word in enumerate(words):
+        if i == 0:
+            # For the first word, count trailing quotes
+            trailing_quotes = 0
+            for j in range(len(word) - 1, -1, -1):
+                if word[j] == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If odd number of trailing quotes, we're splitting a '' pair
+            if trailing_quotes % 2 == 1 and i + 1 < len(words):
+                # Move one quote to the next word
+                fixed_words.append(word[:-1])
+                words[i + 1] = "'" + words[i + 1]
+            else:
+                fixed_words.append(word)
+        elif i == len(words) - 1:
+            # Last word, just append
+            fixed_words.append(word)
+        else:
+            # Middle words: check trailing quotes
+            trailing_quotes = 0
+            for j in range(len(word) - 1, -1, -1):
+                if word[j] == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If odd number of trailing quotes, we're splitting a '' pair
+            if trailing_quotes % 2 == 1 and i + 1 < len(words):
+                # Move one quote to the next word
+                fixed_words.append(word[:-1])
+                words[i + 1] = "'" + words[i + 1]
+            else:
+                fixed_words.append(word)
+
+    return fixed_words
 
 
 def _pad(input):
