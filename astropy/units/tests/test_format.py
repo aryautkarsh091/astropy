@@ -140,6 +140,39 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """Test that multiple divisions in CDS format are left-associative.
+
+    Regression test for issue where units like "J/m/s/kpc2" were parsed
+    incorrectly as right-associative (J*s*kpc2/m) instead of left-associative
+    (J/(m*s*kpc2)).
+    """
+    from astropy.units import cds
+
+    # Test case: surface brightness units from MRT files
+    # "10+3J/m/s/kpc2" should be parsed as 1000 * J / (m * s * kpc^2)
+    unit1 = u.Unit("10+3J/m/s/kpc2", format="cds")
+    assert unit1.scale == 1000.0
+    expected1 = 1000.0 * u.J / (u.m * u.s * cds.kpc**2)
+    assert unit1.is_equivalent(expected1)
+
+    # Test case: "10-7J/s/kpc2"
+    unit2 = u.Unit("10-7J/s/kpc2", format="cds")
+    assert unit2.scale == 1e-7
+    expected2 = 1e-7 * u.J / (u.s * cds.kpc**2)
+    assert unit2.is_equivalent(expected2)
+
+    # Test case: Simple three-way division "J/m/s"
+    unit3 = u.Unit("J/m/s", format="cds")
+    expected3 = u.J / (u.m * u.s)
+    assert unit3.is_equivalent(expected3)
+
+    # Verify that it's NOT right-associative (the old buggy behavior)
+    # J/m/s should be J/(m*s), not J*s/m
+    wrong_unit = u.J * u.s / u.m
+    assert not unit3.is_equivalent(wrong_unit)
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(
