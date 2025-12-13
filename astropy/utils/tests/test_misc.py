@@ -89,6 +89,73 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def test_prop(self):
+            "Base property docstring"
+            return 1
+
+    class Derived(Base):
+        @property
+        def test_prop(self):
+            # No docstring - should inherit from Base
+            return 2
+
+    # Test that the docstring is inherited
+    assert Derived.test_prop.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_properties_with_setter():
+    """Test that InheritDocstrings works with properties with setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            "Base value property"
+            return self._value
+
+        @value.setter
+        def value(self, val):
+            self._value = val
+
+    class Derived(Base):
+        @property
+        def value(self):
+            # Should inherit docstring
+            return self._value * 2
+
+        @value.setter
+        def value(self, val):
+            self._value = val * 2
+
+    # Test that the docstring is inherited
+    assert Derived.value.__doc__ == "Base value property"
+
+    # Test that functionality is preserved
+    obj = Derived()
+    obj.value = 5
+    assert obj.value == 20
+
+
+def test_inherit_docstrings_properties_explicit_docstring():
+    """Test that explicit property docstrings are not overridden."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def test_prop(self):
+            "Base property docstring"
+            return 1
+
+    class Derived(Base):
+        @property
+        def test_prop(self):
+            "Derived property docstring"
+            return 2
+
+    # Test that the explicit docstring is kept
+    assert Derived.test_prop.__doc__ == "Derived property docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
