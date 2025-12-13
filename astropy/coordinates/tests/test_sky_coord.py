@@ -2165,3 +2165,46 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_exception_error_message():
+    """
+    Test that when a property in a SkyCoord subclass raises an AttributeError,
+    the error message correctly identifies the missing attribute rather than
+    the property name. Regression test for issue #8346.
+    """
+
+    class CustomSkyCoord(SkyCoord):
+        @property
+        def custom_prop(self):
+            # This property tries to access a non-existent attribute
+            return self.nonexistent_attr
+
+    c = CustomSkyCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Accessing the property should raise AttributeError mentioning the
+    # actual missing attribute (nonexistent_attr), not the property name
+    with pytest.raises(
+        AttributeError, match=r".*has no attribute 'nonexistent_attr'"
+    ):
+        c.custom_prop
+
+    # Also test that normal attribute access still raises correct errors
+    with pytest.raises(
+        AttributeError, match=r".*has no attribute 'totally_nonexistent'"
+    ):
+        c.totally_nonexistent
+
+    # Test with nested attribute access in property
+    class NestedCustomSkyCoord(SkyCoord):
+        @property
+        def nested_prop(self):
+            # Try to access an attribute on a nested object that doesn't exist
+            return self.frame.nonexistent_nested
+
+    c2 = NestedCustomSkyCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    with pytest.raises(
+        AttributeError, match=r".*has no attribute 'nonexistent_nested'"
+    ):
+        c2.nested_prop

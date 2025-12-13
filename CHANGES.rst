@@ -22,6 +22,11 @@ Bug Fixes
 astropy.coordinates
 ^^^^^^^^^^^^^^^^^^^
 
+- Fixed misleading error message when a property in a ``SkyCoord`` subclass
+  raises ``AttributeError``. Previously, the error message would incorrectly
+  reference the property name instead of the actual missing attribute that
+  caused the error within the property. [#8346]
+
 - Fixed a bug that prevented ``SkyOffsetFrame`` instances to be pickled by adding
   a custom ``__reduce__`` method to the class (see issue #9249). [#13305]
 
