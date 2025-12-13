@@ -474,3 +474,18 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_empty_args():
+    """
+    Test that identify_format works with empty args tuple for votable.
+
+    Regression test for https://github.com/astropy/astropy/issues/14419
+    """
+    from astropy.io.registry import identify_format
+    from astropy.table import Table
+
+    # This should not raise IndexError when args is an empty tuple
+    formats = identify_format("read", Table, "test.xml", None, [], {})
+    # The votable identifier should be checked without error
+    # (it might or might not identify as votable based on content)
