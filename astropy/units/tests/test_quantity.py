@@ -142,13 +142,56 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # we should also preserve float16
+        a4 = np.array([1., 2.], dtype=np.float16)
+        q4 = u.Quantity(a4, u.m)
+        assert q4.dtype == a4.dtype
+
+        # and float64
+        a5 = np.array([1., 2.], dtype=np.float64)
+        q5 = u.Quantity(a5, u.s)
+        assert q5.dtype == a5.dtype
+
+        # and float128 if available
+        if hasattr(np, 'float128'):
+            a6 = np.array([1., 2.], dtype=np.float128)
+            q6 = u.Quantity(a6, u.kg)
+            assert q6.dtype == a6.dtype
+
         # items stored as objects by numpy should be converted to float
         # by default
-        q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
-        assert q4.dtype == float
+        q7 = u.Quantity(decimal.Decimal('10.25'), u.m)
+        assert q7.dtype == float
 
-        q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
-        assert q5.dtype == object
+        q8 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
+        assert q8.dtype == object
+
+    def test_float16_dtype_preservation(self):
+        """Test that float16 dtype is preserved when creating Quantity.
+
+        Regression test for issue where float16 was incorrectly upgraded
+        to float64, while other float types (float32, float64, float128)
+        were correctly preserved.
+        """
+        # Test with scalar float16 values
+        q1 = np.float16(1) * u.km
+        assert q1.dtype == np.float16
+
+        # Test with float16 array
+        a = np.array([1., 2., 3.], dtype=np.float16)
+        q2 = a * u.m
+        assert q2.dtype == np.float16
+
+        # Test direct Quantity construction
+        q3 = u.Quantity(np.float16(5), u.s)
+        assert q3.dtype == np.float16
+
+        # Ensure other float types still work correctly
+        assert (np.float32(1) * u.km).dtype == np.float32
+        assert (np.float64(1) * u.km).dtype == np.float64
+        if hasattr(np, 'float128'):
+            assert (np.float128(1) * u.km).dtype == np.float128
 
     def test_copy(self):
 
