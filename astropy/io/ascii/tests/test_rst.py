@@ -185,3 +185,70 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table with header_rows parameter"""
+    from astropy.table import Table
+
+    tbl = Table([[350.0, 950.0], [0.7, 1.2]], names=['wave', 'response'])
+    tbl['wave'].unit = 'nm'
+    tbl['response'].unit = 'ct'
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+""",
+    )
+
+
+def test_write_header_rows_multiple():
+    """Write a table with multiple header_rows"""
+    from astropy.table import Table
+
+    tbl = Table([[1, 2], [3, 4]], names=['col1', 'col2'])
+    tbl['col1'].unit = 'm'
+    tbl['col2'].unit = 's'
+    tbl['col1'].description = 'Distance'
+    tbl['col2'].description = 'Time'
+
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit", "description"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+======== ====
+    col1 col2
+       m    s
+Distance Time
+======== ====
+       1    3
+       2    4
+======== ====
+""",
+    )
+
+
+def test_read_header_rows():
+    """Read a table with header_rows parameter"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    dat = ascii.read(table, format="rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat['wave'].unit.to_string(), "nm")
+    assert_equal(dat['response'].unit.to_string(), "ct")
