@@ -1404,3 +1404,111 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestQuantityDuckTyping:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck-typed arrays."""
+
+    def test_quantity_with_duck_array_same_units(self):
+        """Test Quantity operation with duck array having same units."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray to Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test: DuckArray + Quantity (same units)
+        result = DuckArray(1 * u.mm) + (1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.value == 2
+        assert result.ndarray.unit == u.mm
+
+        # Test: Quantity + DuckArray (same units)
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.value == 2
+        assert result.ndarray.unit == u.mm
+
+    def test_quantity_with_duck_array_compatible_units(self):
+        """Test Quantity returns NotImplemented for duck arrays with incompatible converters."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray to Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test: DuckArray + Quantity (compatible units) - should work
+        result = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert_allclose(result.ndarray.to_value(u.mm), 1001)
+
+        # Test: Quantity + DuckArray (compatible units)
+        # This should now work because Quantity.__array_ufunc__ returns NotImplemented
+        # and Python tries the reflected operation __radd__ on DuckArray
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert_allclose(result.ndarray.to_value(u.mm), 1001)
+
+    def test_quantity_with_duck_array_incompatible_units(self):
+        """Test that incompatible units still raise appropriate errors."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray to Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test: incompatible units should still fail appropriately
+        # When both operands return NotImplemented, Python will raise a TypeError
+        with pytest.raises(TypeError):
+            (1 * u.kg) + DuckArray(1 * u.mm)
