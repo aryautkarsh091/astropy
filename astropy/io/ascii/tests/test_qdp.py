@@ -245,3 +245,40 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase 'read serr'
+    example_qdp_lower = """
+read serr 1 2
+1 0.5 1 0.5
+"""
+    test_file = tmp_path / "test_lower.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp_lower)
+
+    table = Table.read(test_file, format="ascii.qdp", table_id=0)
+    assert len(table) == 1
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+
+    # Test with mixed case 'Read Terr'
+    example_qdp_mixed = """
+Read Terr 1
+1 0.5 0.3 2
+"""
+    test_file2 = tmp_path / "test_mixed.qdp"
+    with open(test_file2, "w") as fp:
+        fp.write(example_qdp_mixed)
+
+    table2 = Table.read(test_file2, format="ascii.qdp", table_id=0)
+    assert len(table2) == 1
+    assert "col1" in table2.colnames
+    assert "col1_perr" in table2.colnames
+    assert "col1_nerr" in table2.colnames
+    assert "col2" in table2.colnames
