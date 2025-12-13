@@ -137,6 +137,52 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_shorter_representation(self):
+        """
+        Test that float values use shorter string representations when possible.
+        This prevents unnecessary comment truncation (issue #14508).
+        """
+        # Test case from the issue: 0.009125 should not be expanded to
+        # 0.009124999999999999
+        c = fits.Card("TEST", 0.009125, "A" * 50)
+        card_str = str(c)
+
+        # The value should be represented as "0.009125", not the longer form
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # Test the specific case from the GitHub issue with HIERARCH keyword
+        keyword = "ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # This should not produce a truncation warning
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", VerifyWarning)
+            c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # Verify the card contains the expected value representation
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert comment in card_str  # Comment should not be truncated
+
+        # Test a few more cases to ensure the optimization works
+        test_cases = [
+            (0.5, "0.5"),
+            (1.25, "1.25"),
+            (0.1, "0.1"),
+            (123.456, "123.456"),
+            (-0.009125, "-0.009125"),
+        ]
+
+        for value, expected_repr in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            assert expected_repr in card_str, (
+                f"Expected '{expected_repr}' in card for value {value}, "
+                f"but got: {card_str}"
+            )
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
