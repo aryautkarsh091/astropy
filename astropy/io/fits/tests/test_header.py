@@ -259,6 +259,50 @@ class TestHeaderFunctions(FitsTestCase):
                            '/ text after slash is still part of the value.')
         assert c.comment == ''
 
+    def test_card_fromstring_accepts_bytes(self):
+        """Test that Card.fromstring accepts both str and bytes (Python 3)."""
+        # Test with a standard card
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+        card_bytes = card_str.encode('ascii')
+
+        # Create card from string
+        card1 = fits.Card.fromstring(card_str)
+        assert card1.keyword == 'SIMPLE'
+        assert card1.value is True
+        assert 'conform' in card1.comment
+
+        # Create card from bytes - should work identically
+        card2 = fits.Card.fromstring(card_bytes)
+        assert card2.keyword == 'SIMPLE'
+        assert card2.value is True
+        assert 'conform' in card2.comment
+
+        # Both should produce the same string representation
+        assert str(card1) == str(card2)
+
+    def test_header_fromstring_accepts_bytes(self):
+        """Test that Header.fromstring accepts both str and bytes (Python 3)."""
+        # Create a simple header string with newline separators
+        hdr_str = ("SIMPLE  =                    T / file does conform to FITS standard\n"
+                   "BITPIX  =                    8 / number of bits per data pixel\n"
+                   "NAXIS   =                    0 / number of data axes")
+        hdr_bytes = hdr_str.encode('ascii')
+
+        # Create header from string
+        header1 = fits.Header.fromstring(hdr_str, sep='\n')
+        assert header1['SIMPLE'] is True
+        assert header1['BITPIX'] == 8
+        assert header1['NAXIS'] == 0
+
+        # Create header from bytes - should work identically
+        header2 = fits.Header.fromstring(hdr_bytes, sep='\n')
+        assert header2['SIMPLE'] is True
+        assert header2['BITPIX'] == 8
+        assert header2['NAXIS'] == 0
+
+        # Both headers should be equivalent
+        assert str(header1) == str(header2)
+
     def test_commentary_card_will_not_parse_numerical_value(self):
         # commentary card will not parse the numerical value
         c = fits.Card.fromstring("HISTORY  (1, 2)")
