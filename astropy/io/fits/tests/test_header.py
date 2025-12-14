@@ -3176,3 +3176,97 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_float_format_optimization():
+    """Test that float values use the most compact representation.
+
+    Regression test for issue where Card._format_float() would use
+    unnecessarily long string representations of floats, causing
+    comments to be truncated when shorter representations would work.
+    """
+    # Test case from the original issue
+    # The value 0.009125 should be represented as "0.009125" (8 chars)
+    # not as "0.009124999999999999" (20 chars)
+    test_value = 0.009125
+    test_keyword = 'ESO IFM CL RADIUS'
+    test_comment = '[m] radius arround actuator to avoid'
+
+    # Create card with HIERARCH keyword
+    c = fits.Card(f'HIERARCH {test_keyword}', test_value, test_comment)
+
+    # The card should not truncate the comment
+    card_str = str(c)
+    assert test_comment in card_str, (
+        f"Comment was truncated in card: {card_str}"
+    )
+
+    # Verify the value is represented compactly
+    assert '0.009125' in card_str, (
+        f"Value not represented compactly in card: {card_str}"
+    )
+    assert '0.009124999999999999' not in card_str, (
+        f"Value represented with unnecessary precision in card: {card_str}"
+    )
+
+    # Test other float values to ensure they're handled correctly
+    test_cases = [
+        (1.0, '1.0'),
+        (0.5, '0.5'),
+        (3.141592653589793, '3.141592653589793'),  # pi, should fit in 20 chars
+        (1e-10, '1e-10'),
+        (1e20, '1e+20'),
+        (-1.5, '-1.5'),
+    ]
+
+    for value, expected_in_output in test_cases:
+        c = fits.Card('TEST', value, 'test comment')
+        card_str = str(c)
+        assert expected_in_output in card_str, (
+            f"Expected '{expected_in_output}' in card for value {value}, "
+            f"got: {card_str}"
+        )
+        # Verify comment is not truncated for simple cases
+        assert 'test comment' in card_str, (
+            f"Comment truncated for value {value}: {card_str}"
+        )
+
+
+def test_float_format_edge_cases():
+    """Test edge cases for float formatting."""
+    import math
+    from astropy.io.fits.card import _format_float
+
+    # Test special values
+    assert 'INF' in _format_float(float('inf')).upper()
+    assert 'INF' in _format_float(float('-inf')).upper()
+    assert 'NAN' in _format_float(float('nan')).upper()
+
+    # Test that all formatted values fit within 20 characters
+    test_values = [
+        0.009125,
+        1.0,
+        0.0,
+        -1.5,
+        1e-10,
+        1e20,
+        3.141592653589793,
+        1234567890.123456789,
+        0.00000000000000001,
+    ]
+
+    for value in test_values:
+        formatted = _format_float(value)
+        assert len(formatted) <= 20, (
+            f"Formatted value too long ({len(formatted)} chars): {formatted}"
+        )
+        # Verify it has a decimal point or exponent (FITS requirement)
+        assert '.' in formatted or 'E' in formatted or 'e' in formatted, (
+            f"Formatted value missing decimal point: {formatted}"
+        )
+        # Verify it can be parsed back
+        if not (math.isinf(value) or math.isnan(value)):
+            parsed = float(formatted)
+            assert parsed == value, (
+                f"Formatted value {formatted} doesn't parse back to {value}"
+            )

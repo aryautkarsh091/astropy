@@ -1,5 +1,6 @@
 # Licensed under a 3-clause BSD style license - see PYFITS.rst
 
+import math
 import re
 import warnings
 
@@ -1299,10 +1300,37 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
-    value_str = f"{value:.16G}"
-    if "." not in value_str and "E" not in value_str:
-        value_str += ".0"
-    elif "E" in value_str:
+    # Handle special float values (inf, nan) with the original method
+    if math.isinf(value) or math.isnan(value):
+        value_str = f"{value:.16G}"
+        if "." not in value_str and "E" not in value_str:
+            value_str += ".0"
+    else:
+        # Try using Python's default string representation first
+        # This avoids unnecessarily long representations like "0.009124999999999999"
+        # when "0.009125" would suffice
+        value_str = str(value)
+
+        # Check if str() representation is valid and fits within 20 characters
+        if len(value_str) <= 20:
+            # Ensure it has a decimal point (required by FITS format)
+            if "." not in value_str and "e" not in value_str.lower():
+                value_str += ".0"
+
+            # Verify the string can be parsed back to the same value
+            try:
+                if float(value_str) == value:
+                    return value_str
+            except (ValueError, OverflowError):
+                pass
+
+        # Fall back to the original formatting method
+        value_str = f"{value:.16G}"
+        if "." not in value_str and "E" not in value_str:
+            value_str += ".0"
+
+    # Handle exponent normalization
+    if "E" in value_str:
         # On some Windows builds of Python (and possibly other platforms?) the
         # exponent is zero-padded out to, it seems, three digits.  Normalize
         # the format to pad only to two digits.
