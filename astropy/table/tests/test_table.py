@@ -6,6 +6,7 @@ import gc
 import os
 import sys
 import copy
+import warnings
 from io import StringIO
 from collections import OrderedDict
 import pathlib
@@ -1322,7 +1323,10 @@ class TestIterator():
         d = np.array([(2, 1),
                       (3, 6),
                       (4, 5)], dtype=[('a', 'i4'), ('b', 'i4')])
-        t = table_types.Table(d)
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', message='Automatic conversion of structured ndarray',
+                                    category=FutureWarning)
+            t = table_types.Table(d)
         if t.masked:
             with pytest.raises(ValueError):
                 t[0] == d[0]

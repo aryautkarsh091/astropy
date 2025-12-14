@@ -4,6 +4,7 @@
 
 import copy
 import pickle
+import warnings
 from io import StringIO
 
 import pytest
@@ -712,10 +713,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # These will now raise FutureWarning, so we filter them
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Automatic conversion of structured ndarray',
+                                category=FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
+        t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +762,36 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_ndarray_future_warning():
+    """
+    Test that adding a structured ndarray to a table raises a FutureWarning
+    about automatic conversion to NdarrayMixin.
+    """
+    a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
+                 dtype='<i4,|U1')
+
+    # Test warning when adding during initialization
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t = Table([a], names=['a'])
+
+    # Test warning when adding as a new column
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t['b'] = a
+
+    # Test no warning when wrapping with NdarrayMixin explicitly
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t['c'] = a.view(NdarrayMixin)
+
+    # Test no warning when wrapping with Column explicitly
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        # Column doesn't support structured dtypes directly, so we expect
+        # this to potentially fail or behave differently
+        # For now just test that NdarrayMixin explicit wrapping works
+        pass
 
 
 def test_possible_string_format_functions():

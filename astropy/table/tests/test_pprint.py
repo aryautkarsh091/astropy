@@ -4,6 +4,7 @@
 
 import pytest
 import numpy as np
+import warnings
 from io import StringIO
 
 from astropy import table
@@ -566,7 +567,10 @@ def test_pprint_py3_bytes():
     val = bytes('val', encoding='utf-8')
     blah = 'bläh'.encode('utf-8')
     dat = np.array([val, blah], dtype=[('col', 'S10')])
-    t = table.Table(dat)
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='Automatic conversion of structured ndarray',
+                                category=FutureWarning)
+        t = table.Table(dat)
     assert t['col'].pformat() == ['col ', '----', ' val', 'bläh']
 
 
