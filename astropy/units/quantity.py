@@ -667,7 +667,17 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            if converter:
+                try:
+                    arrays.append(converter(input_))
+                except (ValueError, TypeError):
+                    # If the converter cannot handle the input (e.g., a duck-typed
+                    # array that _condition_arg doesn't recognize), return
+                    # NotImplemented to allow other operands to handle the operation
+                    # via their reflected methods (e.g., __radd__).
+                    return NotImplemented
+            else:
+                arrays.append(input_)
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)

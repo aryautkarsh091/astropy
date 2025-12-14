@@ -1675,6 +1675,70 @@ class TestQuantityMimics:
         with pytest.raises(u.UnitTypeError):
             u.Quantity(mimic)
 
+    def test_duck_array_with_incompatible_units(self):
+        """Test that __array_ufunc__ returns NotImplemented for duck arrays.
+
+        This test verifies that when a Quantity's __array_ufunc__ encounters
+        a duck-typed array that it cannot convert (e.g., because _condition_arg
+        cannot handle it), it returns NotImplemented instead of raising an
+        error. This allows Python to try the reflected operation (e.g., __radd__)
+        on the duck array, enabling proper interoperability.
+
+        See: https://github.com/astropy/astropy/issues/XXXXX
+        """
+
+        # Create a duck array class that implements __array_ufunc__ properly
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to Quantity
+                inputs = [
+                    inp.quantity if isinstance(inp, DuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to handle with Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        duck = DuckArray(1 * u.mm)
+
+        # Test 1: DuckArray on the left with same units - should work
+        result = duck + (1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.quantity.value == 2
+        assert result.quantity.unit == u.mm
+
+        # Test 2: Quantity on the left with same units - should work
+        result = (1 * u.mm) + duck
+        assert isinstance(result, DuckArray)
+        assert result.quantity.value == 2
+        assert result.quantity.unit == u.mm
+
+        # Test 3: Quantity on the left with different but compatible units
+        # This is the key test: it should use duck's __radd__ via NotImplemented
+        result = (1 * u.m) + duck
+        assert isinstance(result, DuckArray)
+        assert result.quantity.value == 1001
+        assert result.quantity.unit == u.mm
+
+        # Test 4: DuckArray on the left with different but compatible units
+        result = duck + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert result.quantity.value == 1001
+        assert result.quantity.unit == u.mm
+
 
 def test_masked_quantity_str_repr():
     """Ensure we don't break masked Quantity representation."""
