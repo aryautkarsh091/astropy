@@ -185,3 +185,47 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_header_rows():
+    """Test RST table with header_rows parameter"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    # Create table with units
+    tbl = Table({"wave": [350, 950], "response": [0.7, 1.2]})
+    tbl["wave"].unit = u.nm
+    tbl["response"].unit = u.count
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    expected = """\
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    assert_equal_splitlines(result, expected)
+
+
+def test_rst_header_rows_read():
+    """Test reading RST table with header_rows parameter"""
+    table = """\
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    dat = ascii.read(table, format="rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"][0], 350)
+    assert_equal(dat["response"][1], 1.2)
