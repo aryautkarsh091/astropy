@@ -1059,6 +1059,21 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix word boundaries to not split quote escape sequences
+        # If a word ends with an odd number of quotes, move one quote to the next word
+        fixed_words = []
+        for idx, word in enumerate(words):
+            if idx < len(words) - 1:  # Not the last word
+                # Count trailing quotes
+                trailing_quotes = len(word) - len(word.rstrip("'"))
+                if trailing_quotes % 2 == 1:  # Odd number of trailing quotes
+                    # Move one quote to the next word
+                    words[idx + 1] = "'" + words[idx + 1]
+                    word = word[:-1]
+            fixed_words.append(word)
+        words = fixed_words
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)

@@ -559,6 +559,54 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / ntlongcommentlongcommentlongcommentlongcomment                   "
         )
 
+    def test_double_quote_handling_in_long_strings(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management.
+
+        When a string value contains double single-quotes ('') and is long enough
+        to require CONTINUE cards, the quotes must be properly escaped and the
+        escape sequences must not be split across card boundaries.
+
+        This tests the fix for the issue where quote escape sequences were being
+        split in the middle during word grouping, causing the value to be
+        incorrectly parsed when read back.
+        """
+        # Test cases with double quotes at the end of long strings
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quote handling failed for n={n}: "
+                f"expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test cases with double quotes in the middle of long strings
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quote handling failed for n={n} (middle): "
+                f"expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test with multiple double quotes
+        value = "x" * 50 + "''" + "y" * 20 + "''"
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
+        # Test with only double quotes
+        for n in range(1, 10):
+            value = "''" * n
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quote handling failed for {n} pairs of quotes: "
+                f"expected {card1.value!r}, got {card2.value!r}"
+            )
+
     def test_long_string_value_via_fromstring(self, capsys):
         # long string value via fromstring() method
         c = fits.Card.fromstring(
