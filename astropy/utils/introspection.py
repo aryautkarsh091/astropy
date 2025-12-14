@@ -4,9 +4,18 @@
 
 
 import inspect
+import re
 import types
 import importlib
-from distutils.version import LooseVersion
+
+# Try to use packaging.version.Version (modern, PEP 440 compliant)
+# Fall back to distutils.version.LooseVersion if packaging is not available
+try:
+    from packaging.version import Version as _parse_version
+    _HAVE_PACKAGING = True
+except ImportError:
+    from distutils.version import LooseVersion as _parse_version
+    _HAVE_PACKAGING = False
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +148,73 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+    # Use packaging.version.Version if available (preferred, PEP 440 compliant)
+    if _HAVE_PACKAGING:
+        try:
+            have_version_obj = _parse_version(have_version)
+            version_obj = _parse_version(version)
+
+            if inclusive:
+                return have_version_obj >= version_obj
+            else:
+                return have_version_obj > version_obj
+        except Exception:
+            # packaging failed to parse - fall through to LooseVersion
+            pass
+
+    # Fall back to LooseVersion (distutils)
+    # LooseVersion has bugs (https://bugs.python.org/issue30272):
+    # 1. It crashes when comparing versions with mixed int/str components
+    #    (e.g., '1.14.3' vs '1.14dev')
+    # 2. It doesn't handle pre-release versions correctly (e.g., '1.14' < '1.14dev'
+    #    when it should be '1.14' >= '1.14dev')
+    #
+    # Workaround: Check if either version contains pre-release identifiers.
+    # If so, strip them and compare numeric parts only.
+    prerelease_pattern = r'(dev|alpha|a|beta|b|rc|c|pre|preview)'
+    has_prerelease = (re.search(prerelease_pattern, have_version, re.IGNORECASE) or
+                      re.search(prerelease_pattern, version, re.IGNORECASE))
+
+    if has_prerelease:
+        # Strip pre-release identifiers and compare numeric parts only
+        # Regex from PEP 440, Appendix B
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+        match_have = re.match(expr, have_version)
+        match_check = re.match(expr, version)
+
+        if match_have and match_check:
+            have_version_numeric = match_have.group(0)
+            version_numeric = match_check.group(0)
+
+            try:
+                from distutils.version import LooseVersion
+                have_version_obj = LooseVersion(have_version_numeric)
+                version_obj = LooseVersion(version_numeric)
+
+                if inclusive:
+                    return have_version_obj >= version_obj
+                else:
+                    return have_version_obj > version_obj
+            except (TypeError, ImportError):
+                # If LooseVersion still fails, return False
+                return False
+        else:
+            # Couldn't extract numeric parts, return False
+            return False
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        # No pre-release identifiers, use LooseVersion directly
+        try:
+            have_version_obj = _parse_version(have_version)
+            version_obj = _parse_version(version)
+
+            if inclusive:
+                return have_version_obj >= version_obj
+            else:
+                return have_version_obj > version_obj
+        except TypeError:
+            # LooseVersion comparison failed unexpectedly
+            return False
 
 
 def find_current_module(depth=1, finddiff=False):

@@ -73,3 +73,12 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+    # Test for issue with LooseVersion comparison bug
+    # https://bugs.python.org/issue30272
+    # LooseVersion fails when comparing versions with mixed int/str components
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
