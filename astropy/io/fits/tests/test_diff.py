@@ -923,3 +923,60 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_vla_identical(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    Test that FITSDiff correctly identifies identical files when comparing
+    variable-length array (VLA) columns. This tests both P and Q format VLAs.
+    """
+    # Test with Q format (64-bit VLA)
+    path1 = tmp_path / "vla_q_format.fits"
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "FITSDiff should report identical when comparing same VLA file to itself"
+
+    # Test with P format (32-bit VLA)
+    path2 = tmp_path / "vla_p_format.fits"
+    col_p = Column('b', format='PD', array=[[1.0, 2.0], [3.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path2, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff_p = FITSDiff(path2, path2)
+    assert diff_p.identical, "FITSDiff should report identical when comparing same P format VLA file to itself"
+
+    # Also test printdiff to ensure no errors are raised
+    report = diff.report()
+    assert "No differences found" in report
+
+
+def test_fitsdiff_vla_different(tmp_path):
+    """
+    Test that FITSDiff correctly identifies differences in VLA columns.
+    """
+    path1 = tmp_path / "vla1.fits"
+    path2 = tmp_path / "vla2.fits"
+
+    # Create two files with different VLA data
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    col2 = Column('a', format='QD', array=[[1], [0, 0]])  # Different value in first row
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    # Compare files - should NOT be identical
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "FITSDiff should detect differences in VLA data"
+
+    # Verify the difference is reported correctly
+    report = diff.report()
+    assert "Column a data differs in row 0" in report
