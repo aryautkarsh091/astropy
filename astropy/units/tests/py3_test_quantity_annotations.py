@@ -285,3 +285,36 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_none_return_annotation():
+    src = """
+    # Test for issue where -> None return annotation fails
+    class TestClass:
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    # This should not raise AttributeError: 'NoneType' object has no attribute 'to'
+    obj = TestClass(1.0 * u.V)
+    assert obj.voltage.unit == u.V
+    assert obj.voltage.value == 1.0
+    """
+    return src
+
+
+@py3only
+def test_none_return_annotation_regular_function():
+    src = """
+    # Test that regular functions with -> None also work
+    @u.quantity_input
+    def my_function(voltage: u.V) -> None:
+        # Do something with voltage
+        pass
+
+    # This should not raise AttributeError
+    result = my_function(2.0 * u.V)
+    assert result is None
+    """
+    return src
