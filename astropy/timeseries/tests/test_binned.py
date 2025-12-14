@@ -294,6 +294,39 @@ def test_read():
     assert timeseries['B'].sum() == 1151.54
 
 
+def test_required_columns_error_message():
+    """
+    Test that error messages are clear when required columns are missing.
+    BinnedTimeSeries has two required columns: 'time_bin_start' and 'time_bin_size'.
+    This tests the fix for the issue where removing a required column would produce
+    a misleading error message.
+    """
+
+    ts = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                         time_bin_size=3 * u.s,
+                         data=[[1, 4, 3], [3, 4, 3]],
+                         names=['a', 'b'])
+
+    # Test removing the second required column (time_bin_size)
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_size")
+    # The error message should clearly indicate what columns are expected and missing
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+    assert "missing 'time_bin_size'" in exc.value.args[0]
+
+    # Test removing the first required column (time_bin_start)
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_start")
+    # After removing 'time_bin_start', the first column becomes 'time_bin_size'
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+
+    # Test removing both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.remove_columns(["time_bin_start", "time_bin_size"])
+    # Should indicate missing columns
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

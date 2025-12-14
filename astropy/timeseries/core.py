@@ -76,9 +76,41 @@ class BaseTimeSeries(QTable):
 
             elif self.colnames[:len(required_columns)] != required_columns:
 
-                raise ValueError("{} object is invalid - expected '{}' "
-                                 "as the first column{} but found '{}'"
-                                 .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                # Determine what columns are actually missing or incorrect
+                if len(self.colnames) < len(required_columns):
+                    # Some required columns are missing entirely
+                    # Find which required columns are actually missing
+                    missing = [col for col in required_columns if col not in self.colnames]
+                    # Format error message based on whether there are multiple required columns
+                    if len(required_columns) == 1:
+                        # Single required column - use simpler message format for backward compatibility
+                        error_msg = (f"{self.__class__.__name__} object is invalid - expected "
+                                   f"'{required_columns[0]}' as the first column but "
+                                   f"time series has only {len(self.colnames)} column(s): {self.colnames}")
+                    else:
+                        # Multiple required columns - show full list
+                        if len(missing) == 1:
+                            error_msg = (f"{self.__class__.__name__} object is invalid - expected "
+                                       f"{required_columns} as the first column{plural} but "
+                                       f"column{plural} {self.colnames} are missing '{missing[0]}'")
+                        else:
+                            error_msg = (f"{self.__class__.__name__} object is invalid - expected "
+                                       f"{required_columns} as the first column{plural} but "
+                                       f"column{plural} {self.colnames} are missing {missing}")
+                else:
+                    # Columns exist but are in wrong order or have wrong names
+                    if len(required_columns) == 1:
+                        # Single required column - maintain backward compatibility
+                        error_msg = (f"{self.__class__.__name__} object is invalid - expected "
+                                   f"'{required_columns[0]}' as the first column but found "
+                                   f"'{self.colnames[0]}'")
+                    else:
+                        # Multiple required columns - show full list
+                        error_msg = (f"{self.__class__.__name__} object is invalid - expected "
+                                   f"{required_columns} as the first column{plural} but found "
+                                   f"{self.colnames[:len(required_columns)]}")
+
+                raise ValueError(error_msg)
 
             if (self._required_columns_relax
                     and self._required_columns == self.colnames[:len(self._required_columns)]):
