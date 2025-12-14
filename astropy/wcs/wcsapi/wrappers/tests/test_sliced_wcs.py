@@ -14,6 +14,7 @@ from astropy.units import Quantity
 from astropy.wcs.wcsapi.wrappers.sliced_wcs import SlicedLowLevelWCS, sanitize_slices, combine_slices
 from astropy.wcs.wcsapi.utils import wcs_info_str
 import astropy.units as u
+import astropy.wcs.utils
 
 from astropy.coordinates.spectral_coordinate import SpectralCoord
 
@@ -899,3 +900,88 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly with coupled dimensions.
+
+    This test reproduces the issue where a WCS with a non-trivial PC matrix
+    coupling spectral and spatial dimensions gives incorrect results when sliced.
+    The fix ensures that dropped world dimensions use their actual computed values
+    rather than a placeholder constant.
+    """
+    # Create a 3D WCS with PC matrix coupling spatial and spectral dimensions
+    nx, ny, nz = 100, 25, 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,
+        'CRPIX2': (ny + 1) / 2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', FITSFixedWarning)
+        fits_wcs = WCS(header=wcs_header)
+
+    # Create a coordinate at the reference position
+    from astropy.wcs.wcsapi import HighLevelWCSWrapper
+    pt = SkyCoord(
+        Tx=0 * u.arcsec,
+        Ty=0 * u.arcsec,
+        frame=astropy.wcs.utils.wcs_to_celestial_frame(fits_wcs)
+    )
+
+    # Test full WCS
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel(pt, 1.05 * u.angstrom)
+
+    # Expected values: central pixel in x, y and first pixel in z
+    assert_allclose(px_full, 49.5, rtol=1e-5)
+    assert_allclose(py_full, 12.0, rtol=1e-5)
+    assert_allclose(pz_full, 0.0, rtol=1e-5, atol=1e-10)
+
+    # Test sliced WCS (slice at first wavelength position)
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+    hl_sliced_wcs = HighLevelWCSWrapper(ll_sliced_wcs)
+
+    # The sliced WCS should give the same spatial coordinates
+    px_sliced, py_sliced = hl_sliced_wcs.world_to_pixel(pt)
+
+    # This is the key test: with coupled dimensions, we should get
+    # the same pixel coordinates in the spatial dimensions
+    assert_allclose(px_sliced, px_full, rtol=1e-5)
+    assert_allclose(py_sliced, py_full, rtol=1e-5)
+
+    # Also verify the reverse operation works correctly
+    world_full = fits_wcs.pixel_to_world(px_full, py_full, pz_full)
+    world_sliced = hl_sliced_wcs.pixel_to_world(px_sliced, py_sliced)
+
+    # Compare sky coordinates
+    assert_allclose(
+        world_full[0].Tx.to(u.arcsec).value,
+        world_sliced.Tx.to(u.arcsec).value,
+        rtol=1e-5
+    )
+    assert_allclose(
+        world_full[0].Ty.to(u.arcsec).value,
+        world_sliced.Ty.to(u.arcsec).value,
+        rtol=1e-5
+    )
