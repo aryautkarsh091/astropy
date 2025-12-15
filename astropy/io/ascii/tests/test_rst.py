@@ -185,3 +185,76 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    expected = """\
+====== ========
+  wave response
+    nm       ct
+====== ========
+ 350.0      0.7
+ 950.0      1.2
+====== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_rst_with_multiple_header_rows():
+    """Test RST table with multiple header rows"""
+    from astropy.table import Table
+
+    tbl = Table(
+        [[1, 2, 3], [4.0, 5.0, 6.0], ["x", "y", "z"]],
+        names=["a", "b", "c"],
+    )
+    # Add metadata
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "m/s"
+    tbl["a"].format = "d"
+    tbl["b"].format = ".1f"
+    tbl["a"].description = "first"
+    tbl["b"].description = "second"
+    tbl["c"].description = "third"
+
+    out = StringIO()
+    header_rows = ["name", "unit", "format", "description"]
+    ascii.write(tbl, out, format="ascii.rst", header_rows=header_rows)
+
+    lines = out.getvalue().splitlines()
+    # Check that we have the right number of lines
+    # 1 separator + 4 header rows + 1 separator + 3 data rows + 1 separator = 10 lines
+    assert len(lines) == 10
+    # First and last lines should be separators
+    assert set(lines[0]) == {"=", " "}
+    assert lines[0] == lines[5]  # separator after headers
+    assert lines[0] == lines[-1]  # separator at end
+
+
+def test_rst_read_with_header_rows():
+    """Test reading RST table with multiple header rows"""
+    table = """\
+====== ========
+  wave response
+    nm       ct
+====== ========
+ 350.0      0.7
+ 950.0      1.2
+====== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert dat.colnames == ["wave", "response"]
+    assert dat["wave"].unit.to_string() == "nm"
+    assert dat["response"].unit.to_string() == "ct"
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)

@@ -27,7 +27,7 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
+    start_line = None  # Will be set dynamically based on header_rows
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
 
@@ -46,6 +46,9 @@ class RST(FixedWidth):
           2    4.5  Worlds
         ==== ===== ======
 
+    The ``header_rows`` parameter can be used to specify multiple header rows
+    (e.g., ``header_rows=["name", "unit"]``), similar to the FixedWidth format.
+
     Currently there is no support for reading tables which utilize continuation lines,
     or for ones which define column spans through the use of an additional
     line of dashes in the header.
@@ -57,10 +60,19 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # In RST format, data starts after: position line + header rows + position line
+        # So data.start_line = 1 (position) + len(header_rows) + 1 (position) = 2 + len(header_rows)
+        if header_rows is None:
+            header_rows = ["name"]
+        self.data.start_line = 2 + len(header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # The position line (line with ====) is at index len(header_rows)
+        # For default case (header_rows=["name"]), it's at index 1
+        header_rows = getattr(self.data, "header_rows", ["name"])
+        position_line_index = len(header_rows)
+        lines = [lines[position_line_index]] + lines + [lines[position_line_index]]
         return lines
