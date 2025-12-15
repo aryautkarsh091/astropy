@@ -2794,3 +2794,105 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+def test_header_fromstring_with_bytes():
+    """
+    Test that Header.fromstring accepts both str and bytes input.
+    Regression test for issue where Python 3 bytes were not accepted.
+    """
+    # Create a simple FITS header as a string
+    header_str = (
+        "SIMPLE  =                    T / conforms to FITS standard                      "
+        "BITPIX  =                    8 / array data type                                "
+        "NAXIS   =                    0 / number of array dimensions                     "
+        "END                                                                             "
+    )
+
+    # Test with str
+    header_from_str = fits.Header.fromstring(header_str)
+    assert len(header_from_str) == 3
+    assert header_from_str['SIMPLE'] is True
+    assert header_from_str['BITPIX'] == 8
+    assert header_from_str['NAXIS'] == 0
+
+    # Test with bytes (Python 3)
+    header_bytes = header_str.encode('ascii')
+    header_from_bytes = fits.Header.fromstring(header_bytes)
+    assert len(header_from_bytes) == 3
+    assert header_from_bytes['SIMPLE'] is True
+    assert header_from_bytes['BITPIX'] == 8
+    assert header_from_bytes['NAXIS'] == 0
+
+    # Verify both produce the same result
+    assert str(header_from_str) == str(header_from_bytes)
+
+
+def test_card_fromstring_with_bytes():
+    """
+    Test that Card.fromstring accepts both str and bytes input.
+    Regression test for issue where Python 3 bytes were not accepted.
+    """
+    # Test with str
+    card_str = "SIMPLE  =                    T / conforms to FITS standard"
+    card_from_str = fits.Card.fromstring(card_str)
+    assert card_from_str.keyword == 'SIMPLE'
+    assert card_from_str.value is True
+    assert 'conforms to FITS standard' in card_from_str.comment
+
+    # Test with bytes
+    card_bytes = card_str.encode('ascii')
+    card_from_bytes = fits.Card.fromstring(card_bytes)
+    assert card_from_bytes.keyword == 'SIMPLE'
+    assert card_from_bytes.value is True
+    assert 'conforms to FITS standard' in card_from_bytes.comment
+
+    # Verify both produce the same result
+    assert str(card_from_str) == str(card_from_bytes)
+
+    # Test with various card types
+    test_cases = [
+        b"BITPIX  =                    8 / array data type",
+        b"NAXIS   =                    0 / number of dimensions",
+        b"AUTHOR  = 'John Doe'           / Name of author",
+        b"PI      =              3.14159 / pi value",
+        b"COMPLEX = (1.0, 2.0)           / complex number",
+        b"BOOL    =                    F / boolean false",
+        b"HISTORY This is a history card",
+        b"COMMENT This is a comment card",
+    ]
+
+    for card_bytes in test_cases:
+        card_str = card_bytes.decode('ascii')
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+        assert str(card_from_str) == str(card_from_bytes), \
+            f"Cards don't match for: {card_str}"
+
+
+def test_header_fromstring_with_bytes_and_separator():
+    """
+    Test that Header.fromstring with bytes works with different separators.
+    """
+    # Create header with newline separators
+    header_lines = [
+        "SIMPLE  =                    T / conforms to FITS standard",
+        "BITPIX  =                    8 / array data type",
+        "NAXIS   =                    0 / number of array dimensions",
+        "END"
+    ]
+    header_str = '\n'.join(header_lines)
+
+    # Test with str
+    header_from_str = fits.Header.fromstring(header_str, sep='\n')
+    assert len(header_from_str) == 3
+
+    # Test with bytes
+    header_bytes = header_str.encode('ascii')
+    header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+    assert len(header_from_bytes) == 3
+
+    # Verify both produce the same result
+    assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+    assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+    assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
