@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import threading
 import warnings
 
 import erfa
@@ -32,6 +33,11 @@ from .sky_coordinate_parsers import (
 )
 
 __all__ = ["SkyCoord", "SkyCoordInfo"]
+
+
+# Thread-local storage for tracking __getattr__ state to provide better
+# error messages when properties raise AttributeError
+_skycoord_getattr_state = threading.local()
 
 
 class SkyCoordInfo(MixinInfo):
@@ -871,6 +877,49 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # Initialize thread-local state for tracking the first missing attribute
+        # This helps provide better error messages when properties raise AttributeError
+        if not hasattr(_skycoord_getattr_state, 'first_missing_attr'):
+            _skycoord_getattr_state.first_missing_attr = None
+
+        # Store the first missing attribute if we haven't already
+        if _skycoord_getattr_state.first_missing_attr is None:
+            _skycoord_getattr_state.first_missing_attr = attr
+
+        # Check if this attribute is defined as a descriptor (e.g., a property)
+        # in the class hierarchy. If it is, then __getattr__ being called means
+        # either the descriptor raised AttributeError or Python is doing a fallback
+        # lookup after a descriptor raised AttributeError. This happens because
+        # Python's descriptor protocol catches any AttributeError from a descriptor's
+        # __get__ method and then tries to look up the descriptor name itself as a
+        # regular attribute. We detect this case and provide a more helpful error
+        # message that indicates which attribute the property tried to access.
+        # Fixes gh-6425
+        for cls in self.__class__.__mro__:
+            if attr in cls.__dict__:
+                descr = cls.__dict__[attr]
+                # Check if this is a data descriptor (like property)
+                if hasattr(type(descr), '__get__'):
+                    if hasattr(type(descr), '__set__') or hasattr(type(descr), '__delete__'):
+                        # This is a data descriptor (probably a property) that raised
+                        # an AttributeError. Check if it's different from the first
+                        # missing attribute to provide a better error message.
+                        first_missing = _skycoord_getattr_state.first_missing_attr
+                        _skycoord_getattr_state.first_missing_attr = None  # Reset for next call
+                        if first_missing and first_missing != attr:
+                            raise AttributeError(
+                                f"'{self.__class__.__name__}' object has no attribute "
+                                f"'{first_missing}' (in property '{attr}')"
+                            )
+                        else:
+                            # Property itself raised AttributeError
+                            raise AttributeError(
+                                f"'{self.__class__.__name__}' object attribute '{attr}' "
+                                f"raised an AttributeError"
+                            )
+                    # Non-data descriptor - don't interfere
+                    break
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
@@ -894,7 +943,9 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
+        # Fail - raise AttributeError.
+        # Don't reset first_missing_attr here - keep it so if this error is caught
+        # by a property descriptor, the next __getattr__ call will have the context.
         raise AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
