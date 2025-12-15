@@ -73,3 +73,42 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_version():
+    """Test minversion with dev/rc version strings (issue #7647)."""
+    from types import ModuleType
+
+    # Test case from the bug report: numpy '1.14.3' vs '1.14dev'
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with various dev/rc version formats
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with rc versions
+    test_module.__version__ = '1.15.0'
+    assert minversion(test_module, '1.15rc1')
+
+    # Test that dev version in have_version also works
+    test_module.__version__ = '1.16dev'
+    assert minversion(test_module, '1.15')
+
+    # Test that comparison still works correctly with numeric versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14.2')
+    assert minversion(test_module, '1.14.3')
+    assert not minversion(test_module, '1.14.4')
+    assert not minversion(test_module, '1.15.0')
+
+    # Test non-inclusive comparison
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14.2', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)
+
+    # Test with alpha/beta versions
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0a1')
+    assert minversion(test_module, '2.0b2')

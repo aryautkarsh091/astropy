@@ -4,6 +4,7 @@
 
 
 import inspect
+import re
 import types
 import importlib
 from distutils.version import LooseVersion
@@ -139,10 +140,39 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # LooseVersion has a bug when comparing versions with mixed int/str
+    # components (e.g., '1.14.3' vs '1.14dev'), raising a TypeError.
+    # See https://bugs.python.org/issue30272
+    # To work around this and match the old pkg_resources.parse_version behavior,
+    # we strip pre-release identifiers (dev, rc, alpha, beta) from the required
+    # version string before comparison.
+    # Regex taken from PEP440, https://www.python.org/dev/peps/pep-0440/
+    expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+    # Check if the required version has pre-release identifiers
+    m_required = re.match(expr, version)
+    if m_required and m_required.group(0) != version:
+        # Version has pre-release identifiers, strip them
+        version = m_required.group(0)
+
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # If comparison still fails (e.g., have_version also has pre-release
+        # identifiers that cause issues), strip both versions to numeric parts
+        m_have = re.match(expr, have_version)
+        if m_have:
+            have_version_numeric = m_have.group(0)
+        else:
+            have_version_numeric = have_version
+
+        if inclusive:
+            return LooseVersion(have_version_numeric) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version_numeric) > LooseVersion(version)
 
 
 def find_current_module(depth=1, finddiff=False):
