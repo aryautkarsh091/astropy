@@ -1002,3 +1002,47 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14508
+
+    Test that identify_format doesn't raise IndexError when called with
+    a non-FITS file extension and empty args.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The FITS format should not be in the list for .ecsv files
+    assert "fits" not in formats
+
+    # FITS extension should be identified correctly
+    formats = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in formats
+
+
+def test_is_fits_with_empty_args():
+    """
+    Test that is_fits handles empty args correctly.
+
+    Regression test for the bug where is_fits would raise IndexError
+    when args is empty and filepath doesn't have a FITS extension.
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Empty args with non-FITS filename should return False
+    assert is_fits("write", "test.ecsv", None) is False
+
+    # Empty args with FITS filename should return True
+    assert is_fits("write", "test.fits", None) is True
+
+    # With HDUList in args should return True
+    from astropy.io.fits import HDUList, PrimaryHDU
+
+    hdulist = HDUList([PrimaryHDU()])
+    assert is_fits("write", None, None, hdulist) is True
+
+    # With non-HDU object in args should return False
+    assert is_fits("write", None, None, "not an HDU") is False
