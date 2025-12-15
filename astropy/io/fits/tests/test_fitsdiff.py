@@ -345,3 +345,51 @@ class Test_FITSDiff(FitsTestCase):
 
         with open(os.path.expanduser(self.temp("diff_report.txt"))) as f:
             assert "Extra keyword 'TESTKEY' in b: 'testval'" in f.read()
+
+    def test_fitsdiff_with_vla_columns(self):
+        """
+        Test that FITSDiff correctly handles VLA (variable-length array) columns.
+
+        Regression test for issue where comparing a file with VLA columns to itself
+        would incorrectly report differences due to np.allclose broadcasting arrays
+        of different shapes. Also ensures both P and Q format codes are handled.
+        """
+        # Test with QD format (Q is 64-bit VLA descriptor)
+        col = fits.Column('a', format='QD', array=[[0], [0, 0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("vla_qd_test.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Test 1: Comparing a file to itself should show no differences
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "File with QD VLA columns should be identical to itself"
+
+        # Test with PD format (P is 32-bit VLA descriptor)
+        col_p = fits.Column('a', format='PD', array=[[0], [0, 0]])
+        hdu_p = fits.BinTableHDU.from_columns([col_p])
+        tmp_file_p = self.temp("vla_pd_test.fits")
+        hdu_p.writeto(tmp_file_p, overwrite=True)
+
+        # Test 2: PD format should also work correctly
+        diff_p = FITSDiff(tmp_file_p, tmp_file_p)
+        assert diff_p.identical, "File with PD VLA columns should be identical to itself"
+
+        # Test 3: Create a file with actually different VLA data
+        col2 = fits.Column('a', format='QD', array=[[1], [0, 0]])
+        hdu2 = fits.BinTableHDU.from_columns([col2])
+        tmp_file2 = self.temp("vla_test2.fits")
+        hdu2.writeto(tmp_file2, overwrite=True)
+
+        # These files should be different
+        diff2 = FITSDiff(tmp_file, tmp_file2)
+        assert not diff2.identical, "Files with different VLA data should not be identical"
+
+        # Test 4: Files with VLA columns of different lengths should be different
+        # This tests the shape check fix (prevents np.allclose broadcasting bug)
+        col3 = fits.Column('a', format='QD', array=[[0], [0]])
+        hdu3 = fits.BinTableHDU.from_columns([col3])
+        tmp_file3 = self.temp("vla_test3.fits")
+        hdu3.writeto(tmp_file3, overwrite=True)
+
+        diff3 = FITSDiff(tmp_file, tmp_file3)
+        assert not diff3.identical, "Files with different VLA lengths should not be identical"
