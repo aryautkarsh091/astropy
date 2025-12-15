@@ -89,6 +89,69 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_with_properties():
+    """Test that InheritDocstrings works with properties, classmethods, and staticmethods"""
+
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def prop_with_doc(self):
+            """Property with docstring"""
+            return 42
+
+        def method_with_doc(self):
+            """Method with docstring"""
+            return 24
+
+        @classmethod
+        def class_method_with_doc(cls):
+            """Classmethod with docstring"""
+            return 100
+
+        @staticmethod
+        def static_method_with_doc():
+            """Staticmethod with docstring"""
+            return 200
+
+    class Derived(Base):
+        @property
+        def prop_with_doc(self):
+            # Should inherit docstring from Base
+            return 43
+
+        def method_with_doc(self):
+            # Should inherit docstring from Base
+            return 34
+
+        @classmethod
+        def class_method_with_doc(cls):
+            # Should inherit docstring from Base
+            return 101
+
+        @staticmethod
+        def static_method_with_doc():
+            # Should inherit docstring from Base
+            return 201
+
+    # Test that property docstring was inherited
+    assert Derived.prop_with_doc.__doc__ == "Property with docstring"
+
+    # Test that method docstring still works
+    assert Derived.method_with_doc.__doc__ == "Method with docstring"
+
+    # Test that classmethod docstring was inherited
+    assert Derived.class_method_with_doc.__doc__ == "Classmethod with docstring"
+
+    # Test that staticmethod docstring was inherited
+    assert Derived.static_method_with_doc.__doc__ == "Staticmethod with docstring"
+
+    # Test that functionality is preserved
+    obj = Derived()
+    assert obj.prop_with_doc == 43
+    assert obj.method_with_doc() == 34
+    assert Derived.class_method_with_doc() == 101
+    assert Derived.static_method_with_doc() == 201
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
