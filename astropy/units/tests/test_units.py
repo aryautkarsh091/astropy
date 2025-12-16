@@ -198,6 +198,17 @@ def test_unknown_unit3():
         unit5 = u.Unit(None)
 
 
+def test_unrecognized_unit_none_comparison():
+    """Test that comparing UnrecognizedUnit with None returns False instead of raising TypeError."""
+    unit = u.Unit('asdf', parse_strict='silent')
+    assert isinstance(unit, u.UnrecognizedUnit)
+    # Should return False, not raise TypeError
+    assert (unit == None) is False
+    assert (unit != None) is True
+    assert (None == unit) is False
+    assert (None != unit) is True
+
+
 @raises(TypeError)
 def test_invalid_scale():
     x = ['a', 'b', 'c'] * u.m
