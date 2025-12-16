@@ -851,6 +851,76 @@ class TestDiff(FitsTestCase):
             assert f"Data differs at byte {i}:" in report
         assert "2 different bytes found (2.00% different)." in report
 
+    def test_identical_vla_tables(self, tmp_path):
+        """
+        Test that comparing a file with VLA columns to itself reports no
+        differences. This is a regression test for a bug where VLA columns
+        were incorrectly flagged as different even when identical.
+        See: https://github.com/astropy/astropy/issues/xxxxx
+        """
+        # Test with QD format (VLA of doubles)
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        filepath = tmp_path / "vla_test.fits"
+        hdu.writeto(filepath, overwrite=True)
+
+        # Compare file to itself - should be identical
+        diff = FITSDiff(str(filepath), str(filepath))
+        assert diff.identical, "File with VLA columns should be identical to itself"
+
+        # Also test the printdiff function
+        report = diff.report()
+        assert "No differences found" in report
+
+        # Test with different VLA formats
+        col2 = Column("b", format="PJ", array=[[1, 2], [3, 4, 5]])
+        hdu2 = BinTableHDU.from_columns([col2])
+        filepath2 = tmp_path / "vla_test2.fits"
+        hdu2.writeto(filepath2, overwrite=True)
+
+        diff2 = FITSDiff(str(filepath2), str(filepath2))
+        assert diff2.identical, "File with PJ VLA columns should be identical to itself"
+
+        # Test with empty VLA arrays
+        col3 = Column("c", format="QD", array=[[], [0]])
+        hdu3 = BinTableHDU.from_columns([col3])
+        filepath3 = tmp_path / "vla_test3.fits"
+        hdu3.writeto(filepath3, overwrite=True)
+
+        diff3 = FITSDiff(str(filepath3), str(filepath3))
+        assert diff3.identical, "File with empty VLA arrays should be identical to itself"
+
+    def test_different_vla_tables(self, tmp_path):
+        """
+        Test that actual differences in VLA columns are properly detected.
+        """
+        # Create two files with different VLA data
+        col1 = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu1 = BinTableHDU.from_columns([col1])
+        filepath1 = tmp_path / "vla_test1.fits"
+        hdu1.writeto(filepath1, overwrite=True)
+
+        col2 = Column("a", format="QD", array=[[0], [0, 1]])  # Different value
+        hdu2 = BinTableHDU.from_columns([col2])
+        filepath2 = tmp_path / "vla_test2.fits"
+        hdu2.writeto(filepath2, overwrite=True)
+
+        diff = FITSDiff(str(filepath1), str(filepath2))
+        assert not diff.identical, "Files with different VLA data should not be identical"
+        assert len(diff.diff_hdus) > 0
+
+        report = diff.report()
+        assert "Data contains differences:" in report
+
+        # Test different shapes
+        col3 = Column("a", format="QD", array=[[0], [0, 0, 0]])  # Different shape
+        hdu3 = BinTableHDU.from_columns([col3])
+        filepath3 = tmp_path / "vla_test3.fits"
+        hdu3.writeto(filepath3, overwrite=True)
+
+        diff2 = FITSDiff(str(filepath1), str(filepath3))
+        assert not diff2.identical, "Files with different VLA shapes should not be identical"
+
 
 def test_fitsdiff_hdu_name(tmp_path):
     """Make sure diff report reports HDU name and ver if same in files"""
