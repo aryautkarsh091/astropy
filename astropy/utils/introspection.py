@@ -4,9 +4,9 @@
 
 
 import inspect
+import re
 import types
 import importlib
-from distutils.version import LooseVersion
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +139,36 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Try to use packaging.version.Version for robust version comparison
+    # If packaging is not available, fall back to a simple string comparison
+    # approach that strips pre-release suffixes
+    try:
+        from packaging.version import Version
+        if inclusive:
+            return Version(have_version) >= Version(version)
+        else:
+            return Version(have_version) > Version(version)
+    except ImportError:
+        # Fallback: Use a regex to extract only the numeric version parts
+        # for comparison. This avoids the LooseVersion bug with mixed
+        # int/str comparisons when pre-release identifiers are present.
+        # Regex taken from PEP440, Appendix B
+        from distutils.version import LooseVersion
+
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+        # Extract numeric parts from both versions
+        m_have = re.match(expr, have_version)
+        m_want = re.match(expr, version)
+
+        # Use the extracted numeric parts if available, otherwise use original
+        cmp_have = m_have.group(0) if m_have else have_version
+        cmp_want = m_want.group(0) if m_want else version
+
+        if inclusive:
+            return LooseVersion(cmp_have) >= LooseVersion(cmp_want)
+        else:
+            return LooseVersion(cmp_have) > LooseVersion(cmp_want)
 
 
 def find_current_module(depth=1, finddiff=False):
