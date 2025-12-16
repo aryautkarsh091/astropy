@@ -334,8 +334,8 @@ class Header:
 
         Parameters
         ----------
-        data : str
-           String containing the entire header.
+        data : str or bytes
+           String or bytes containing the entire header.
 
         sep : str, optional
             The string separating cards from each other, such as a newline.  By
@@ -347,6 +347,10 @@ class Header:
         header
             A new `Header` instance.
         """
+
+        # Accept both str and bytes; convert bytes to str if needed
+        if isinstance(data, bytes):
+            data = decode_ascii(data)
 
         cards = []
 
