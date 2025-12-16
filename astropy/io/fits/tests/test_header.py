@@ -2101,6 +2101,63 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(h.cards["FOO"]) == fooimg
         assert str(h.cards["BAR"]) == barimg
 
+    def test_float_representation_not_unnecessarily_long(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/14007
+
+        Tests that float values are represented with the shortest possible
+        string that accurately represents the value, to avoid unnecessarily
+        truncating comments.
+        """
+        # Test case from the issue: 0.009125 should not be expanded to
+        # 0.009124999999999999
+        keyword = "HIERARCH ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create the card - should not generate a warning about truncation
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", VerifyWarning)
+            c = fits.Card(keyword, value, comment)
+
+        # The value should be represented as 0.009125, not 0.009124999999999999
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Test more cases where str(value) produces a shorter representation
+        test_cases = [
+            (1.5, "1.5"),
+            (3.14159, "3.14159"),
+            (0.1, "0.1"),
+            (2.0, "2.0"),
+            (0.009125, "0.009125"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val)
+            card_str = str(c)
+            # Check that the expected string representation appears in the card
+            assert expected_str in card_str, f"Expected '{expected_str}' in '{card_str}'"
+
+        # Test that very long floats still get truncated appropriately
+        # (more than 20 characters)
+        very_long_float = 1.234567890123456789012345
+        c = fits.Card("TEST", very_long_float)
+        card_str = str(c)
+        # Find the value part of the card
+        equals_idx = card_str.find("=")
+        # In this case, we're looking for the value after the equals sign
+        # It should be truncated to 20 chars
+        value_part = card_str[equals_idx + 1 :].strip()
+        # Remove comment if present
+        if "/" in value_part:
+            value_part = value_part[: value_part.find("/")].strip()
+        assert len(value_part) <= 20
+
     def test_header_method_keyword_normalization(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/149
