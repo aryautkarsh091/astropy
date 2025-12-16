@@ -285,3 +285,34 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_none_return_annotation():
+    src = """
+    class TestClass(object):
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    obj = TestClass(1.*u.V)
+    assert isinstance(obj.voltage, u.Quantity)
+    assert obj.voltage.unit == u.V
+    """
+    return src
+
+
+@py3only
+def test_none_return_annotation_method():
+    src = """
+    class TestClass(object):
+        @u.quantity_input
+        def set_voltage(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    obj = TestClass()
+    obj.set_voltage(5.*u.V)
+    assert isinstance(obj.voltage, u.Quantity)
+    assert obj.voltage.unit == u.V
+    """
+    return src
