@@ -154,6 +154,25 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                              "at least one pixel and one world dimension.")
 
     @lazyproperty
+    def _dropped_world_coords(self):
+        """
+        Compute world coordinates for the sliced-out pixel dimensions.
+
+        Returns a dictionary mapping world dimension index to world coordinate value.
+        This is used when converting world_to_pixel to fill in the dropped dimensions
+        with the correct world coordinate values instead of arbitrary constants.
+        """
+        # Compute world coordinates at pixel position 0 for all kept dimensions
+        world_coords = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+
+        dropped_coords = {}
+        for i in range(self._wcs.world_n_dim):
+            if i not in self._world_keep:
+                dropped_coords[i] = world_coords[i]
+
+        return dropped_coords
+
+    @lazyproperty
     def dropped_world_dimensions(self):
         """
         Information describing the dropped world dimensions.
@@ -251,7 +270,9 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the actual world coordinate at the sliced position
+                # instead of an arbitrary constant
+                world_arrays_new.append(self._dropped_world_coords[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
