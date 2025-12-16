@@ -894,6 +894,24 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
+        # Check if this is a class-level descriptor (like a property) that raised
+        # an AttributeError internally. If so, we should let that error propagate
+        # rather than masking it with our own generic message.
+        for cls in self.__class__.__mro__:
+            if attr in cls.__dict__:
+                # The attribute exists at the class level (e.g., as a property).
+                # Try to access it directly to get the real error.
+                try:
+                    # Use object.__getattribute__ to bypass this __getattr__ and get
+                    # the descriptor itself
+                    descriptor = object.__getattribute__(cls, attr)
+                    # If it's a property or other descriptor with __get__, call it
+                    if hasattr(descriptor, '__get__'):
+                        return descriptor.__get__(self, self.__class__)
+                except AttributeError:
+                    # Re-raise the original AttributeError from the descriptor
+                    raise
+
         # Fail
         raise AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
