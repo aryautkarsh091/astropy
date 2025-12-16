@@ -640,7 +640,18 @@ class Quantity(np.ndarray):
         # input to that expected (e.g., radian for np.sin), or to get
         # consistent units between two inputs (e.g., in np.add) --
         # and the unit of the result (or tuple of units for nout > 1).
-        converters, unit = converters_and_unit(function, method, *inputs)
+        try:
+            converters, unit = converters_and_unit(function, method, *inputs)
+        except TypeError as exc:
+            # If we cannot determine how to convert the inputs because the types
+            # are incompatible (e.g., duck arrays), return NotImplemented to allow
+            # other operands to handle the operation (duck array protocol).
+            # However, let UnitTypeError (which is a subclass of TypeError) and
+            # other specific UnitsError exceptions propagate as they indicate
+            # real unit incompatibilities.
+            if isinstance(exc, UnitsError):
+                raise
+            return NotImplemented
 
         out = kwargs.get("out", None)
         # Avoid loop back by turning any Quantity output into array views.
@@ -667,7 +678,15 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            try:
+                arrays.append(converter(input_) if converter else input_)
+            except (ValueError, TypeError) as exc:
+                # If we cannot convert an input (e.g., because it's an incompatible
+                # duck array type), return NotImplemented to allow other operands
+                # to handle the operation. However, let any UnitsError propagate.
+                if isinstance(exc, UnitsError):
+                    raise
+                return NotImplemented
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
