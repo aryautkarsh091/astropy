@@ -245,3 +245,35 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands():
+    """Test that QDP commands can be lowercase."""
+    example_qdp = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    t = Table.read(example_qdp, format="ascii.qdp", table_id=0)
+    assert len(t) == 1
+    assert len(t.columns) == 4
+    assert np.allclose(t["col1"], [1])
+    assert np.allclose(t["col1_err"], [0.5])
+    assert np.allclose(t["col2"], [1])
+    assert np.allclose(t["col2_err"], [0.5])
+
+
+def test_read_mixed_case_commands():
+    """Test that QDP commands can be mixed case."""
+    example_qdp = """
+    Read Serr 1
+    ReAd TeRr 2
+    1 0.5 2 0.1 0.2
+    """
+    t = Table.read(example_qdp, format="ascii.qdp", table_id=0)
+    assert len(t) == 1
+    assert len(t.columns) == 5
+    assert np.allclose(t["col1"], [1])
+    assert np.allclose(t["col1_err"], [0.5])
+    assert np.allclose(t["col2"], [2])
+    assert np.allclose(t["col2_perr"], [0.1])
+    assert np.allclose(t["col2_nerr"], [0.2])
