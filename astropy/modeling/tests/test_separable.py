@@ -148,3 +148,39 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested compound models compute separability correctly.
+
+    Regression test for issue where nested compound models would incorrectly
+    show dependencies that don't exist. The bug was in the _cstack function
+    where it was setting all values to 1 instead of copying the actual matrix
+    when the right operand was already a matrix from a nested compound model.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Check that the simple compound model is separable
+    result1 = separability_matrix(cm)
+    expected1 = np.array([[True, False],
+                         [False, True]])
+    assert_allclose(result1, expected1)
+
+    # Create a non-nested version for comparison
+    non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result2 = separability_matrix(non_nested)
+    expected2 = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(result2, expected2)
+
+    # Now test the nested version - this should match the non-nested version
+    nested = models.Pix2Sky_TAN() & cm
+    result3 = separability_matrix(nested)
+
+    # The nested version should have the same separability as the non-nested
+    assert_allclose(result3, expected2,
+                   err_msg="Nested compound model should have same separability as non-nested")
