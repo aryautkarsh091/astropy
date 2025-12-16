@@ -1059,6 +1059,25 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix for issue with double single-quotes: ensure chunks don't end with
+        # an odd number of quotes, which would break the quote-escaping logic
+        # when parsing the card back
+        for i in range(len(words) - 1):
+            # Count trailing single quotes in current chunk
+            trailing_quotes = 0
+            for j in range(len(words[i]) - 1, -1, -1):
+                if words[i][j] == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If odd number of trailing quotes, move one quote to the next chunk
+            if trailing_quotes % 2 == 1:
+                # Move the last character to the next chunk
+                words[i + 1] = words[i][-1] + words[i + 1]
+                words[i] = words[i][:-1]
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)

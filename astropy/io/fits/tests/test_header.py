@@ -626,6 +626,49 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_continue_card(self):
+        """
+        Regression test for issue with double single-quotes ('') in CONTINUE cards.
+        When a string ending with '' is split across CONTINUE cards at certain
+        positions, the quote escaping/unescaping could produce incorrect results.
+
+        This test covers the specific cases where the bug occurred, where the split
+        happened in the middle of escaped quote sequences.
+        """
+        # Test cases where the issue was originally reported
+        # These specific lengths caused the string to be split at positions
+        # that broke the quote escaping logic
+        for n in [60, 61, 62, 63, 64, 65, 66, 67, 68, 69]:
+            original_value = "x" * n + "''"
+
+            # Create a card with this value
+            card1 = fits.Card('CONFIG', original_value)
+
+            # Convert to string (which may use CONTINUE cards)
+            card_str = str(card1)
+
+            # Parse it back
+            card2 = fits.Card.fromstring(card_str)
+
+            # The value should be preserved exactly
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Also test with '' in the middle of the string
+        for n in [50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]:
+            original_value = "x" * n + "''" + "x" * 10
+
+            card1 = fits.Card('CONFIG', original_value)
+            card_str = str(card1)
+            card2 = fits.Card.fromstring(card_str)
+
+            assert card1.value == card2.value, (
+                f"Failed for n={n} (middle): expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
