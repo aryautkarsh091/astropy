@@ -474,3 +474,22 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_with_empty_args():
+    """
+    Test that identify_format works correctly with empty args tuple for VOTable.
+
+    Regression test for issue where is_votable would raise IndexError
+    when trying to access args[0] on an empty args tuple.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The result should be a list (possibly empty if no format matches)
+    assert isinstance(formats, list)
+
+    # VOTable should not be identified for write operations
+    assert "votable" not in formats
