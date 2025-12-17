@@ -728,3 +728,55 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is applied correctly when writing HTML tables.
+    Regression test for issue where formats were ignored in HTML output.
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the unformatted values don't appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    t2 = Table([[1.234567, 2.345678]], names=['x'])
+    buffer_output2 = StringIO()
+    ascii.write(t2, buffer_output2, format='html', formats={'x': '%.2f'})
+    output2 = buffer_output2.getvalue()
+
+    assert '1.23' in output2
+    assert '2.35' in output2
+    assert '1.234567' not in output2
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the formats parameter works correctly with multicolumn tables.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.111111, 2.222222), (3.333333, 4.444444), (5.555555, 6.666666)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    # Format the multicolumn values
+    ascii.write(t, buffer_output, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    output = buffer_output.getvalue()
+
+    # Check for formatted multicolumn values
+    assert '1.11' in output
+    assert '2.22' in output
+    assert '3.33' in output
+    assert '4.44' in output
+    # Unformatted values should not be present
+    assert '1.111111' not in output
+    assert '2.222222' not in output
