@@ -899,3 +899,66 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_coupled_dimensions():
+    """
+    Test world_to_pixel with a WCS that has coupled dimensions.
+
+    This test reproduces the issue reported in GitHub where a 3D WCS with
+    a non-trivial PC matrix that couples spectral and spatial dimensions
+    gives incorrect results when sliced.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Create a 3D WCS with coupled dimensions
+    nx, ny, nz = 100, 25, 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,  # This couples world dim 1 with pixel dim 2!
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test world_to_pixel on full WCS
+    world_coords = (0.0, 0.0, 1.05)  # Tx, Ty, wavelength
+    pixel_full = fits_wcs.world_to_pixel_values(*world_coords)
+
+    # Expected: center pixel in space (49.5, 12.0), first pixel in wavelength (~0.0)
+    expected_full = (49.5, 12.0, 0.0)
+    assert_allclose(pixel_full, expected_full, atol=1e-10)
+
+    # Test on sliced WCS (slice at wavelength index 0)
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, np.s_[0, :, :])
+
+    # Now test world_to_pixel with just the spatial coordinates
+    # This should return the same spatial pixel coordinates
+    pixel_sliced = sliced_wcs.world_to_pixel_values(0.0, 0.0)
+
+    # Expected: same spatial pixels as before
+    expected_sliced = (49.5, 12.0)
+    assert_allclose(pixel_sliced, expected_sliced, atol=1e-10,
+                    err_msg="world_to_pixel on sliced WCS with coupled dimensions failed")
+
+    # Also verify pixel_to_world works correctly (it should already work)
+    world_sliced = sliced_wcs.pixel_to_world_values(49.5, 12.0)
+    assert_allclose(world_sliced, (0.0, 0.0), atol=1e-10)
