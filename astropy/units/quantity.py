@@ -296,8 +296,11 @@ class Quantity(np.ndarray, metaclass=InheritDocstrings):
                 if not copy:
                     return value
 
-                if not (np.can_cast(np.float32, value.dtype) or
-                        value.dtype.fields):
+                # Cast to float unless value is already a float or has fields.
+                # We check the dtype kind to preserve all float types (including
+                # float16, float32, float64, float128) rather than using
+                # np.can_cast which would fail for float16.
+                if not (value.dtype.kind == 'f' or value.dtype.fields):
                     dtype = float
 
             return np.array(value, dtype=dtype, copy=copy, order=order,
@@ -377,8 +380,9 @@ class Quantity(np.ndarray, metaclass=InheritDocstrings):
                             "Numpy numeric type.")
 
         # by default, cast any integer, boolean, etc., to float
-        if dtype is None and (not (np.can_cast(np.float32, value.dtype)
-                                   or value.dtype.fields)
+        # Preserve existing float types (including float16, float32, float64, float128)
+        # by checking dtype.kind == 'f' rather than using np.can_cast which fails for float16.
+        if dtype is None and (not (value.dtype.kind == 'f' or value.dtype.fields)
                               or value.dtype.kind == 'O'):
             value = value.astype(float)
 

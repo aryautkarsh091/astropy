@@ -138,10 +138,20 @@ class TestQuantityCreation:
         assert q2.value == float(q1.value)
         assert q2.unit == q1.unit
 
-        # but we should preserve float32
-        a3 = np.array([1., 2.], dtype=np.float32)
-        q3 = u.Quantity(a3, u.yr)
-        assert q3.dtype == a3.dtype
+        # but we should preserve all float types (float16, float32, float64, float128)
+        # regression test for #6531 (float16 was being converted to float64)
+        for float_dtype in [np.float16, np.float32, np.float64]:
+            arr = np.array([1., 2.], dtype=float_dtype)
+            q = u.Quantity(arr, u.yr)
+            assert q.dtype == arr.dtype
+            # test with scalar values too (using multiplication with unit)
+            scalar_val = float_dtype(1.0) * u.km
+            assert scalar_val.dtype == float_dtype
+        # test float128 if available (not available on all platforms)
+        if hasattr(np, 'float128'):
+            arr128 = np.array([1., 2.], dtype=np.float128)
+            q128 = u.Quantity(arr128, u.yr)
+            assert q128.dtype == arr128.dtype
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
