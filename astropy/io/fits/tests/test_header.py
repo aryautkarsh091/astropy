@@ -2329,6 +2329,82 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts Python 3 bytes."""
+        # Create a card from a string
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+        card_from_str = fits.Card.fromstring(card_str)
+
+        # Create a card from bytes
+        card_bytes = card_str.encode('ascii')
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        # They should be equivalent
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+    def test_card_fromstring_bytes_with_continue(self):
+        """Test Card.fromstring with bytes for CONTINUE cards."""
+        card_str = (
+            _pad("TEST    = 'This is a long string value that needs to be continued &'") +
+            _pad("CONTINUE  'on multiple lines'")
+        )
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts Python 3 bytes."""
+        # Create a simple header string
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    0 / number of data axes                            "
+            "EXTEND  =                    T / FITS dataset may contain extensions            "
+            "END                                                                             "
+            + " " * 2000
+        )
+        header_str = header_str[:2880]  # Make it exactly one block
+
+        # Create header from string
+        header_from_str = fits.Header.fromstring(header_str)
+
+        # Create header from bytes
+        header_bytes = header_str.encode('ascii')
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        # They should be equivalent
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+        assert header_from_str['EXTEND'] == header_from_bytes['EXTEND']
+        assert len(header_from_str) == len(header_from_bytes)
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """Test Header.fromstring with bytes and a separator."""
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard\n"
+            "BITPIX  =                   32 / number of bits per data pixel\n"
+            "NAXIS   =                    1 / number of data axes\n"
+            "END\n"
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Test with string
+        header_from_str = fits.Header.fromstring(header_str, sep='\n')
+
+        # Test with bytes
+        header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
