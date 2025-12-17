@@ -474,3 +474,13 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_empty_args():
+    """Test that identify_format works with empty args list (issue #14305)."""
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    formats = identify_format("read", Table, "test.xml", None, [], {})
+    # Should not identify as votable since we have no VOTable object in args
+    assert "votable" not in formats
