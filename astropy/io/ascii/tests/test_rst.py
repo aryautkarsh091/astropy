@@ -185,3 +185,48 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table with multiple header rows (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+""",
+    )
+
+
+def test_write_header_rows_no_units():
+    """Write a table with header_rows but columns without units"""
+    from astropy.table import Table
+
+    tbl = Table({"col1": [1, 2], "col2": [3.0, 4.0]})
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    # Note: Empty unit row has spaces to maintain column width
+    result = out.getvalue()
+    lines = result.splitlines()
+    # Check the structure: separator, name row, unit row (may be empty/spaces), separator, data, separator
+    assert_equal(len(lines), 7)
+    assert_equal(lines[0], "==== ====")
+    assert_equal(lines[1], "col1 col2")
+    assert_equal(lines[2].strip(), "")  # Empty unit row (may have trailing spaces)
+    assert_equal(lines[3], "==== ====")
+    assert_equal(lines[4], "   1  3.0")
+    assert_equal(lines[5], "   2  4.0")
+    assert_equal(lines[6], "==== ====")
