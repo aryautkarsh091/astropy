@@ -315,3 +315,32 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_binned():
+    """Test error messages for BinnedTimeSeries with multiple required columns."""
+
+    INPUT_TIME = Time(['2016-03-22T12:30:31',
+                       '2015-01-21T12:30:32',
+                       '2016-03-22T12:30:40'])
+
+    # Create a BinnedTimeSeries (has 2 required columns by default)
+    ts = BinnedTimeSeries(time_bin_start=INPUT_TIME,
+                          time_bin_size=3 * u.s,
+                          data={'flux': [99.9, 99.8, 99.7]})
+
+    # Verify error message when removing time_bin_size (the second required column)
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_size")
+    # Should show both required columns and the actual column found
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+    assert "['time_bin_start']" in exc.value.args[0]
+
+    # Verify error message when removing time_bin_start (the first required column)
+    ts2 = BinnedTimeSeries(time_bin_start=INPUT_TIME,
+                           time_bin_size=3 * u.s,
+                           data={'flux': [99.9, 99.8, 99.7]})
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_column("time_bin_start")
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+    assert "['time_bin_size']" in exc.value.args[0]

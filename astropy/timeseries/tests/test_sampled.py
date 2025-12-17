@@ -396,6 +396,30 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_multiple():
+    """Test error messages when multiple required columns are present."""
+
+    # Create a TimeSeries with a custom required columns list
+    ts = TimeSeries(time=INPUT_TIME,
+                    data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Verify error message when removing a non-first required column
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+    assert "['time', 'flux']" in exc.value.args[0]
+    assert "['time']" in exc.value.args[0]
+
+    # Verify error message when removing the first required column
+    ts2 = TimeSeries(time=INPUT_TIME,
+                     data={'flux': [99.9, 99.8, 99.7]})
+    ts2._required_columns = ["time", "flux"]
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_column("time")
+    assert "['time', 'flux']" in exc.value.args[0]
+    assert "['flux']" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
