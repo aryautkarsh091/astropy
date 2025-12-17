@@ -923,3 +923,73 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_vla_identical_file(tmp_path):
+    """
+    Regression test for VLA comparison bug where FITSDiff incorrectly
+    reports differences when comparing a file with VLA columns to itself.
+
+    See https://github.com/astropy/astropy/issues/xxxxx
+    """
+    path = tmp_path / "test_vla.fits"
+
+    # Create a table with variable-length array (VLA) columns
+    col = fits.Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.writeto(path)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA file should be identical to itself"
+
+    # Also test with printdiff to ensure no differences reported
+    report = diff.report()
+    assert "No differences found" in report
+
+
+def test_tabledatadiff_vla_columns():
+    """
+    Test that TableDataDiff correctly handles variable-length array columns
+    when comparing identical tables.
+    """
+    # Create two identical tables with VLA columns
+    col1 = fits.Column('a', format='QD', array=[[0.0], [0.0, 0.0]])
+    col2 = fits.Column('b', format='PI()', array=[[1, 2, 3], [4]])
+
+    hdu1 = fits.BinTableHDU.from_columns([col1, col2])
+    hdu2 = fits.BinTableHDU.from_columns([col1.copy(), col2.copy()])
+
+    diff = TableDataDiff(hdu1.data, hdu2.data)
+    assert diff.identical, "Identical VLA tables should show no differences"
+    assert diff.diff_total == 0
+    assert diff.diff_ratio == 0
+
+
+def test_tabledatadiff_vla_columns_different():
+    """
+    Test that TableDataDiff correctly detects differences in VLA columns.
+    """
+    # Create two tables with different VLA data
+    col1a = fits.Column('a', format='QD', array=[[0.0], [0.0, 0.0]])
+    col1b = fits.Column('a', format='QD', array=[[1.0], [0.0, 0.0]])
+
+    hdu1 = fits.BinTableHDU.from_columns([col1a])
+    hdu2 = fits.BinTableHDU.from_columns([col1b])
+
+    diff = TableDataDiff(hdu1.data, hdu2.data)
+    assert not diff.identical, "Different VLA data should be detected"
+    assert diff.diff_total == 1
+    assert len(diff.diff_values) == 1
+    assert diff.diff_values[0][0] == ('a', 0)
+
+    # Also test with different array lengths
+    col2a = fits.Column('b', format='PI()', array=[[1, 2], [3, 4, 5]])
+    col2b = fits.Column('b', format='PI()', array=[[1, 2, 3], [3, 4, 5]])
+
+    hdu3 = fits.BinTableHDU.from_columns([col2a])
+    hdu4 = fits.BinTableHDU.from_columns([col2b])
+
+    diff = TableDataDiff(hdu3.data, hdu4.data)
+    assert not diff.identical, "VLA with different lengths should be detected as different"
+    assert diff.diff_total == 1

@@ -1450,12 +1450,21 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
+                # Variable-length array comparison
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                        if not (
+                            # Check if both are the same object (comparing file to itself)
+                            arra[idx] is arrb[idx]
+                            # Otherwise, compare shapes and values
+                            or (
+                                np.shape(arra[idx]) == np.shape(arrb[idx])
+                                and np.allclose(
+                                    arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                                )
+                            )
                         )
                     ],
                 )
