@@ -198,6 +198,16 @@ def test_unknown_unit3():
         unit5 = u.Unit(None)
 
 
+def test_unrecognized_unit_compare_with_none():
+    # Ensure that equality comparisons with `None` work for UnrecognizedUnit,
+    # and don't raise exceptions. We are deliberately not using `is None` here
+    # because that doesn't trigger the bug.
+    unit = u.Unit('asdf', parse_strict='silent')
+    assert isinstance(unit, u.UnrecognizedUnit)
+    assert not (unit == None)  # nopep8
+    assert unit != None  # nopep8
+
+
 @raises(TypeError)
 def test_invalid_scale():
     x = ['a', 'b', 'c'] * u.m
