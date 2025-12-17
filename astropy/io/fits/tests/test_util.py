@@ -193,3 +193,74 @@ def test_rstrip_inplace():
     s = np.repeat(" a a ", 1000).reshape((10, 10, 10))[:2, :3, :4]
     _rstrip_inplace(s)
     assert_equal(s, " a a")
+
+
+def test_words_group_with_escaped_quotes():
+    """
+    Test that _words_group doesn't split strings in the middle of escaped
+    single quote pairs ('').
+
+    This is a regression test for an issue where FITS string values containing
+    '' (escaped quotes) were incorrectly split across CONTINUE cards, leading
+    to parsing errors.
+    """
+    from astropy.io.fits.util import _words_group
+
+    # Test case 1: String ending with escaped quotes
+    # When escaped, "xx''" becomes "xx''''" (4 quotes)
+    # We should not split this as "xx'''" + "'"
+    test_string = "x" * 64 + "''''"  # Escaped form of "xx''"
+    words = _words_group(test_string, 67)
+
+    # Verify no chunk has an odd number of quotes
+    for word in words:
+        quote_count = word.count("'")
+        assert (
+            quote_count % 2 == 0
+        ), f"Chunk has odd number of quotes: {word!r} (count={quote_count})"
+
+    # Test case 2: String with escaped quotes in the middle
+    test_string = "x" * 60 + "''''" + "x" * 10
+    words = _words_group(test_string, 67)
+
+    for word in words:
+        quote_count = word.count("'")
+        assert (
+            quote_count % 2 == 0
+        ), f"Chunk has odd number of quotes: {word!r} (count={quote_count})"
+
+    # Test case 3: Multiple pairs of escaped quotes
+    test_string = "x" * 30 + "''''" + "y" * 30 + "''''" + "z" * 10
+    words = _words_group(test_string, 67)
+
+    for word in words:
+        quote_count = word.count("'")
+        assert (
+            quote_count % 2 == 0
+        ), f"Chunk has odd number of quotes: {word!r} (count={quote_count})"
+
+    # Test case 4: Verify round-trip: escape -> split -> unescape
+    # This simulates what happens in _format_long_image
+    original_values = [
+        "x" * 64 + "''",
+        "x" * 65 + "''",
+        "x" * 66 + "''",
+        "x" * 60 + "''" + "x" * 10,
+    ]
+
+    for original in original_values:
+        # Escape quotes (as done in _format_long_image line 1060)
+        escaped = original.replace("'", "''")
+
+        # Split using _words_group
+        words = _words_group(escaped, 67)
+
+        # Unescape each chunk (as done in _parse_value line 771)
+        unescaped_chunks = [w.replace("''", "'") for w in words]
+
+        # Join and verify we get the original back
+        reconstructed = "".join(unescaped_chunks)
+        assert reconstructed == original, (
+            f"Round-trip failed: original={original!r}, "
+            f"reconstructed={reconstructed!r}"
+        )

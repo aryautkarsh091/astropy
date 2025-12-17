@@ -769,6 +769,17 @@ def _words_group(s, width):
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
 
+        # Ensure we don't split in the middle of an escaped single quote pair ('')
+        # This is critical for FITS string values where '' represents a literal '
+        # If we split at an odd-quote position, parsing will fail
+        if offset < slen and offset > xoffset:
+            # Count quotes from the last split position to the current offset
+            quote_count = s[xoffset:offset].count("'")
+            # If we have an odd number of quotes, we're splitting in the middle of ''
+            # Move the offset back by 1 to keep the pair together
+            if quote_count % 2 == 1:
+                offset -= 1
+
         # collect the pieces in a list
         words.append(s[xoffset:offset])
         if offset >= slen:
