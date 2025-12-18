@@ -6,7 +6,14 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+# Try to use the modern packaging library for robust version comparison
+try:
+    from packaging.version import parse as parse_version
+    HAS_PACKAGING = True
+except ImportError:
+    HAS_PACKAGING = False
+    from distutils.version import LooseVersion
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -88,6 +95,81 @@ def resolve_name(name, *additional_parts):
     return ret
 
 
+def _compare_versions(have_version, required_version, inclusive=True):
+    """
+    Compare two version strings safely.
+
+    This function handles the comparison between version strings, working
+    around bugs in LooseVersion when comparing versions with mixed
+    integer/string components (e.g., '1.14.3' vs '1.14dev').
+
+    Parameters
+    ----------
+    have_version : str
+        The version string of the installed module.
+    required_version : str
+        The version string to compare against.
+    inclusive : bool
+        If True, use >= comparison; otherwise use > comparison.
+
+    Returns
+    -------
+    bool
+        True if the version requirement is satisfied, False otherwise.
+    """
+    if HAS_PACKAGING:
+        # Use the modern packaging library which handles all version formats
+        have_ver = parse_version(have_version)
+        required_ver = parse_version(required_version)
+        if inclusive:
+            return have_ver >= required_ver
+        else:
+            return have_ver > required_ver
+    else:
+        # Fall back to LooseVersion with error handling for the comparison bug
+        try:
+            have_ver = LooseVersion(have_version)
+            required_ver = LooseVersion(required_version)
+            if inclusive:
+                return have_ver >= required_ver
+            else:
+                return have_ver > required_ver
+        except TypeError:
+            # LooseVersion comparison failed due to mixed int/str components
+            # Fall back to string comparison as a last resort
+            # This handles the case where we have versions like '1.14.3' vs '1.14dev'
+            # Strip common prefixes and do a component-wise comparison
+            have_parts = have_ver.version
+            required_parts = required_ver.version
+
+            # Compare component by component
+            for h, r in zip(have_parts, required_parts):
+                # If types match, compare directly
+                if type(h) == type(r):
+                    if h < r:
+                        return False
+                    elif h > r:
+                        return True
+                    # If equal, continue to next component
+                else:
+                    # If types don't match, integers are considered "greater"
+                    # than strings (i.e., '1.14.3' > '1.14dev')
+                    if isinstance(h, int) and isinstance(r, str):
+                        return True
+                    elif isinstance(h, str) and isinstance(r, int):
+                        return False
+
+            # If all compared components are equal, the longer version is greater
+            # or they're equal if same length
+            if len(have_parts) > len(required_parts):
+                return True
+            elif len(have_parts) < len(required_parts):
+                return False
+            else:
+                # Versions are equal
+                return inclusive
+
+
 def minversion(module, version, inclusive=True, version_path='__version__'):
     """
     Returns `True` if the specified Python module satisfies a minimum version
@@ -139,10 +221,7 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    return _compare_versions(have_version, version, inclusive=inclusive)
 
 
 def find_current_module(depth=1, finddiff=False):
