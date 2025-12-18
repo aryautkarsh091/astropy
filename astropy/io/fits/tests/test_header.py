@@ -2329,6 +2329,74 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts both str and bytes."""
+        # Create a simple header string
+        header_str = "SIMPLE  =                    T / conforms to FITS standard                      "
+        header_str += "BITPIX  =                   16 / array data type                                "
+        header_str += "NAXIS   =                    0 / number of array dimensions                     "
+        header_str += "END                                                                             "
+
+        # Test with str
+        header1 = fits.Header.fromstring(header_str)
+        assert header1['SIMPLE'] is True
+        assert header1['BITPIX'] == 16
+        assert header1['NAXIS'] == 0
+
+        # Test with bytes
+        header_bytes = header_str.encode('ascii')
+        header2 = fits.Header.fromstring(header_bytes)
+        assert header2['SIMPLE'] is True
+        assert header2['BITPIX'] == 16
+        assert header2['NAXIS'] == 0
+
+        # Verify both produce the same result
+        assert str(header1) == str(header2)
+
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts both str and bytes."""
+        # Test with a simple card
+        card_str = "NAXIS   =                    2 / number of array dimensions                     "
+
+        # Test with str
+        card1 = fits.Card.fromstring(card_str)
+        assert card1.keyword == 'NAXIS'
+        assert card1.value == 2
+        assert 'number of array dimensions' in card1.comment
+
+        # Test with bytes
+        card_bytes = card_str.encode('ascii')
+        card2 = fits.Card.fromstring(card_bytes)
+        assert card2.keyword == 'NAXIS'
+        assert card2.value == 2
+        assert 'number of array dimensions' in card2.comment
+
+        # Verify both produce the same result
+        assert str(card1) == str(card2)
+
+    def test_header_fromstring_with_bytes_and_separator(self):
+        """Test Header.fromstring with bytes and newline separator."""
+        header_lines = [
+            "SIMPLE  = T",
+            "BITPIX  = 16",
+            "NAXIS   = 0",
+            "END"
+        ]
+        header_str = '\n'.join(header_lines)
+
+        # Test with str
+        header1 = fits.Header.fromstring(header_str, sep='\n')
+
+        # Test with bytes
+        header_bytes = header_str.encode('ascii')
+        header2 = fits.Header.fromstring(header_bytes, sep='\n')
+
+        # Both should parse successfully
+        assert header1['SIMPLE'] is True
+        assert header2['SIMPLE'] is True
+        assert header1['BITPIX'] == 16
+        assert header2['BITPIX'] == 16
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
