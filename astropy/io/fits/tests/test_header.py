@@ -112,6 +112,49 @@ class TestHeaderFunctions(FitsTestCase):
         c = fits.Card("nullstr", "")
         assert str(c) == _pad("NULLSTR = ''")
 
+    def test_double_single_quote_card(self):
+        """Test Card with double single-quote ('') handling.
+
+        Regression test for issue where strings ending with '' (null string)
+        were incorrectly parsed when the card length triggered CONTINUE cards.
+        """
+        # Test various lengths that trigger both single card and CONTINUE card cases
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={repr(card1.value)}, "
+                f"card2.value={repr(card2.value)}"
+            )
+
+        # Test with '' in the middle of the string
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={repr(card1.value)}, "
+                f"card2.value={repr(card2.value)}"
+            )
+
+        # Test edge cases
+        test_cases = [
+            "''",  # Just double single-quote
+            "test''",  # Ending with ''
+            "''test",  # Starting with ''
+            "test''test",  # In the middle
+            "x" * 65 + "''",  # Exactly at CONTINUE boundary
+            "x" * 100 + "''",  # Well into CONTINUE territory
+        ]
+        for value in test_cases:
+            card1 = fits.Card('TEST', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for value={repr(value)}: card1.value={repr(card1.value)}, "
+                f"card2.value={repr(card2.value)}"
+            )
+
     def test_boolean_value_card(self):
         """Test Card constructor with boolean value"""
 
