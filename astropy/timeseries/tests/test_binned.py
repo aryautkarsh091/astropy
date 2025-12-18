@@ -294,6 +294,31 @@ def test_read():
     assert timeseries['B'].sum() == 1151.54
 
 
+def test_required_columns_missing():
+    # Test that error message is clear when required columns are missing
+    # Regression test for issue where error message was misleading
+    # when multiple required columns exist but one is removed
+
+    INPUT_TIME = Time(['2016-03-22T12:30:31',
+                       '2015-01-21T12:30:32',
+                       '2016-03-22T12:30:40'])
+
+    ts = BinnedTimeSeries(time_bin_start=INPUT_TIME,
+                          time_bin_size=3 * u.s,
+                          data={'flux': [99.9, 99.8, 99.7]})
+
+    # When we remove a required column, the error should clearly indicate
+    # what columns are required and what columns are present
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('time_bin_size')
+
+    # The error message should mention both required columns and actual columns
+    error_msg = exc.value.args[0]
+    assert 'invalid' in error_msg
+    assert "['time_bin_start', 'time_bin_size']" in error_msg  # required columns
+    assert "['time_bin_start', 'flux']" in error_msg  # actual columns after removal
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

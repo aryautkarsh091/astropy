@@ -396,6 +396,26 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    # Test that error message is clear when required columns are missing
+    # Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    # Simulate a TimeSeries subclass with additional required columns
+    ts._required_columns = ['time', 'flux']
+
+    # When we remove a required column, the error should clearly indicate
+    # what columns are required and what columns are present
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+
+    # The error message should mention both required columns and actual columns
+    error_msg = exc.value.args[0]
+    assert 'invalid' in error_msg
+    assert "['time', 'flux']" in error_msg  # required columns
+    assert "['time']" in error_msg  # actual columns after removal
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

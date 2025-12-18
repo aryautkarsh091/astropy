@@ -76,9 +76,27 @@ class BaseTimeSeries(QTable):
 
             elif self.colnames[:len(required_columns)] != required_columns:
 
-                raise ValueError("{} object is invalid - expected '{}' "
-                                 "as the first column{} but found '{}'"
-                                 .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                # Check if we have fewer columns than required, or if the first
+                # N columns don't match the required columns
+                actual_columns = self.colnames[:len(required_columns)]
+
+                if len(self.colnames) < len(required_columns):
+                    # Fewer columns than required - show what's missing
+                    raise ValueError("{} object is invalid - expected {} required column{} {} "
+                                     "but only found {}"
+                                     .format(self.__class__.__name__, len(required_columns), plural,
+                                             required_columns, self.colnames))
+                elif actual_columns[0] != required_columns[0]:
+                    # First column is wrong
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but found '{}'"
+                                     .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                else:
+                    # First column is correct, but others don't match
+                    raise ValueError("{} object is invalid - expected {} required column{} {} "
+                                     "but found {}"
+                                     .format(self.__class__.__name__, len(required_columns), plural,
+                                             required_columns, actual_columns))
 
             if (self._required_columns_relax
                     and self._required_columns == self.colnames[:len(self._required_columns)]):
