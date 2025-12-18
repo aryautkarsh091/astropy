@@ -314,6 +314,55 @@ def test_arithmetics_data_masks_invalid():
         nd1.divide(nd2)
 
 
+def test_arithmetics_mask_bitwise_or_with_none():
+    """Test mask propagation with bitwise_or when one operand lacks a mask.
+
+    This is a regression test for the issue where mask propagation fails
+    when using handle_mask=np.bitwise_or and one operand does not have a mask.
+    See https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create test data
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: multiply no mask by constant (no mask * no mask)
+    result1 = nref_nomask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert result1.mask is None
+
+    # Test 2: multiply no mask by itself (no mask * no mask)
+    result2 = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result2.mask is None
+
+    # Test 3: multiply mask by constant (mask * no mask)
+    # This should not raise TypeError and should return a copy of the mask
+    result3 = nref_mask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert_array_equal(result3.mask, mask)
+
+    # Test 4: multiply mask by itself (mask * mask)
+    result4 = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result4.mask, mask)
+
+    # Test 5: multiply mask by no mask (mask * no mask)
+    # This should not raise TypeError and should return a copy of the mask
+    result5 = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result5.mask, mask)
+
+    # Test 6: multiply no mask by mask (no mask * mask) - reverse order
+    result6 = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result6.mask, mask)
+
+    # Test with other operations as well
+    for operation in ["add", "subtract", "divide"]:
+        result = getattr(nref_mask, operation)(1.0, handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+
+        result = getattr(nref_mask, operation)(nref_nomask, handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+
+
 # Covering:
 # both have uncertainties (data and uncertainty without unit)
 # tested against manually determined resulting uncertainties to verify the
