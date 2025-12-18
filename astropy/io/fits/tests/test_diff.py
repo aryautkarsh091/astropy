@@ -601,6 +601,70 @@ class TestDiff(FitsTestCase):
         assert "13 different table data element(s) found (65.00% different)" in report
         assert report.count("more indices") == 1
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for issue where FITSDiff incorrectly reported
+        differences between identical files containing Q format VLAs.
+        """
+        # Test with Q format (64-bit descriptor) VLA
+        col_q = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu_q = BinTableHDU.from_columns([col_q])
+        diff = TableDataDiff(hdu_q.data, hdu_q.data)
+        assert diff.identical
+        assert diff.diff_total == 0
+
+        # Also test with P format (32-bit descriptor) VLA for completeness
+        col_p = Column("b", format="PD", array=[[0], [0, 0]])
+        hdu_p = BinTableHDU.from_columns([col_p])
+        diff = TableDataDiff(hdu_p.data, hdu_p.data)
+        assert diff.identical
+        assert diff.diff_total == 0
+
+        # Test with both P and Q formats together
+        hdu_both = BinTableHDU.from_columns([col_p, col_q])
+        diff = TableDataDiff(hdu_both.data, hdu_both.data)
+        assert diff.identical
+        assert diff.diff_total == 0
+
+    def test_different_vla_tables(self):
+        """
+        Test that FITSDiff correctly detects actual differences in VLA data
+        for both P and Q formats.
+        """
+        # Test Q format with different data
+        col_q1 = Column("a", format="QD", array=[[0], [0, 0]])
+        col_q2 = Column("a", format="QD", array=[[0], [1, 1]])
+        hdu_q1 = BinTableHDU.from_columns([col_q1])
+        hdu_q2 = BinTableHDU.from_columns([col_q2])
+        diff = TableDataDiff(hdu_q1.data, hdu_q2.data)
+        assert not diff.identical
+        assert diff.diff_total == 1
+
+        # Test P format with different data
+        col_p1 = Column("b", format="PD", array=[[0], [0, 0]])
+        col_p2 = Column("b", format="PD", array=[[0], [1, 1]])
+        hdu_p1 = BinTableHDU.from_columns([col_p1])
+        hdu_p2 = BinTableHDU.from_columns([col_p2])
+        diff = TableDataDiff(hdu_p1.data, hdu_p2.data)
+        assert not diff.identical
+        assert diff.diff_total == 1
+
+    def test_identical_files_with_q_format_vla(self):
+        """
+        Regression test for issue where comparing a file with Q format VLA
+        to itself incorrectly reported differences.
+        """
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("vla_test.fits"), overwrite=True)
+
+        # Compare file to itself - should be identical
+        diff = FITSDiff(self.temp("vla_test.fits"), self.temp("vla_test.fits"))
+        assert diff.identical
+
+        report = diff.report()
+        assert "No differences found." in report
+
     def test_identical_files_basic(self):
         """Test identicality of two simple, extensionless files."""
 
