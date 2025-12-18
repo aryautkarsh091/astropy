@@ -185,3 +185,66 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a table with units
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+
+    # Write with header_rows including name and unit
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Expected output should have two header rows (name and unit)
+    # followed by the position line and data rows
+    expected_lines = result.splitlines()
+    assert len(expected_lines) == 6  # position + name + unit + position + 2 data + position
+
+    # Check that the first and last lines are position lines (====)
+    assert all(c == "=" or c == " " for c in expected_lines[0])
+    assert all(c == "=" or c == " " for c in expected_lines[-1])
+
+    # Check that header rows contain expected column names and units
+    assert "wave" in result
+    assert "response" in result
+    assert "nm" in result
+    assert "ct" in result  # count unit abbreviation
+
+
+def test_rst_header_rows_roundtrip():
+    """Test that RST tables with header_rows can be written and read back"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a table with units
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    output_str = out.getvalue()
+
+    # Read it back
+    result = ascii.read(output_str, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Check column names
+    assert result.colnames == ["wave", "response"]
+
+    # Check that units were preserved in the metadata
+    assert result["wave"].unit == u.nm
+    assert result["response"].unit == u.count
+
+    # Check data values
+    assert_almost_equal(result["wave"][0], 350)
+    assert_almost_equal(result["wave"][1], 950)
+    assert_almost_equal(result["response"][0], 0.7)
+    assert_almost_equal(result["response"][1], 1.2)
