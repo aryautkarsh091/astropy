@@ -871,6 +871,26 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # If the attribute exists as a descriptor (property, classmethod, etc.)
+        # in any class in the MRO, then we should not handle it in the normal
+        # way. This handles the case where a property raises AttributeError:
+        # Python catches the AttributeError from the property and calls
+        # __getattr__ with the property name. By detecting this and re-calling
+        # the descriptor, we ensure the original AttributeError (with the correct
+        # attribute name) propagates to the user.
+        # Note: This may cause the property to be called twice, but it ensures
+        # correct error messages. Properties should not have side effects anyway.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # The attribute exists in the class; get the descriptor
+                descriptor = cls.__dict__[attr]
+                # If it's a data descriptor (has __get__ and __set__/__delete__)
+                # or a non-data descriptor (has __get__), call it
+                if hasattr(descriptor, '__get__'):
+                    # Call the descriptor's __get__ method
+                    # This will raise the original AttributeError if there's a problem
+                    return descriptor.__get__(self, type(self))
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
