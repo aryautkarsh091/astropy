@@ -728,3 +728,54 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_with_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    Regression test for issue where formats were ignored for HTML output.
+    """
+    # Test with float formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write with custom format for column 'a'
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the values are formatted correctly (2 decimal places)
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the full precision values are NOT in the output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format specification
+    t2 = Table([(1.234567, 2.345678), (3, 4)], names=('x', 'y'))
+    buffer_output2 = StringIO()
+    t2.write(buffer_output2, format='html', formats={'x': '%.3f'})
+    output2 = buffer_output2.getvalue()
+
+    # Check that the values are formatted correctly (3 decimal places)
+    assert '1.235' in output2
+    assert '2.346' in output2
+
+
+def test_write_multicolumn_table_html_with_formats():
+    """
+    Test that the formats parameter works with multidimensional columns in HTML.
+    """
+    col1 = [1.23456789, 2.3456789, 3.456789]
+    col2 = [(1.111111, 2.222222), (3.333333, 4.444444), (5.555555, 6.666666)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Write with custom format for both columns
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C1': '%.2f', 'C2': '%.1f'})
+    output = buffer_output.getvalue()
+
+    # Check that the values are formatted correctly
+    assert '1.23' in output  # C1 with 2 decimals
+    assert '2.35' in output  # C1 with 2 decimals
+    assert '1.1' in output   # C2 with 1 decimal
+    assert '2.2' in output   # C2 with 1 decimal
