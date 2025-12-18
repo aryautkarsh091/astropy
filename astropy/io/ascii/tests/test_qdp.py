@@ -245,3 +245,80 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase read serr command
+    example_qdp_lower = "read serr 1 2 \n1 0.5 1 0.5\n"
+    test_file = tmp_path / "test_lowercase.qdp"
+
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp_lower)
+
+    # Should not raise an error
+    table = Table.read(test_file, format="ascii.qdp", names=["a", "b"])
+
+    # Verify the table has the correct structure with error columns
+    assert "a" in table.colnames
+    assert "a_err" in table.colnames
+    assert "b" in table.colnames
+    assert "b_err" in table.colnames
+    assert len(table) == 1
+    assert table["a"][0] == 1
+    assert table["a_err"][0] == 0.5
+    assert table["b"][0] == 1
+    assert table["b_err"][0] == 0.5
+
+
+def test_read_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    example_qdp_mixed = """
+    Read Terr 1
+    ReAd SeRr 2
+    ! Some comment
+    53000.5 0.25 -0.5 1.5 0.5
+    54000.5 1.25 -1.5 2.5 0.75
+    """
+    test_file = tmp_path / "test_mixed.qdp"
+
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp_mixed)
+
+    # Should not raise an error
+    table = Table.read(test_file, format="ascii.qdp", names=["a", "b"])
+
+    # Verify the table has the correct structure with error columns
+    assert "a" in table.colnames
+    assert "a_perr" in table.colnames
+    assert "a_nerr" in table.colnames
+    assert "b" in table.colnames
+    assert "b_err" in table.colnames
+    assert len(table) == 2
+    assert table["a"][0] == 53000.5
+    assert table["a_perr"][0] == 0.25
+    assert table["a_nerr"][0] == -0.5
+
+
+def test_read_all_lowercase_terr(tmp_path):
+    """Test lowercase 'read terr' command."""
+    example_qdp = """
+    read terr 1
+    53000.5 0.25 -0.5
+    54000.5 1.25 -1.5
+    """
+    test_file = tmp_path / "test_terr.qdp"
+
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    table = Table.read(test_file, format="ascii.qdp", names=["a"])
+
+    # Verify terr columns are created
+    assert "a" in table.colnames
+    assert "a_perr" in table.colnames
+    assert "a_nerr" in table.colnames
+    assert len(table) == 2
+    assert table["a"][0] == 53000.5
+    assert table["a_perr"][0] == 0.25
+    assert table["a_nerr"][0] == -0.5
