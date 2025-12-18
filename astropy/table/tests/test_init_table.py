@@ -283,8 +283,12 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
     def test_ndarray_ref(self, table_type):
         """Init with ndarray and copy=False and show that table uses reference
         to input ndarray"""
+        import warnings
         self._setup(table_type)
-        t = table_type(self.data, copy=False)
+        # Suppress FutureWarning about automatic conversion to NdarrayMixin
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            t = table_type(self.data, copy=False)
 
         t['x'][1] = 0  # Column-wise assignment
         t[0]['y'] = 0  # Row-wise assignment
@@ -294,8 +298,12 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
         assert all(t[name].name == name for name in t.colnames)
 
     def test_partial_names_dtype(self, table_type):
+        import warnings
         self._setup(table_type)
-        t = table_type(self.data, names=['e', None, 'd'], dtype=['f4', None, 'f8'])
+        # Suppress FutureWarning about automatic conversion to NdarrayMixin
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            t = table_type(self.data, names=['e', None, 'd'], dtype=['f4', None, 'f8'])
         assert t.colnames == ['e', 'y', 'd']
         assert t['e'].dtype.type == np.float32
         assert t['y'].dtype.type == np.int32
@@ -303,8 +311,12 @@ class TestInitFromNdarrayStruct(BaseInitFromDictLike):
         assert all(t[name].name == name for name in t.colnames)
 
     def test_partial_names_ref(self, table_type):
+        import warnings
         self._setup(table_type)
-        t = table_type(self.data, names=['e', None, 'd'], copy=False)
+        # Suppress FutureWarning about automatic conversion to NdarrayMixin
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            t = table_type(self.data, names=['e', None, 'd'], copy=False)
         assert t.colnames == ['e', 'y', 'd']
         assert t['e'].dtype.type == np.int64
         assert t['y'].dtype.type == np.int32
@@ -350,10 +362,14 @@ class TestInitFromOrderedDict(BaseInitFromDictLike):
 class TestInitFromRow(BaseInitFromDictLike):
 
     def _setup(self, table_type):
+        import warnings
         arr = np.array([(1, 2, 3),
                         (3, 4, 5)],
                        dtype=[('x', 'i8'), ('y', 'i8'), ('z', 'f8')])
-        self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
+        # Suppress FutureWarning about automatic conversion to NdarrayMixin
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
 
     def test_init_from_row(self, table_type):
         self._setup(table_type)
@@ -377,10 +393,14 @@ class TestInitFromRow(BaseInitFromDictLike):
 class TestInitFromTable(BaseInitFromDictLike):
 
     def _setup(self, table_type):
+        import warnings
         arr = np.array([(1, 2, 3),
                         (3, 4, 5)],
                        dtype=[('x', 'i8'), ('y', 'i8'), ('z', 'f8')])
-        self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
+        # Suppress FutureWarning about automatic conversion to NdarrayMixin
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            self.data = table_type(arr, meta={'comments': ['comment1', 'comment2']})
 
     def test_data_meta_copy(self, table_type):
         self._setup(table_type)
