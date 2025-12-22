@@ -626,6 +626,35 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_double_single_quotes(self):
+        """
+        Regression test for double single-quote ('') handling in CONTINUE cards.
+
+        When a string value contains single quotes (represented as '' in FITS),
+        and the value is long enough to require CONTINUE cards, the '' escape
+        sequences must not be split across card boundaries.
+        """
+        # Test with trailing ''
+        for n in range(60, 70):
+            card1 = fits.Card("CONFIG", "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Mismatch at n={n}: {card1.value!r} != {card2.value!r}"
+
+        # Test with '' in the middle followed by more characters
+        for n in range(50, 70):
+            card1 = fits.Card("CONFIG", "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert (
+                card1.value == card2.value
+            ), f"Mismatch at n={n}: {card1.value!r} != {card2.value!r}"
+
+        # Test with multiple '' sequences
+        card1 = fits.Card("CONFIG", "test" + "''" * 20 + "end")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
@@ -3197,3 +3226,37 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_fix_quote_boundaries():
+    """
+    Test the _fix_quote_boundaries helper function that ensures
+    '' escape sequences are not split across CONTINUE cards.
+    """
+    from astropy.io.fits.card import _fix_quote_boundaries
+
+    # Test case: no fixes needed (even number of trailing quotes)
+    assert _fix_quote_boundaries(["abc''", "def"]) == ["abc''", "def"]
+
+    # Test case: single word, no fixes needed
+    assert _fix_quote_boundaries(["abc''"]) == ["abc''"]
+
+    # Test case: odd number of trailing quotes in first word
+    assert _fix_quote_boundaries(["abc'''", "def"]) == ["abc''", "'def"]
+
+    # Test case: single trailing quote
+    assert _fix_quote_boundaries(["abc'", "def"]) == ["abc", "'def"]
+
+    # Test case: no trailing quotes
+    assert _fix_quote_boundaries(["abc", "def"]) == ["abc", "def"]
+
+    # Test case: multiple words with various quote patterns
+    assert _fix_quote_boundaries(["a'''", "b'", "c"]) == ["a''", "'b", "'c"]
+
+    # Test case: real-world scenario from n=64
+    # "x"*64 + "''''" gets split into "x"*64 + "'''" and "'"
+    assert _fix_quote_boundaries(["x" * 64 + "'''", "'"]) == ["x" * 64 + "''", "''"]
+
+    # Test case: real-world scenario from n=66
+    # "x"*66 + "''''" gets split into "x"*66 + "'" and "'''"
+    assert _fix_quote_boundaries(["x" * 66 + "'", "'''"]) == ["x" * 66, "''''"]

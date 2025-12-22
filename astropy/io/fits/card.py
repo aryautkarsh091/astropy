@@ -1059,6 +1059,9 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+        # Fix words to ensure no word ends with an odd number of quotes, which
+        # would split a '' escape sequence across CONTINUE cards
+        words = _fix_quote_boundaries(words)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1260,6 +1263,49 @@ def _int_or_float(s):
             return float(s)
         except (ValueError, TypeError) as e:
             raise ValueError(str(e))
+
+
+def _fix_quote_boundaries(words):
+    """
+    Fix word boundaries to ensure no word ends with an odd number of trailing
+    single quotes, which would split a '' escape sequence across CONTINUE cards.
+
+    In FITS, a single quote in a string value is represented as '', so when
+    splitting strings for CONTINUE cards, we must not split these pairs.
+
+    Parameters
+    ----------
+    words : list of str
+        List of words (string segments) as returned by _words_group
+
+    Returns
+    -------
+    list of str
+        List of words with quote boundaries fixed
+    """
+    if len(words) <= 1:
+        return words
+
+    fixed_words = []
+    i = 0
+    while i < len(words):
+        word = words[i]
+
+        # Count trailing single quotes
+        trailing_quotes = len(word) - len(word.rstrip("'"))
+
+        # If this word ends with an odd number of quotes and there's a next word,
+        # we've split a '' pair. Move one quote to the next word.
+        if trailing_quotes % 2 == 1 and i + 1 < len(words):
+            # Remove one trailing quote from current word
+            word = word[:-1]
+            # Add it to the beginning of the next word
+            words[i + 1] = "'" + words[i + 1]
+
+        fixed_words.append(word)
+        i += 1
+
+    return fixed_words
 
 
 def _format_value(value):
