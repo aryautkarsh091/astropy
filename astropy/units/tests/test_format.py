@@ -140,6 +140,33 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+@pytest.mark.parametrize(
+    "string, unit",
+    [
+        # Test multiple divisions are left-associative
+        ("J/m/s/kpc2", u.J / u.m / u.s / u.kpc**2),
+        ("10+3J/m/s/kpc2", 1e3 * u.J / u.m / u.s / u.kpc**2),
+        ("10-7J/s/kpc2", 1e-7 * u.J / u.s / u.kpc**2),
+        ("erg/cm/s", u.erg / u.cm / u.s),
+        ("erg/AA/s/kpc2", u.erg / u.AA / u.s / u.kpc**2),
+        # Test with parentheses for comparison
+        ("J/(m.s.kpc2)", u.J / (u.m * u.s * u.kpc**2)),
+        # More complex cases
+        ("10+3J/m/s", 1e3 * u.J / u.m / u.s),
+        ("mW/m2/s", u.mW / u.m**2 / u.s),
+    ],
+)
+def test_cds_multiple_divisions(string, unit):
+    """Test that multiple divisions in CDS format are parsed left-associatively.
+
+    This is a regression test for https://github.com/astropy/astropy/issues/xxxxx
+    where units like "10+3J/m/s/kpc2" were incorrectly parsed due to right-associative
+    division in the grammar.
+    """
+    parsed = u_format.CDS.parse(string)
+    assert parsed == unit
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(

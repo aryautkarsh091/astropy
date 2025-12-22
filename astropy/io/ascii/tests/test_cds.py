@@ -552,3 +552,51 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multiple_division_units():
+    """
+    Test that CDS format correctly parses units with multiple divisions.
+
+    This is a regression test for an issue where units like "10+3J/m/s/kpc2"
+    were incorrectly parsed due to right-associative division in the grammar,
+    resulting in units like "1e+3 J s / (kpc2 m)" instead of the correct
+    "1e+3 J / (m s kpc2)".
+    """
+    # Create a simple MRT table with multiple division units
+    mrt_data = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  erg/cm/s       FLUX       Flux
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   12.34567
+ID0002     13.05120   28.19240   23.45678
+"""
+
+    # Read the table
+    dat = Table.read(StringIO(mrt_data), format="ascii.cds")
+
+    # Check that units are parsed correctly
+    # SBCONT should be 1e+3 J / (m s kpc^2), not 1e+3 J s / (kpc^2 m)
+    assert dat["SBCONT"].unit == u.Unit("1e3 J / (m s kpc2)")
+
+    # SBLINE should be 1e-7 J / (s kpc^2), not 1e-7 J kpc^2 / s
+    assert dat["SBLINE"].unit == u.Unit("1e-7 J / (s kpc2)")
+
+    # FLUX should be erg / (cm s), not erg s / cm
+    assert dat["FLUX"].unit == u.Unit("erg / (cm s)")
+
+    # Verify the data was read correctly
+    assert len(dat) == 2
+    assert dat["ID"][0] == "ID0001"
+    assert_almost_equal(dat["SBCONT"][0], 70.99200)
+    assert_almost_equal(dat["SBLINE"][0], 38.51040)
+    assert_almost_equal(dat["FLUX"][0], 12.34567)
