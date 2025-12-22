@@ -185,3 +185,54 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as a SimpleRST Table with header_rows"""
+    from astropy.table import Table
+
+    # Create a table with units
+    t = Table([[1.0, 2.0], [3.0, 4.0]], names=["col1", "col2"])
+    t["col1"].unit = "m"
+    t["col2"].unit = "s"
+
+    out = StringIO()
+    ascii.write(t, out, Writer=ascii.RST, header_rows=["name", "unit"])
+    expected = """\
+==== ====
+col1 col2
+   m    s
+==== ====
+ 1.0  3.0
+ 2.0  4.0
+==== ====
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_write_header_rows_multiple():
+    """Write a table as a SimpleRST Table with multiple header_rows"""
+    from astropy.table import Table
+
+    # Create a table with units and descriptions
+    t = Table([[1.0, 2.0], [3.0, 4.0]], names=["col1", "col2"])
+    t["col1"].unit = "m"
+    t["col2"].unit = "s"
+    t["col1"].description = "distance"
+    t["col2"].description = "time"
+
+    out = StringIO()
+    ascii.write(
+        t, out, Writer=ascii.RST, header_rows=["name", "unit", "description"]
+    )
+    expected = """\
+==== ========
+col1     col2
+   m        s
+distance time
+==== ========
+     1.0  3.0
+     2.0  4.0
+==== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
