@@ -120,6 +120,14 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     >>> import astropy
     >>> minversion(astropy, '0.4.4')
     True
+
+    Notes
+    -----
+    This function uses `~distutils.version.LooseVersion` for version
+    comparison. If `LooseVersion` fails due to a known bug when comparing
+    versions with mixed numeric and string components (e.g., ``'1.14.3'`` vs
+    ``'1.14dev'``), the function falls back to using ``packaging.version.parse``
+    or ``pkg_resources.parse_version`` if available.
     """
     if isinstance(module, types.ModuleType):
         module_name = module.__name__
@@ -139,10 +147,32 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion may fail when comparing versions with mixed types
+        # (e.g., '1.14.3' vs '1.14dev'). Fall back to packaging.version
+        # if available, otherwise try parse_version from pkg_resources.
+        try:
+            from packaging.version import parse as parse_version
+        except ImportError:
+            try:
+                from pkg_resources import parse_version
+            except ImportError:
+                # If both fail, we can't make a reliable comparison
+                # Just do a string comparison as a last resort
+                if inclusive:
+                    return have_version >= version
+                else:
+                    return have_version > version
+
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
 
 
 def find_current_module(depth=1, finddiff=False):
