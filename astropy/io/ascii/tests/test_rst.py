@@ -185,3 +185,108 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_header_rows():
+    """Test RST format with header_rows parameter for units"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+    # Verify structure is correct
+    lines = result.strip().split('\n')
+    assert len(lines) == 7
+    # Check that position lines are at correct positions
+    assert all(c in '= ' for c in lines[0])
+    assert all(c in '= ' for c in lines[3])
+    assert all(c in '= ' for c in lines[6])
+    # Check that header rows are present
+    assert 'wave' in lines[1] and 'response' in lines[1]
+    assert 'nm' in lines[2] and 'ct' in lines[2]
+    # Check data rows
+    assert '350' in lines[4] and '0.7' in lines[4]
+    assert '950' in lines[5] and '1.2' in lines[5]
+
+
+def test_rst_header_rows_multiple():
+    """Test RST format with multiple header rows including name, unit, format, description"""
+    from astropy.table import Table
+
+    tbl = Table(
+        {"a": [1, 2], "b": [3.0, 4.0], "c": ["x", "y"]},
+        dtype=[int, float, str],
+    )
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].format = "d"
+    tbl["b"].format = ".1f"
+    tbl["a"].description = "Distance"
+    tbl["b"].description = "Time"
+    tbl["c"].description = "Label"
+
+    out = StringIO()
+    header_rows = ["name", "unit", "format", "description"]
+    ascii.write(tbl, out, format="rst", header_rows=header_rows)
+    result = out.getvalue()
+
+    # Read it back and verify
+    tbl_read = ascii.read(
+        result, format="rst", header_rows=header_rows
+    )
+    assert_equal(tbl_read.colnames, ["a", "b", "c"])
+    assert tbl_read["a"].unit.to_string() == "m"
+    assert tbl_read["b"].unit.to_string() == "s"
+    assert tbl_read["a"].format == "d"
+    assert tbl_read["b"].format == ".1f"
+    assert tbl_read["a"].description == "Distance"
+    assert tbl_read["b"].description == "Time"
+    assert tbl_read["c"].description == "Label"
+
+
+def test_rst_header_rows_read():
+    """Test reading RST format with header_rows parameter"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+  350      0.7
+  950      1.2
+===== ========
+"""
+    dat = ascii.read(table, format="rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert dat["wave"].unit.to_string() == "nm"
+    assert dat["response"].unit.to_string() == "ct"
+    assert_almost_equal(dat["wave"][0], 350)
+    assert_almost_equal(dat["response"][1], 1.2)
+
+
+def test_rst_header_rows_order():
+    """Test RST format with different header_rows order"""
+    from astropy.table import Table
+
+    tbl = Table(
+        {"x": [1, 2], "y": [3.0, 4.0]},
+    )
+    tbl["x"].unit = "km"
+    tbl["y"].unit = "s"  # Use 's' instead of 'hr' to avoid normalization
+
+    out = StringIO()
+    # Test with unit before name
+    header_rows = ["unit", "name"]
+    ascii.write(tbl, out, format="rst", header_rows=header_rows)
+    result = out.getvalue()
+
+    # Read it back and verify
+    tbl_read = ascii.read(
+        result, format="rst", header_rows=header_rows
+    )
+    assert_equal(tbl_read.colnames, ["x", "y"])
+    assert tbl_read["x"].unit.to_string() == "km"
+    assert tbl_read["y"].unit.to_string() == "s"
