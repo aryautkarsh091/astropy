@@ -182,7 +182,17 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | unit_expression DIVISION unit_expression
+                              | division_of_units DIVISION unit_expression
+
+            The third rule (division_of_units DIVISION unit_expression) makes
+            division left-associative, so that a/b/c parses as (a/b)/c = a/(b*c)
+            rather than a/(b/c) = a*c/b. This is critical for correctly parsing
+            CDS format units like "J/m/s/kpc2" which should be J/(m*s*kpc^2).
+
+            Prior to this fix, the grammar had:
+                division_of_units : unit_expression DIVISION combined_units
+            which made division right-associative, causing incorrect parsing.
             """
             if len(p) == 3:
                 p[0] = p[2] ** -1
