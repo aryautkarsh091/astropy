@@ -728,3 +728,54 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is properly applied when writing HTML tables.
+    This addresses the issue where formats were ignored for HTML output.
+    """
+    # Create a table with floating point values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in html_output, "Expected formatted value '3.23e-15' not found in HTML output"
+    # Make sure unformatted values are NOT in the output
+    assert '1.23875234858e-24' not in html_output, "Unformatted value should not appear in HTML output"
+
+    # Test with string format
+    t2 = Table([(1.5, 2.7, 3.9), (10, 20, 30)], names=('x', 'y'))
+    buffer_output2 = StringIO()
+    t2.write(buffer_output2, format='html', formats={'x': '%.1f'})
+    html_output2 = buffer_output2.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.5' in html_output2, "Expected formatted value '1.5' not found"
+    assert '2.7' in html_output2, "Expected formatted value '2.7' not found"
+    assert '3.9' in html_output2, "Expected formatted value '3.9' not found"
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that formats parameter works correctly with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456, 2.34567), (3.45678, 4.56789), (5.67890, 6.78901)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C2': '%.2f'})
+    html_output = buffer_output.getvalue()
+
+    # Check that formatted values appear for the multidimensional column
+    assert '1.23' in html_output, "Expected formatted value '1.23' not found"
+    assert '2.35' in html_output, "Expected formatted value '2.35' not found"
+    assert '3.46' in html_output, "Expected formatted value '3.46' not found"
+    # Make sure unformatted values are NOT present
+    assert '1.23456' not in html_output, "Unformatted value should not appear in HTML output"
