@@ -728,3 +728,60 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_html_with_formats():
+    """
+    Test that the HTML writer respects the formats argument.
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test with lambda function format
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format
+    t2 = Table([(1.234, 5.678), (10, 20)], names=('x', 'y'))
+
+    out2 = StringIO()
+    t2.write(out2, format='html', formats={'x': '%.1f'})
+    html_output2 = out2.getvalue()
+
+    # Check that the formatting was applied correctly
+    assert '1.2' in html_output2
+    assert '5.7' in html_output2
+    # Make sure full precision isn't shown
+    assert '1.234' not in html_output2
+    assert '5.678' not in html_output2
+
+
+def test_write_html_with_formats_multicol():
+    """
+    Test that the HTML writer respects the formats argument with multidimensional columns.
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test with multidimensional column
+    col1 = [1, 2, 3]
+    col2 = [(1.234567, 2.345678), (3.456789, 4.567890), (5.678901, 6.789012)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': '%.2f'})
+    html_output = out.getvalue()
+
+    # Check that formatting was applied to the multicol
+    assert '1.23' in html_output
+    assert '2.35' in html_output
+    assert '3.46' in html_output
+    assert '4.57' in html_output
+    # Make sure full precision isn't shown
+    assert '1.234567' not in html_output
+    assert '2.345678' not in html_output
