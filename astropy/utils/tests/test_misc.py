@@ -89,6 +89,42 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Base value property docstring"""
+            return 42
+
+        @property
+        def other(self):
+            """Base other property docstring"""
+            return 100
+
+    class Subclass(Base):
+        @property
+        def value(self):
+            # No docstring - should inherit from Base
+            return 84
+
+        @property
+        def other(self):
+            """Subclass other property docstring"""
+            return 200
+
+    # Property without docstring should inherit from base
+    assert Subclass.value.fget.__doc__ == "Base value property docstring"
+
+    # Property with explicit docstring should keep its own
+    assert Subclass.other.fget.__doc__ == "Subclass other property docstring"
+
+    # Test that the properties still work correctly
+    obj = Subclass()
+    assert obj.value == 84
+    assert obj.other == 200
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
