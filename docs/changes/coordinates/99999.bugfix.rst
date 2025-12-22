@@ -1,0 +1,4 @@
+Fixed misleading ``AttributeError`` message when accessing non-existent attributes
+within properties of ``SkyCoord`` subclasses. Previously, the error would incorrectly
+report that the property itself did not exist, rather than the missing attribute
+accessed within the property.
