@@ -559,6 +559,55 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / ntlongcommentlongcommentlongcommentlongcomment                   "
         )
 
+    def test_long_string_with_quotes(self):
+        """
+        Regression test for double single-quote ('') management in long strings.
+        Ensures that escaped quotes are not split incorrectly across CONTINUE cards.
+
+        This tests the fix for the issue where strings ending with '' or containing
+        '' at certain lengths would be incorrectly parsed when reconstructed from
+        the card image string representation.
+        """
+        # Test values ending with ''
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {repr(card1.value)}, "
+                f"got {repr(card2.value)}"
+            )
+
+        # Test values with '' in the middle
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n} (middle): expected {repr(card1.value)}, "
+                f"got {repr(card2.value)}"
+            )
+
+        # Test edge cases
+        test_cases = [
+            "x" * 64 + "''",
+            "x" * 65 + "''",
+            "x" * 66 + "''",
+            "x" * 67 + "''",
+            "x" * 64 + "''''",  # Two empty strings
+            "x" * 63 + "''''''",  # Three empty strings
+            "'" * 100,  # Many quotes
+            "x" * 30 + "''" + "x" * 30 + "''" + "x" * 10,  # Multiple '' throughout
+        ]
+
+        for value in test_cases:
+            card1 = fits.Card('TEST', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for value {repr(value[:50])}...: "
+                f"expected {repr(card1.value)}, got {repr(card2.value)}"
+            )
+
     def test_long_string_value_via_fromstring(self, capsys):
         # long string value via fromstring() method
         c = fits.Card.fromstring(

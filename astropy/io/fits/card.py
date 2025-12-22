@@ -1059,6 +1059,33 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix words that were split in the middle of escaped quotes
+        # If a word ends with an odd number of single quotes, it means
+        # the split happened in the middle of a '' pair, so we need to
+        # move one quote to the next word
+        fixed_words = []
+        for i, word in enumerate(words):
+            if i < len(words) - 1:  # Not the last word
+                # Count trailing quotes
+                quote_count = 0
+                for j in range(len(word) - 1, -1, -1):
+                    if word[j] == "'":
+                        quote_count += 1
+                    else:
+                        break
+
+                # If odd number of trailing quotes, move one to next word
+                if quote_count % 2 == 1:
+                    fixed_words.append(word[:-1])
+                    words[i + 1] = "'" + words[i + 1]
+                else:
+                    fixed_words.append(word)
+            else:
+                fixed_words.append(word)
+
+        words = fixed_words
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
