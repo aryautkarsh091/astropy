@@ -2165,3 +2165,34 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_exception_message():
+    """
+    Test that when a subclassed SkyCoord has a property that raises an
+    AttributeError, the error message correctly identifies the missing
+    attribute rather than the property name.
+
+    This is a regression test for the issue where accessing a property
+    that internally tries to access a non-existent attribute would give
+    a misleading error message saying the property doesn't exist.
+    """
+
+    class CustomSkyCoord(SkyCoord):
+        @property
+        def custom_property(self):
+            # This should raise AttributeError about 'nonexistent_attr',
+            # not about 'custom_property'
+            return self.nonexistent_attr
+
+    coord = CustomSkyCoord('00h42m30s', '+41d12m00s', frame='icrs')
+
+    # Test that accessing the property raises an AttributeError
+    # with the correct attribute name
+    with pytest.raises(AttributeError, match="nonexistent_attr"):
+        coord.custom_property
+
+    # Also test that a truly non-existent attribute still gives
+    # the correct error message
+    with pytest.raises(AttributeError, match="'CustomSkyCoord' object has no attribute 'truly_nonexistent'"):
+        coord.truly_nonexistent
