@@ -148,3 +148,47 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested CompoundModels compute separability correctly.
+
+    This is a regression test for a bug where nested CompoundModels
+    would not preserve the separability structure of their components.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test that the simple compound model is separable
+    expected_simple = np.array([[True, False],
+                                [False, True]])
+    assert_allclose(separability_matrix(cm), expected_simple)
+
+    # Create an expanded (non-nested) compound model
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create a nested compound model using the previously defined cm
+    nested = models.Pix2Sky_TAN() & cm
+
+    # The nested and expanded models should have the same separability matrix
+    expected = np.array([[True,  True,  False, False],
+                         [True,  True,  False, False],
+                         [False, False, True,  False],
+                         [False, False, False, True]])
+
+    assert_allclose(separability_matrix(expanded), expected)
+    assert_allclose(separability_matrix(nested), expected)
+
+    # Additional test: ensure deeply nested models also work correctly
+    # cm2 = Linear1D & Linear1D
+    cm2 = models.Linear1D(1) & models.Linear1D(2)
+    # cm3 = cm & cm2 = (Linear1D & Linear1D) & (Linear1D & Linear1D)
+    cm3 = cm & cm2
+
+    # This should be a 4x4 identity matrix (all separable)
+    expected_cm3 = np.array([[True,  False, False, False],
+                             [False, True,  False, False],
+                             [False, False, True,  False],
+                             [False, False, False, True]])
+    assert_allclose(separability_matrix(cm3), expected_cm3)
