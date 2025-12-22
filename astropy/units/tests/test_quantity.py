@@ -142,13 +142,23 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # and we should preserve float16
+        a4 = np.array([1., 2.], dtype=np.float16)
+        q4 = u.Quantity(a4, u.yr)
+        assert q4.dtype == a4.dtype
+
+        # test float16 scalar multiplication
+        q5 = np.float16(1) * u.km
+        assert q5.dtype == np.float16
+
         # items stored as objects by numpy should be converted to float
         # by default
-        q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
-        assert q4.dtype == float
+        q6 = u.Quantity(decimal.Decimal('10.25'), u.m)
+        assert q6.dtype == float
 
-        q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
-        assert q5.dtype == object
+        q7 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
+        assert q7.dtype == object
 
     def test_copy(self):
 
