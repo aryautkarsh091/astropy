@@ -4,6 +4,7 @@
 
 import copy
 import pickle
+import warnings
 from io import StringIO
 
 import pytest
@@ -712,10 +713,13 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # Suppress FutureWarning for structured array auto-conversion
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
+        t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +761,41 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured array to a table raises a FutureWarning
+    about the automatic conversion to NdarrayMixin.
+    """
+    a = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test during table initialization
+    with pytest.warns(FutureWarning, match="Automatically converting structured numpy arrays"):
+        t = Table([a], names=['col_a'])
+    assert isinstance(t['col_a'], NdarrayMixin)
+
+    # Test when adding as a new column
+    t2 = Table([[1, 2]], names=['i'])
+    with pytest.warns(FutureWarning, match="Automatically converting structured numpy arrays"):
+        t2['struct'] = a
+    assert isinstance(t2['struct'], NdarrayMixin)
+
+    # Test that explicitly wrapping in NdarrayMixin does not raise warning
+    b = np.array([(3, 'c'), (4, 'd')], dtype=[('x', 'i4'), ('y', 'U1')])
+    t3 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t3['explicit_mixin'] = b.view(NdarrayMixin)
+    assert isinstance(t3['explicit_mixin'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column does not raise warning
+    c = np.array([(5, 'e'), (6, 'f')], dtype=[('x', 'i4'), ('y', 'U1')])
+    t4 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t4['explicit_column'] = Column(c)
+    assert isinstance(t4['explicit_column'], Column)
 
 
 def test_possible_string_format_functions():
