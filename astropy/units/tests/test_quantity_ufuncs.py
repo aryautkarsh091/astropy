@@ -1404,3 +1404,71 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestQuantityDuckArrayInteraction:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for incompatible
+    duck array types to allow reflected operations to be attempted."""
+
+    def test_quantity_with_duck_array_different_units(self):
+        """Test that operations with duck arrays and different units return
+        NotImplemented to allow the duck array's reflected operator to handle it.
+
+        This is important for NEP 13 compliance - when Quantity.__array_ufunc__
+        encounters an input it cannot convert (e.g., a duck array type), it should
+        return NotImplemented rather than raising an error, allowing the other type
+        to attempt the operation via its reflected operator.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array implementation for testing."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to dispatch to the underlying Quantity
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test 1: DuckArray + Quantity (same units) - should work
+        result1 = DuckArray(1 * u.mm) + (1 * u.mm)
+        assert isinstance(result1, DuckArray)
+        assert result1.ndarray.value == 2
+        assert result1.ndarray.unit == u.mm
+
+        # Test 2: Quantity + DuckArray (same units) - should work
+        result2 = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result2, DuckArray)
+        assert result2.ndarray.value == 2
+        assert result2.ndarray.unit == u.mm
+
+        # Test 3: DuckArray + Quantity (different but compatible units) - should work
+        result3 = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result3, DuckArray)
+        assert result3.ndarray.value == 1001
+        assert result3.ndarray.unit == u.mm
+
+        # Test 4: Quantity + DuckArray (different but compatible units)
+        # This is the key test case from the issue - previously raised ValueError,
+        # now should return NotImplemented and allow DuckArray.__radd__ to handle it
+        result4 = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result4, DuckArray)
+        # The result should be in the unit of the left operand (m)
+        assert result4.ndarray.value == 1.001
+        assert result4.ndarray.unit == u.m
