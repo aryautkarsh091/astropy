@@ -899,3 +899,72 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test world_to_pixel on a sliced WCS where dimensions are coupled.
+
+    This is a regression test for the issue where world_to_pixel returns
+    incorrect results on sliced WCS when the WCS has a PC matrix that
+    couples the sliced-out dimension with the kept dimensions.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create a 3D WCS with PC matrix coupling spatial and spectral dimensions
+    # This mimics a solar physics observation where the wavelength affects
+    # the spatial coordinates (e.g., due to a non-perpendicular slit)
+    header = {
+        'WCSAXES': 3,
+        'CRPIX1': 50.5,
+        'CRPIX2': 13.0,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,  # This couples spectral (axis 3) with spatial (axis 2)
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    wcs_3d = WCS(header=header)
+
+    # Test at a few different pixel positions
+    test_pixels = [
+        (49.5, 12.0, 0.0),  # Reference position
+        (40.0, 10.0, 0.0),  # Off-center
+        (60.0, 15.0, 1.0),  # Different spectral position
+    ]
+
+    for px, py, pz in test_pixels:
+        # Get world coordinates from the full 3D WCS
+        wx, wy, wz = wcs_3d.pixel_to_world_values(px, py, pz)
+
+        # Create a sliced WCS at the spectral position
+        wcs_sliced = SlicedLowLevelWCS(wcs_3d, int(pz))
+
+        # world_to_pixel on the sliced WCS should give us back the same
+        # pixel coordinates (minus the sliced dimension)
+        px_sliced, py_sliced = wcs_sliced.world_to_pixel_values(wx, wy)
+
+        # These should match the original pixel coordinates
+        assert_allclose(px_sliced, px, rtol=1e-10, atol=1e-10,
+                        err_msg=f"Failed for pixel position ({px}, {py}, {pz})")
+        assert_allclose(py_sliced, py, rtol=1e-10, atol=1e-10,
+                        err_msg=f"Failed for pixel position ({px}, {py}, {pz})")
+
+        # Also verify round-trip consistency
+        wx_rt, wy_rt = wcs_sliced.pixel_to_world_values(px, py)
+        assert_allclose(wx_rt, wx, rtol=1e-10, atol=1e-10)
+        assert_allclose(wy_rt, wy, rtol=1e-10, atol=1e-10)

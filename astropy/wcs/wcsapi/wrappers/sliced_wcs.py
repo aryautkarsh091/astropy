@@ -243,6 +243,14 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
         return world_arrays
 
     def world_to_pixel_values(self, *world_arrays):
+        # Compute world coordinates for dimensions that were sliced out.
+        # This is needed when world dimensions are coupled to sliced-out pixel
+        # dimensions via the transformation matrix (e.g., PC matrix in FITS WCS).
+        # We evaluate these at a reference pixel position (all zeros for kept dims).
+        sliced_out_world_coords = self._pixel_to_world_values_all(
+            *[0] * len(self._pixel_keep)
+        )
+
         world_arrays = tuple(map(np.asanyarray, world_arrays))
         world_arrays_new = []
         iworld_curr = -1
@@ -251,20 +259,26 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                world_arrays_new.append(sliced_out_world_coords[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
-        pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
+        pixel_arrays = self._wcs.world_to_pixel_values(*world_arrays_new)
+        pixel_arrays = (
+            list(pixel_arrays) if self._wcs.pixel_n_dim > 1 else [pixel_arrays]
+        )
 
         for ipixel in range(self._wcs.pixel_n_dim):
-            if isinstance(self._slices_pixel[ipixel], slice) and self._slices_pixel[ipixel].start is not None:
+            if (
+                isinstance(self._slices_pixel[ipixel], slice)
+                and self._slices_pixel[ipixel].start is not None
+            ):
                 pixel_arrays[ipixel] -= self._slices_pixel[ipixel].start
 
         # Detect the case of a length 0 array
         if isinstance(pixel_arrays, np.ndarray) and not pixel_arrays.shape:
             return pixel_arrays
         pixel = tuple(pixel_arrays[ip] for ip in self._pixel_keep)
-        if self.pixel_n_dim == 1 and self._wcs.pixel_n_dim > 1:
+        if self.pixel_n_dim == 1:
             pixel = pixel[0]
         return pixel
 
