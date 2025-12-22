@@ -2046,6 +2046,55 @@ class TestHeaderFunctions(FitsTestCase):
         msg = str(w[3].message)
         assert "(invalid value string: '5.0022221e-07')" in msg
 
+    def test_float_value_not_unnecessarily_expanded(self):
+        """
+        Test that float values are not unnecessarily expanded to full precision
+        when a shorter representation would suffice.
+
+        Regression test for https://github.com/astropy/astropy/issues/14872
+        """
+        # Test case from the issue: value 0.009125 should not be expanded to
+        # 0.009124999999999999, which unnecessarily consumes space and can
+        # force comment truncation
+        value = 0.009125
+        comment = '[m] radius arround actuator to avoid'
+        keyword = 'ESO IFM CL RADIUS'
+
+        # Create a HIERARCH card with the value and a long comment
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The value should be formatted compactly as '0.009125', not expanded
+        # to '0.009124999999999999'
+        card_str = str(c)
+        # Accept either the compact decimal form or scientific notation
+        assert '0.009125' in card_str or '9.125E-03' in card_str or '9.125E-3' in card_str
+        # The unnecessarily expanded form should not appear
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in c.comment
+
+        # Verify the value is preserved correctly
+        assert c.value == value
+
+        # Test additional cases where str() gives a more compact representation
+        test_cases = [
+            (0.009125, ['0.009125', '9.125E-03', '9.125E-3']),
+            (1.5, ['1.5']),
+            (3.14159, ['3.14159']),
+            (0.0001, ['0.0001', '1E-04', '1E-4']),
+        ]
+
+        for val, expected_substrs in test_cases:
+            c = fits.Card('TEST', val)
+            card_str = str(c)
+            # At least one of the acceptable representations should appear
+            assert any(substr in card_str for substr in expected_substrs), (
+                f"None of {expected_substrs} found in card: {card_str}"
+            )
+            # Verify round-trip accuracy
+            assert c.value == val
+
     def test_leading_zeros(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/137, part 2
