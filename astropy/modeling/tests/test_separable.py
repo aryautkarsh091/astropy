@@ -148,3 +148,57 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested CompoundModels compute separability correctly.
+
+    This is a regression test for a bug where nested CompoundModels
+    were not handled correctly in the _cstack and _cdot functions.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test that the simple compound model is separable
+    result_cm = separability_matrix(cm)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(result_cm, expected_cm)
+
+    # Create a flat compound model
+    model_flat = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create a nested compound model (should give same result as flat)
+    model_nested = models.Pix2Sky_TAN() & cm
+
+    # Both should have the same separability matrix
+    result_flat = separability_matrix(model_flat)
+    result_nested = separability_matrix(model_nested)
+
+    expected = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+
+    assert_allclose(result_flat, expected)
+    assert_allclose(result_nested, expected)
+
+    # Test with pipe operator as well
+    cm2 = models.Shift(1) & models.Shift(2)
+    model_nested_pipe = cm2 | models.Scale(1) & models.Scale(2)
+    result_pipe = separability_matrix(model_nested_pipe)
+
+    expected_pipe = np.array([[True, False],
+                              [False, True]])
+    assert_allclose(result_pipe, expected_pipe)
+
+    # Test more complex nesting
+    cm3 = models.Shift(1) & models.Shift(2)
+    cm4 = models.Scale(1) & models.Scale(2)
+    model_double_nested = cm3 | cm4
+    result_double = separability_matrix(model_double_nested)
+
+    expected_double = np.array([[True, False],
+                                [False, True]])
+    assert_allclose(result_double, expected_double)

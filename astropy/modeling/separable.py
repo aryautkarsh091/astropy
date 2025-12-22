@@ -233,16 +233,29 @@ def _cstack(left, right):
     """
     noutp = _compute_n_outputs(left, right)
 
-    if isinstance(left, Model):
+    if isinstance(left, CompoundModel):
+        cleft = _separable(left)
+        # Pad the matrix to the correct size
+        cleft_padded = np.zeros((noutp, cleft.shape[1]))
+        cleft_padded[: cleft.shape[0], : cleft.shape[1]] = cleft
+        cleft = cleft_padded
+    elif isinstance(left, Model):
         cleft = _coord_matrix(left, 'left', noutp)
     else:
         cleft = np.zeros((noutp, left.shape[1]))
         cleft[: left.shape[0], : left.shape[1]] = left
-    if isinstance(right, Model):
+
+    if isinstance(right, CompoundModel):
+        cright = _separable(right)
+        # Pad the matrix to the correct size
+        cright_padded = np.zeros((noutp, cright.shape[1]))
+        cright_padded[-cright.shape[0]:, -cright.shape[1]:] = cright
+        cright = cright_padded
+    elif isinstance(right, Model):
         cright = _coord_matrix(right, 'right', noutp)
     else:
         cright = np.zeros((noutp, right.shape[1]))
-        cright[-right.shape[0]:, -right.shape[1]:] = 1
+        cright[-right.shape[0]:, -right.shape[1]:] = right
 
     return np.hstack([cleft, cright])
 
@@ -268,7 +281,9 @@ def _cdot(left, right):
         """
         Return ``n_inputs``, ``n_outputs`` for a model or coord_matrix.
         """
-        if isinstance(input, Model):
+        if isinstance(input, CompoundModel):
+            coords = _separable(input)
+        elif isinstance(input, Model):
             coords = _coord_matrix(input, position, input.n_outputs)
         else:
             coords = input
