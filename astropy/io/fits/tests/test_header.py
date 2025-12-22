@@ -3197,3 +3197,45 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_double_single_quote_in_continue_cards():
+    """
+    Regression test for issue with double single-quote ('') management
+    in FITS cards when using CONTINUE cards.
+
+    When a string value ending with '' (representing a single quote in FITS)
+    is long enough to require CONTINUE cards, the splitting logic must ensure
+    that escaped quote pairs ('') are never split across cards, otherwise
+    parsing will fail or produce incorrect results.
+    """
+    # Test case 1: String ending with '' at various lengths
+    # The bug occurred at specific lengths where the escaped quotes were split
+    for n in range(60, 70):
+        card1 = fits.Card('CONFIG', "x" * n + "''")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={card1.value!r}, "
+            f"card2.value={card2.value!r}"
+        )
+
+    # Test case 2: String with '' in the middle
+    # This tests that the fix works not just at the end but throughout the string
+    for n in range(50, 70):
+        card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value, (
+            f"Failed for n={n}: card1.value={card1.value!r}, "
+            f"card2.value={card2.value!r}"
+        )
+
+    # Test case 3: Multiple '' in the string
+    test_value = "test" + "''" * 20 + "end"
+    card1 = fits.Card('TESTKEY', test_value)
+    card2 = fits.Card.fromstring(str(card1))
+    assert card1.value == card2.value
+
+    # Test case 4: Just '' (empty string represented as single quote)
+    card1 = fits.Card('CONFIG', "''")
+    card2 = fits.Card.fromstring(str(card1))
+    assert card1.value == card2.value
