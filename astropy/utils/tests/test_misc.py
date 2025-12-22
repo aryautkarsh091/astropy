@@ -89,6 +89,49 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Property docstring to inherit."""
+            return "base"
+
+        @property
+        def read_write_property(self):
+            """Read-write property docstring."""
+            return getattr(self, '_value', 0)
+
+        @read_write_property.setter
+        def read_write_property(self, value):
+            self._value = value
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            # Should inherit docstring from Base
+            return "derived"
+
+        @property
+        def read_write_property(self):
+            return getattr(self, '_value', 10)
+
+        @read_write_property.setter
+        def read_write_property(self, value):
+            self._value = value * 2
+
+    # Test that property docstrings are inherited
+    assert Derived.my_property.__doc__ == "Property docstring to inherit."
+    assert Derived.read_write_property.__doc__ == "Read-write property docstring."
+
+    # Test that the properties still work correctly
+    obj = Derived()
+    assert obj.my_property == "derived"
+    assert obj.read_write_property == 10
+    obj.read_write_property = 5
+    assert obj.read_write_property == 10  # Due to *2 in setter
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
