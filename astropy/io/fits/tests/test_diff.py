@@ -923,3 +923,33 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_fitsdiff_with_vla_q_format(tmp_path):
+    """
+    Regression test for VLA (variable-length array) comparison bug with Q format.
+
+    FITSDiff should correctly handle Q format (64-bit descriptor VLA) columns and
+    not report false differences when comparing identical files.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Create a table with a Q format VLA column
+    col = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "FITSDiff reported differences in identical files with Q format VLA"
+
+    # Also test with P format to ensure both VLA formats work
+    path_p = tmp_path / "vla_p_test.fits"
+    col_p = Column("b", format="PD", array=[[1.0], [2.0, 3.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path_p, overwrite=True)
+
+    diff_p = FITSDiff(path_p, path_p)
+    assert diff_p.identical, "FITSDiff reported differences in identical files with P format VLA"
