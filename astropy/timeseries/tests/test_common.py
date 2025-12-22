@@ -98,3 +98,48 @@ class TestBinnedTimeSeries(CommonTimeSeriesTests):
     def test_column_slicing(self):
         ts = self.series['time_bin_start', 'time_bin_size', 'a']
         assert isinstance(ts, BinnedTimeSeries)
+
+
+def test_required_columns_error_single():
+    """Test error message when removing the only required column (time)."""
+    ts = TimeSeries(time=INPUT_TIME, data=PLAIN_TABLE)
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('time')
+
+    # Check that error message mentions all required columns
+    assert 'TimeSeries object is invalid' in str(exc.value)
+    assert "required column" in str(exc.value)
+    assert "['time']" in str(exc.value)
+
+
+def test_required_columns_error_multiple():
+    """Test error message when removing one of multiple required columns."""
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    # Manually set multiple required columns to reproduce the issue
+    ts._required_columns = ['time', 'flux']
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+
+    # Check that error message mentions ALL required columns, not just the first one
+    error_msg = str(exc.value)
+    assert 'TimeSeries object is invalid' in error_msg
+    assert "required columns" in error_msg  # plural
+    assert "['time', 'flux']" in error_msg
+    assert "['time']" in error_msg  # what was found
+
+
+def test_required_columns_error_all_removed():
+    """Test error message when all columns including required ones are removed."""
+    ts = TimeSeries(time=INPUT_TIME, data=PLAIN_TABLE)
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_columns(ts.colnames)
+
+    # Check that error message is clear about missing all columns
+    error_msg = str(exc.value)
+    assert 'TimeSeries object is invalid' in error_msg
+    assert "required column" in error_msg
+    assert "['time']" in error_msg
+    assert "no columns" in error_msg
