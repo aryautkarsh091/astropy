@@ -552,3 +552,65 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_read_composite_units():
+    """
+    Test reading MRT files with composite units that have multiple divisions.
+    This is a regression test for GitHub issue where units like '10+3J/m/s/kpc2'
+    were parsed incorrectly due to right-associative division parsing.
+    """
+    from io import StringIO
+
+    # MRT file with composite units having multiple consecutive divisions
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+
+    # Read the table
+    dat = ascii.read(mrt_content, format='cds')
+
+    # Check that the table was read successfully
+    assert len(dat) == 5
+    assert len(dat.colnames) == 3
+
+    # Check column units - the key test is that division is left-associative
+    # so J/m/s/kpc2 should be parsed as ((J/m)/s)/kpc2 = J/(m*s*kpc2)
+    # not as J/(m/(s/(kpc2))) which would give J*s*kpc2/m
+
+    # For SBCONT: 10^3 J/m/s/kpc2 = 1000 * J / (m * s * kpc^2)
+    sbcont_unit = dat['SBCONT'].unit
+    assert sbcont_unit.scale == 1000
+    # Check that the unit is J in numerator and m, s, kpc^2 in denominator
+    # by verifying the physical type through decomposition
+    from astropy.units import J, m, s, kpc
+    expected_sbcont = 1000 * J / (m * s * kpc**2)
+    assert sbcont_unit.is_equivalent(expected_sbcont)
+    # Verify the actual decomposition matches by comparing the decomposed units
+    assert sbcont_unit.decompose() == expected_sbcont.decompose()
+
+    # For SBLINE: 10^-7 J/s/kpc2 = 1e-7 * J / (s * kpc^2)
+    sbline_unit = dat['SBLINE'].unit
+    assert sbline_unit.scale == 1e-7
+    expected_sbline = 1e-7 * J / (s * kpc**2)
+    assert sbline_unit.is_equivalent(expected_sbline)
+    assert sbline_unit.decompose() == expected_sbline.decompose()
+
+    # Check data values
+    assert_almost_equal(dat['SBCONT'][0], 70.99200)
+    assert_almost_equal(dat['SBLINE'][0], 38.51040)
