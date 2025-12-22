@@ -2794,3 +2794,113 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts bytes in Python 3."""
+        # Create a simple header string
+        header_str = 'SIMPLE  =                    T / file does conform to FITS standard             '
+        header_str += 'BITPIX  =                   16 / number of bits per data pixel                  '
+        header_str += 'NAXIS   =                    2 / number of data axes                            '
+        header_str += 'NAXIS1  =                  256 / length of data axis 1                          '
+        header_str += 'NAXIS2  =                  256 / length of data axis 2                          '
+        header_str += 'END' + ' ' * 77
+
+        # Test with str
+        header_from_str = fits.Header.fromstring(header_str)
+        assert header_from_str['SIMPLE'] is True
+        assert header_from_str['BITPIX'] == 16
+        assert header_from_str['NAXIS'] == 2
+        assert header_from_str['NAXIS1'] == 256
+        assert header_from_str['NAXIS2'] == 256
+
+        # Test with bytes
+        header_bytes = header_str.encode('ascii')
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+        assert header_from_bytes['SIMPLE'] is True
+        assert header_from_bytes['BITPIX'] == 16
+        assert header_from_bytes['NAXIS'] == 2
+        assert header_from_bytes['NAXIS1'] == 256
+        assert header_from_bytes['NAXIS2'] == 256
+
+        # Both should be equal
+        assert str(header_from_str) == str(header_from_bytes)
+
+    def test_header_fromstring_bytes_with_sep(self):
+        """Test that Header.fromstring accepts bytes with separator."""
+        # Create a header with newline separators
+        header_str = 'SIMPLE  = T\nBITPIX  = 16\nNAXIS   = 2\nEND\n'
+
+        # Test with str
+        header_from_str = fits.Header.fromstring(header_str, sep='\n')
+        assert header_from_str['SIMPLE'] is True
+        assert header_from_str['BITPIX'] == 16
+        assert header_from_str['NAXIS'] == 2
+
+        # Test with bytes
+        header_bytes = header_str.encode('ascii')
+        header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+        assert header_from_bytes['SIMPLE'] is True
+        assert header_from_bytes['BITPIX'] == 16
+        assert header_from_bytes['NAXIS'] == 2
+
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts bytes in Python 3."""
+        # Test simple card with str
+        card_str = 'SIMPLE  =                    T / file does conform to FITS standard             '
+        card_from_str = fits.Card.fromstring(card_str)
+        assert card_from_str.keyword == 'SIMPLE'
+        assert card_from_str.value is True
+        assert 'FITS standard' in card_from_str.comment
+
+        # Test simple card with bytes
+        card_bytes = card_str.encode('ascii')
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+        assert card_from_bytes.keyword == 'SIMPLE'
+        assert card_from_bytes.value is True
+        assert 'FITS standard' in card_from_bytes.comment
+
+        # Both should produce the same output
+        assert str(card_from_str) == str(card_from_bytes)
+
+    def test_card_fromstring_bytes_numeric(self):
+        """Test Card.fromstring with bytes containing numeric values."""
+        # Integer value
+        card_str = 'NAXIS1  =                  256 / length of data axis 1                          '
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.value == card_from_bytes.value == 256
+
+        # Float value
+        card_str = 'CRVAL1  =    1.234567890123E+02 / coordinate value                              '
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.value == card_from_bytes.value
+
+        # Complex value
+        card_str = 'CVALUE  =       (1.0, 2.0)                                                      '
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.value == card_from_bytes.value
+
+    def test_card_fromstring_bytes_string_value(self):
+        """Test Card.fromstring with bytes containing string values."""
+        card_str = "OBJECT  = 'NGC 1234'           / name of observed object                        "
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.value == card_from_bytes.value == 'NGC 1234'
+
+    def test_card_fromstring_bytes_commentary(self):
+        """Test Card.fromstring with bytes for commentary keywords."""
+        # HISTORY card
+        card_str = 'HISTORY This is a history entry                                                '
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.keyword == card_from_bytes.keyword == 'HISTORY'
+        assert card_from_str.value == card_from_bytes.value
+
+        # COMMENT card
+        card_str = 'COMMENT This is a comment                                                       '
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_str.encode('ascii'))
+        assert card_from_str.keyword == card_from_bytes.keyword == 'COMMENT'
+        assert card_from_str.value == card_from_bytes.value
