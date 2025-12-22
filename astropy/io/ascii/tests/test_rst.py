@@ -185,3 +185,52 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table with multiple header rows as RST Table"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+    lines = result.splitlines()
+
+    # Check structure: separator, name row, unit row, separator, data rows, separator
+    assert len(lines) == 7
+    # First line should be separator
+    assert set(lines[0].replace(" ", "")) == {"="}
+    # Second line should be column names
+    assert "wave" in lines[1]
+    assert "response" in lines[1]
+    # Third line should be units
+    assert "nm" in lines[2]
+    assert "ct" in lines[2]
+    # Fourth line should be separator (same as first)
+    assert lines[3] == lines[0]
+    # Last line should be separator (same as first)
+    assert lines[6] == lines[0]
+
+
+def test_read_header_rows():
+    """Read a table with multiple header rows as RST Table"""
+    table = """
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(len(dat), 2)
+    assert_equal(dat["wave"][0], 350)
+    assert_equal(dat["wave"][1], 950)
+    # Check that units were properly read
+    assert hasattr(dat["wave"].info, "unit")
+    assert str(dat["wave"].info.unit) == "nm"
+    assert str(dat["response"].info.unit) == "ct"
