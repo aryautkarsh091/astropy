@@ -1226,6 +1226,52 @@ def test_arithmetics_mask_func():
         nd1.add(nd2, handle_mask=mask_sad_func, fun=1)
 
 
+def test_nddata_bitmask_arithmetic():
+    """
+    Test that mask propagation works with np.bitwise_or when one operand
+    has no mask. Regression test for issue where bitwise_or would fail
+    when trying to operate on an integer mask and None.
+
+    Regression test for issue reported in v5.3 where arithmetic operations
+    with handle_mask=np.bitwise_or would fail when one operand lacked a mask.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply mask by constant (mask * no mask)
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by no mask (mask * no mask)
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply no mask by mask (no mask * mask) - inverse order
+    result = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # check bitwise logic still works when both have masks
+    other_mask = np.array([[64, 1, 0], [2, 1, 0], [8, 0, 2]])
+    nref_mask_other = NDDataArithmetic(array, mask=other_mask)
+    result = nref_mask_other.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, np.bitwise_or(mask, other_mask))
+
+
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
