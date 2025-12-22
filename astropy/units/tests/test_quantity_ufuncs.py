@@ -1404,3 +1404,88 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestQuantityDuckArray:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck arrays.
+
+    When Quantity cannot handle an operand (e.g., a duck-typed array that is not
+    convertible), __array_ufunc__ should return NotImplemented to allow the other
+    operand's __array_ufunc__ or reflected operators to be tried.
+    This is required by numpy's __array_ufunc__ protocol.
+    """
+
+    def test_duck_array_with_reflected_add(self):
+        """Test that duck arrays can use reflected operators with Quantity."""
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array that wraps a Quantity."""
+
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their wrapped quantities
+                converted_inputs = [
+                    inp.quantity if isinstance(inp, DuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to process using the wrapped quantities
+                for inp in converted_inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(
+                            function, method, *converted_inputs, **kwargs
+                        )
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test 1: DuckArray + Quantity (should work, uses DuckArray's __add__)
+        duck = DuckArray(1 * u.mm)
+        q = 1 * u.m
+        result1 = duck + q
+        assert isinstance(result1, DuckArray)
+        assert result1.quantity == 1001 * u.mm
+
+        # Test 2: Quantity + DuckArray with same units (should work)
+        q = 1 * u.mm
+        duck = DuckArray(1 * u.mm)
+        result2 = q + duck
+        assert isinstance(result2, DuckArray)
+        assert result2.quantity == 2 * u.mm
+
+        # Test 3: Quantity + DuckArray with convertible units
+        # This is the case that previously raised ValueError but should now
+        # return NotImplemented and let DuckArray handle it via __radd__
+        q = 1 * u.m
+        duck = DuckArray(1 * u.mm)
+        result3 = q + duck
+        assert isinstance(result3, DuckArray)
+        assert result3.quantity == 1001 * u.mm
+
+    def test_duck_array_incompatible_type_returns_not_implemented(self):
+        """Test that incompatible types cause NotImplemented to be returned."""
+
+        class IncompatibleDuckArray:
+            """Duck array that cannot be converted by _condition_arg."""
+
+            def __init__(self, value):
+                self.value = value
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # This should be called when Quantity returns NotImplemented
+                return "duck_handled"
+
+        duck = IncompatibleDuckArray(42)
+        q = 1 * u.m
+
+        # When Quantity.__array_ufunc__ encounters an incompatible type,
+        # it should return NotImplemented, allowing duck's __array_ufunc__ to handle it
+        result = np.add(q, duck)
+        assert result == "duck_handled"
