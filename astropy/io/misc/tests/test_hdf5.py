@@ -888,3 +888,46 @@ def test_read_write_tilde_path(home_is_tmpdir):
 
     # Ensure the data wasn't written to the literal tilde-prefixed path
     assert not os.path.exists(test_file)
+
+
+def test_is_hdf5_with_empty_args():
+    """
+    Regression test for IndexError in is_hdf5 with empty args.
+    
+    Related to GitHub issue where is_hdf5() was trying to access args[0]
+    without checking if args is empty, causing IndexError: tuple index out of range.
+    """
+    from astropy.io.misc.hdf5 import is_hdf5
+
+    # Test with empty args - this was causing IndexError before the fix
+    result = is_hdf5("write", "test.csv", None)
+    assert result is False
+
+    # Test with HDF5 extension
+    result = is_hdf5("write", "test.hdf5", None)
+    assert result is True
+
+    result = is_hdf5("write", "test.h5", None)
+    assert result is True
+
+    # Test with non-HDF5 extension and empty args
+    result = is_hdf5("write", "test.fits", None)
+    assert result is False
+
+    # Test with no filepath and empty args
+    result = is_hdf5("write", None, None)
+    assert result is False
+
+    # Test with HDF5 object in args (if h5py is available)
+    if HAS_H5PY:
+        import tempfile
+
+        with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as tmp:
+            tmp_path = tmp.name
+
+        try:
+            with h5py.File(tmp_path, "w") as hdf5_file:
+                result = is_hdf5("write", None, None, hdf5_file)
+                assert result is True
+        finally:
+            os.unlink(tmp_path)
