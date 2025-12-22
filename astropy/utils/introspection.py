@@ -6,7 +6,11 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+try:
+    from packaging.version import Version
+except ImportError:
+    Version = None
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +143,53 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Use packaging.version.Version if available as it handles
+    # pre-release versions (dev, rc, etc.) correctly
+    if Version is not None:
+        try:
+            if inclusive:
+                return Version(have_version) >= Version(version)
+            else:
+                return Version(have_version) > Version(version)
+        except Exception:
+            # If packaging.version fails, fall back to LooseVersion
+            pass
+
+    # Fallback to LooseVersion with error handling for mixed type comparisons
+    from distutils.version import LooseVersion
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion can fail when comparing versions with mixed types
+        # (e.g., '1.14.3' vs '1.14dev'). In this case, try a string comparison
+        # as a last resort, though this is less reliable.
+        import re
+
+        # Extract the numeric part of the version for comparison
+        def extract_numeric(ver_str):
+            match = re.match(r'^([0-9.]+)', ver_str)
+            return match.group(1) if match else ver_str
+
+        have_numeric = extract_numeric(have_version)
+        req_numeric = extract_numeric(version)
+
+        try:
+            have_parsed = LooseVersion(have_numeric)
+            req_parsed = LooseVersion(req_numeric)
+
+            if inclusive:
+                return have_parsed >= req_parsed
+            else:
+                return have_parsed > req_parsed
+        except (TypeError, AttributeError):
+            # If all else fails, do a string comparison
+            if inclusive:
+                return have_version >= version
+            else:
+                return have_version > version
 
 
 def find_current_module(depth=1, finddiff=False):

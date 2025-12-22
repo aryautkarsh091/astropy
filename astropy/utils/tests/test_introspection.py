@@ -73,3 +73,35 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_prerelease():
+    """Test minversion with pre-release versions like dev, rc, etc.
+
+    This is a regression test for issue #7647 where LooseVersion would fail
+    with a TypeError when comparing versions with mixed int/str components
+    (e.g., '1.14.3' vs '1.14dev').
+    """
+    from types import ModuleType
+
+    # Test with dev version
+    test_module = ModuleType(str("test_module_dev"))
+    test_module.__version__ = '1.14.3'
+
+    # These should all pass - the installed version is newer than the requirement
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14rc1')
+    assert minversion(test_module, '1.14a1')
+    assert minversion(test_module, '1.14b1')
+
+    # This should fail - 1.15 is newer than installed 1.14.3
+    assert not minversion(test_module, '1.15')
+
+    # Test with a dev version installed
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.13')
+    assert minversion(test_module, '1.14dev')
+
+    # Test without the trailing number (another edge case)
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
