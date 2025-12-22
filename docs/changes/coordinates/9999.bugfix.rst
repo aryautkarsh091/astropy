@@ -1,0 +1,1 @@
+Fixed misleading ``AttributeError`` message when a subclassed ``SkyCoord`` property accesses a non-existent attribute. The error now correctly identifies the actual missing attribute instead of incorrectly reporting that the property itself doesn't exist.
