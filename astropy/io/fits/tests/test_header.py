@@ -147,6 +147,45 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_value_card_uses_minimal_representation(self):
+        """Test that Card uses minimal float representation when possible.
+
+        Regression test for issue where floats like 0.009125 were being
+        formatted as 0.009124999999999999, causing unnecessary comment truncation.
+        See https://github.com/astropy/astropy/issues/14493
+        """
+        # Test the specific case from the issue report
+        value = 0.009125
+        keyword = 'ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create a HIERARCH card with the value
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # The value should be formatted as "0.009125" (8 chars) not
+        # "0.009124999999999999" (20 chars), allowing the full comment to fit
+        card_str = str(c)
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str or comment[:len(comment)-1] in card_str
+
+        # Test other values that should have minimal representations
+        test_cases = [
+            (0.5, '0.5'),
+            (1.25, '1.25'),
+            (0.1, '0.1'),
+            (123.456, '123.456'),
+            (3.14159265359, '3.14159265359'),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card('TEST', val)
+            card_str = str(c)
+            # The expected string should appear in the card
+            assert expected_str in card_str, f"Expected '{expected_str}' in card: {card_str}"
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
