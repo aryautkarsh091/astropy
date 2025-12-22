@@ -923,3 +923,70 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    Test that comparing a file with VLA (variable-length array) columns to itself
+    correctly reports as identical. This tests both 'P' and 'Q' format VLAs.
+    """
+    # Test with Q format (64-bit VLA)
+    path1 = tmp_path / "test_vla_q.fits"
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "Q format VLA column should be identical to itself"
+
+    # Test with P format (32-bit VLA)
+    path2 = tmp_path / "test_vla_p.fits"
+    col = Column('b', format='PJ', array=[[1, 2], [3, 4, 5]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path2, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path2, path2)
+    assert diff.identical, "P format VLA column should be identical to itself"
+
+
+def test_different_vla_tables(tmp_path):
+    """
+    Test that VLA columns with actual differences are correctly detected.
+    """
+    path1 = tmp_path / "test_vla1.fits"
+    path2 = tmp_path / "test_vla2.fits"
+
+    # Create two files with VLAs that differ in values
+    col1 = Column('a', format='QD', array=[[0.0], [0.0, 0.0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    col2 = Column('a', format='QD', array=[[1.0], [0.0, 0.0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    # Should detect the difference
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "VLA columns with different values should not be identical"
+    assert len(diff.diff_hdus) > 0
+
+    # Create two files with VLAs that differ in length
+    path3 = tmp_path / "test_vla3.fits"
+    path4 = tmp_path / "test_vla4.fits"
+
+    col3 = Column('a', format='QD', array=[[0.0], [0.0, 0.0]])
+    hdu3 = BinTableHDU.from_columns([col3])
+    hdu3.writeto(path3, overwrite=True)
+
+    col4 = Column('a', format='QD', array=[[0.0], [0.0, 0.0, 0.0]])
+    hdu4 = BinTableHDU.from_columns([col4])
+    hdu4.writeto(path4, overwrite=True)
+
+    # Should detect the difference in length
+    diff = FITSDiff(path3, path4)
+    assert not diff.identical, "VLA columns with different lengths should not be identical"
+    assert len(diff.diff_hdus) > 0

@@ -1449,16 +1449,24 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+            elif "P" in col.format or "Q" in col.format:
+                # Variable-length arrays (VLA) need special handling
+                # Each element is an array that can have different lengths
+                diff_indices = []
+                for idx in range(len(arra)):
+                    # Get the VLA elements for this row
+                    vla_a = arra[idx]
+                    vla_b = arrb[idx]
+
+                    # Check if they have the same shape
+                    if vla_a.shape != vla_b.shape:
+                        diff_indices.append(idx)
+                    # If shapes match, compare values
+                    elif not np.allclose(
+                        vla_a, vla_b, rtol=self.rtol, atol=self.atol
+                    ):
+                        diff_indices.append(idx)
+                diffs = (diff_indices,)
             else:
                 diffs = np.where(arra != arrb)
 
