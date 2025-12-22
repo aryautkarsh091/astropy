@@ -88,6 +88,49 @@ def resolve_name(name, *additional_parts):
     return ret
 
 
+def _normalize_version(version_str):
+    """
+    Normalize a version string for comparison.
+
+    This function works around a bug in LooseVersion that causes TypeError
+    when comparing versions with mixed int/str components (e.g., '1.14.3' vs '1.14dev').
+
+    The normalization ensures:
+    - Numeric components are directly comparable
+    - Pre-release tags (dev, rc, alpha, etc.) sort before the final release
+    - Versions without pre-release tags sort after pre-release versions
+
+    Parameters
+    ----------
+    version_str : str
+        The version string to normalize
+
+    Returns
+    -------
+    tuple
+        A tuple of comparable components
+    """
+    import re
+
+    # Parse the version string into components
+    lv = LooseVersion(version_str)
+    normalized = []
+
+    for i, component in enumerate(lv.version):
+        if isinstance(component, int):
+            # Numeric components: use a tuple (1, value) so they sort after strings at same position
+            normalized.append((1, component))
+        elif isinstance(component, str):
+            # String components (pre-release tags): use a tuple (0, string) so they sort first
+            # This makes '1.2rc1' < '1.2' and '1.14dev' < '1.14.0'
+            normalized.append((0, component))
+        else:
+            # This shouldn't happen, but handle it just in case
+            normalized.append((2, str(component)))
+
+    return tuple(normalized)
+
+
 def minversion(module, version, inclusive=True, version_path='__version__'):
     """
     Returns `True` if the specified Python module satisfies a minimum version
@@ -139,10 +182,23 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
+    # LooseVersion has bugs when comparing versions with pre-release tags:
+    # 1. It raises TypeError for some mixed int/str comparisons (e.g., '1.14.3' vs '1.14dev')
+    # 2. It returns incorrect results for others (e.g., '1.14' vs '1.14dev', '1.2rc1' vs '1.2')
+    # Use our normalized comparison instead which handles pre-release versions correctly.
+    have_normalized = _normalize_version(have_version)
+    required_normalized = _normalize_version(version)
+
+    # Pad the shorter version with (0.5,) which represents "final release"
+    # This sorts after (0, string) for pre-releases but before (1, int) for version numbers
+    max_len = max(len(have_normalized), len(required_normalized))
+    have_normalized = have_normalized + ((0.5,),) * (max_len - len(have_normalized))
+    required_normalized = required_normalized + ((0.5,),) * (max_len - len(required_normalized))
+
     if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+        return have_normalized >= required_normalized
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        return have_normalized > required_normalized
 
 
 def find_current_module(depth=1, finddiff=False):
