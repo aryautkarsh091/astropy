@@ -83,6 +83,24 @@ class TestTimeSeries(CommonTimeSeriesTests):
         ts = self.series['time', 'a']
         assert isinstance(ts, TimeSeries)
 
+    def test_remove_required_column_error_message(self):
+        # Test that error message is clear when required column is removed.
+        # When a required column is removed, the error message should clearly
+        # indicate which columns are required and which are actually present.
+        ts = self.series.copy()
+        ts._required_columns = ['time', 'a']
+
+        with pytest.raises(ValueError) as exc:
+            ts.remove_column('a')
+
+        # Check that error message shows all required and actual columns
+        error_msg = str(exc.value)
+        assert 'TimeSeries object is invalid' in error_msg
+        # The error should mention both required columns
+        assert "['time', 'a']" in error_msg
+        # The error should mention the actual column(s) remaining
+        assert "['time']" in error_msg
+
 
 class TestBinnedTimeSeries(CommonTimeSeriesTests):
 
@@ -98,3 +116,19 @@ class TestBinnedTimeSeries(CommonTimeSeriesTests):
     def test_column_slicing(self):
         ts = self.series['time_bin_start', 'time_bin_size', 'a']
         assert isinstance(ts, BinnedTimeSeries)
+
+    def test_remove_required_column_error_message(self):
+        # Test that error message is clear when required column is removed.
+        # When a required column is removed, the error message should clearly
+        # indicate which columns are missing.
+        ts = self.series.copy()
+
+        with pytest.raises(ValueError) as exc:
+            ts.remove_column('time_bin_size')
+
+        # Check that error message shows missing required columns
+        error_msg = str(exc.value)
+        assert 'BinnedTimeSeries object is invalid' in error_msg
+        # The error should mention the missing required column
+        assert 'missing required column' in error_msg
+        assert 'time_bin_size' in error_msg

@@ -76,9 +76,25 @@ class BaseTimeSeries(QTable):
 
             elif self.colnames[:len(required_columns)] != required_columns:
 
-                raise ValueError("{} object is invalid - expected '{}' "
-                                 "as the first column{} but found '{}'"
-                                 .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                # Check if the mismatch is due to missing columns or wrong order
+                actual_columns = self.colnames[:len(required_columns)]
+                if len(actual_columns) < len(required_columns):
+                    # Fewer columns than required
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but found '{}'"
+                                     .format(self.__class__.__name__, required_columns, plural, self.colnames))
+                elif all(col in self.colnames for col in required_columns):
+                    # All required columns present but in wrong order
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but found '{}'"
+                                     .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                else:
+                    # Some required columns are missing entirely
+                    missing_cols = [col for col in required_columns if col not in self.colnames]
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but is missing required column{}: {}"
+                                     .format(self.__class__.__name__, required_columns, plural,
+                                             's' if len(missing_cols) > 1 else '', missing_cols))
 
             if (self._required_columns_relax
                     and self._required_columns == self.colnames[:len(self._required_columns)]):
