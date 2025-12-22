@@ -327,3 +327,28 @@ def test_args_None_kwarg():
 
     with pytest.raises(TypeError):
         x, y = myfunc_args(None, None)
+
+
+def test_none_return_annotation_with_init():
+    """Test that quantity_input decorator works with __init__ methods that have -> None annotation"""
+    # This test simulates the behavior of decorating __init__ with return annotation of None
+    # We can't use actual Python 3 annotations in this file, but we can test the logic
+    # by creating a mock signature with None as the return annotation
+    import inspect
+    from ...utils.decorators import wraps
+
+    # Create a class with __init__ that will be decorated
+    class TestClass(object):
+        def __init__(self, voltage):
+            self.voltage = voltage
+
+    # Manually set the return annotation to None (simulating -> None)
+    # and apply the decorator
+    orig_init = TestClass.__init__
+    TestClass.__init__.__annotations__ = {'voltage': u.V, 'return': None}
+    TestClass.__init__ = u.quantity_input(TestClass.__init__)
+
+    # Test that the constructor works without error
+    obj = TestClass(1.*u.V)
+    assert isinstance(obj.voltage, u.Quantity)
+    assert obj.voltage.unit == u.V
