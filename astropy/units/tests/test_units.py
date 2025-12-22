@@ -197,6 +197,12 @@ def test_unknown_unit3():
     with pytest.raises(TypeError):
         unit5 = u.Unit(None)
 
+    # Test that UnrecognizedUnit comparison with None returns False
+    assert (unit == None) is False
+    assert (unit != None) is True
+    assert (None == unit) is False
+    assert (None != unit) is True
+
 
 @raises(TypeError)
 def test_invalid_scale():
