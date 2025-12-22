@@ -728,3 +728,43 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    This is a regression test for the issue where HTML writer ignored formats.
+    """
+    # Create a table with float values that need formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write with formats specifying 2 decimal places in scientific notation
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in output, "Expected formatted value '3.23e-15' not found in HTML output"
+
+    # Ensure the unformatted full-precision values are NOT in the output
+    assert '1.23875234858e-24' not in output, "Unformatted value should not appear in output"
+    assert '3.2348748432e-15' not in output, "Unformatted value should not appear in output"
+
+
+def test_write_table_html_formats_with_string_format():
+    """
+    Test that the formats parameter works with string format specifiers.
+    """
+    # Create a table with float values
+    t = Table([(1.0, 2.0, 3.0), (4.5, 5.5, 6.5)], names=('col1', 'col2'))
+
+    # Write with formats using string format specifiers
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'col1': '%.1f', 'col2': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '>1.0<' in output or '1.0</td>' in output
+    assert '>4.50<' in output or '4.50</td>' in output
+    assert '>5.50<' in output or '5.50</td>' in output
