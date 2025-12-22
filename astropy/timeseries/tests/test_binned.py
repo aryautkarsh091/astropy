@@ -27,8 +27,9 @@ def test_empty_initialization_invalid():
     ts = BinnedTimeSeries()
     with pytest.raises(ValueError) as exc:
         ts['flux'] = [1, 2, 3]
+    # BinnedTimeSeries has two required columns, so the error message shows both
     assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
-                                 "'time_bin_start' as the first column but found 'flux'")
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['flux']")
 
 
 def test_initialization_time_bin_invalid():
@@ -292,6 +293,31 @@ def test_read():
     assert timeseries.colnames == ['time_bin_start', 'time_bin_size', 'time_end', 'A', 'B', 'C', 'D', 'E', 'F']
     assert len(timeseries) == 10
     assert timeseries['B'].sum() == 1151.54
+
+
+def test_required_columns_multiple():
+    # Test the error messages when multiple required columns are present
+    # BinnedTimeSeries has two required columns by default:
+    # time_bin_start and time_bin_size
+
+    ts = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                          time_bin_size=3 * u.s, data=[[1, 4, 3]], names=['a'])
+
+    # Test that removing a required column produces a clear error message
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_size")
+    # The error message should show all required columns and current columns
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+    assert "BinnedTimeSeries object is invalid" in exc.value.args[0]
+
+    # Test removing the other required column
+    ts2 = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                           time_bin_size=3 * u.s, data=[[1, 4, 3]], names=['a'])
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_column("time_bin_start")
+    assert "['time_bin_start', 'time_bin_size']" in exc.value.args[0]
+    assert "BinnedTimeSeries object is invalid" in exc.value.args[0]
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
