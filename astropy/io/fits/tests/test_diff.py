@@ -923,3 +923,77 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for issue where FITSDiff incorrectly reports differences
+    between identical VLA columns.
+
+    Test that comparing a file containing variable-length arrays (VLA) with
+    format Q (or P) to itself reports no differences. Previously, Q format
+    columns were not properly handled and could falsely report differences.
+    """
+    from astropy.io import fits
+
+    # Test with Q format (64-bit VLA)
+    path = tmp_path / "vla_test.fits"
+    col = fits.Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = fits.FITSDiff(path, path)
+    assert diff.identical, "File with Q format VLA should be identical to itself"
+
+    # Test with P format (32-bit VLA) as well
+    path2 = tmp_path / "vla_test_p.fits"
+    col2 = fits.Column("b", format="PD", array=[[1.0], [2.0, 3.0]])
+    hdu2 = fits.BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff2 = fits.FITSDiff(path2, path2)
+    assert diff2.identical, "File with P format VLA should be identical to itself"
+
+    # Test with more complex VLA data
+    path3 = tmp_path / "vla_complex.fits"
+    col3 = fits.Column(
+        "c", format="QJ", array=[[1], [2, 3], [4, 5, 6], [7, 8, 9, 10]]
+    )
+    hdu3 = fits.BinTableHDU.from_columns([col3])
+    hdu3.writeto(path3, overwrite=True)
+
+    diff3 = fits.FITSDiff(path3, path3)
+    assert diff3.identical, "File with complex Q format VLA should be identical to itself"
+
+
+def test_different_vla_tables(tmp_path):
+    """
+    Test that FITSDiff correctly detects actual differences in VLA columns.
+    """
+    from astropy.io import fits
+
+    path1 = tmp_path / "vla1.fits"
+    path2 = tmp_path / "vla2.fits"
+
+    # Create two files with different VLA content
+    col1 = fits.Column("a", format="QD", array=[[0], [0, 0]])
+    hdu1 = fits.BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    # Different values in the VLA
+    col2 = fits.Column("a", format="QD", array=[[1], [0, 0]])
+    hdu2 = fits.BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = fits.FITSDiff(path1, path2)
+    assert not diff.identical, "Files with different VLA values should not be identical"
+
+    # Test with different shapes (lengths) in VLA elements
+    col3 = fits.Column("a", format="QD", array=[[0, 1], [0, 0]])
+    hdu3 = fits.BinTableHDU.from_columns([col3])
+    path3 = tmp_path / "vla3.fits"
+    hdu3.writeto(path3, overwrite=True)
+
+    diff2 = fits.FITSDiff(path1, path3)
+    assert not diff2.identical, "Files with different VLA shapes should not be identical"

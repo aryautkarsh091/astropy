@@ -1449,14 +1449,24 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
+            elif "P" in col.format or "Q" in col.format:
+                # Variable length arrays (VLA) require element-by-element comparison
+                # because the arrays may have different lengths per row
+                def compare_vla_elements(a, b):
+                    """Compare two VLA elements, checking shape first."""
+                    a_arr = np.asarray(a)
+                    b_arr = np.asarray(b)
+                    # First check if shapes match - if not, they're different
+                    if a_arr.shape != b_arr.shape:
+                        return False
+                    # If shapes match, use allclose for numeric comparison
+                    return np.allclose(a_arr, b_arr, rtol=self.rtol, atol=self.atol)
+
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
+                        if not compare_vla_elements(arra[idx], arrb[idx])
                     ],
                 )
             else:
