@@ -1299,6 +1299,40 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try using Python's str() representation which is often more compact
+    # and avoids unnecessary precision expansion from floating-point representation
+    value_str = str(value)
+
+    # Normalize exponent format: lowercase 'e' to uppercase 'E'
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Ensure the string has a decimal point or exponent for FITS compliance
+    # But don't add .0 for special values like 'nan', 'inf', '-inf'
+    if "." not in value_str and "E" not in value_str:
+        # Check if it's a special float value (nan, inf, -inf)
+        value_str_upper = value_str.upper()
+        if value_str_upper not in ('NAN', 'INF', '-INF'):
+            value_str += ".0"
+
+    # If str() produces a valid result that fits in 20 characters, use it
+    if len(value_str) <= 20:
+        # Verify that the string representation round-trips correctly
+        # This ensures we're not losing precision
+        try:
+            if float(value_str) == value or (
+                # Handle NaN and inf specially since NaN != NaN
+                (isinstance(value, float) and
+                 ((value != value and float(value_str) != float(value_str)) or  # both NaN
+                  (value == float('inf') and float(value_str) == float('inf')) or
+                  (value == float('-inf') and float(value_str) == float('-inf'))))
+            ):
+                return value_str
+        except (ValueError, OverflowError):
+            pass  # Fall through to .16G formatting
+
+    # Fall back to the original .16G formatting for values that need more precision
+    # or don't fit in 20 characters with str()
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
