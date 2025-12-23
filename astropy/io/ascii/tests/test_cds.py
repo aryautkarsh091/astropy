@@ -509,6 +509,45 @@ def test_write_extra_skycoord_cols():
         )
 
 
+def test_read_mrt_with_composite_units():
+    """
+    Test reading MRT files with composite units that involve multiple divisions.
+    This is a regression test for the issue where units like '10+3J/m/s/kpc2'
+    were incorrectly parsed as '1000 J s / (kpc2 m)' instead of '1000 J / (kpc2 m s)'.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Create a simple MRT table with composite units
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  erg/cm/s/Hz    FLUX       Flux density
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23450
+ID0002     13.05120   28.19240   2.34560
+"""
+    # Read the table
+    table = ascii.read(mrt_content.splitlines())
+
+    # Check that units are parsed correctly
+    # SBCONT should be 1000 J / (m s kpc^2)
+    assert table['SBCONT'].unit == u.Unit(1000 * u.J / u.m / u.s / u.kpc**2)
+
+    # SBLINE should be 1e-7 J / (s kpc^2)
+    assert table['SBLINE'].unit == u.Unit(1e-7 * u.J / u.s / u.kpc**2)
+
+    # FLUX should be erg / (cm s Hz)
+    assert table['FLUX'].unit == u.Unit(u.erg / u.cm / u.s / u.Hz)
+
+
 def test_write_skycoord_with_format():
     """
     Tests output with custom setting for ``SkyCoord`` (second) columns.
