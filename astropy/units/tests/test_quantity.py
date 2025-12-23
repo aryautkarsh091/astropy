@@ -142,6 +142,13 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+        # and we should preserve float16 as well
+        a_f16 = np.array([1., 2.], dtype=np.float16)
+        q_f16 = u.Quantity(a_f16, u.m)
+        assert q_f16.dtype == np.float16
+        # test with scalar float16
+        q_f16_scalar = u.Quantity(np.float16(1), u.m)
+        assert q_f16_scalar.dtype == np.float16
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
