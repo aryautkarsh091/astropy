@@ -396,6 +396,36 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_multiple():
+    # Test error message when removing a required column from a TimeSeries
+    # with multiple required columns (regression test for issue)
+
+    import numpy as np
+
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Try to remove the 'flux' column which is a required column
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+
+    # The error message should clearly indicate which columns are expected
+    # and which were found
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['time']")
+
+    # Also test removing 'time' column when multiple columns are required
+    ts2 = TimeSeries(time=time, data={'flux': [99.9, 99.8, 99.7]})
+    ts2._required_columns = ['time', 'flux']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_column('time')
+
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['flux']")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
