@@ -559,6 +559,44 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / ntlongcommentlongcommentlongcommentlongcomment                   "
         )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management.
+
+        When a string value contains '' (representing a literal single quote),
+        and the string is long enough to require CONTINUE cards, the splitting
+        should not break the '' escape sequence.
+
+        This is a regression test for:
+        https://github.com/astropy/astropy/issues/XXXXX
+        """
+        # Test case 1: values ending with ''
+        # These test various lengths where the '' might be split incorrectly
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 2: values with '' in the middle
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 3: multiple '' sequences
+        value = "x" * 30 + "''" + "x" * 30 + "''"
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_long_string_value_via_fromstring(self, capsys):
         # long string value via fromstring() method
         c = fits.Card.fromstring(
