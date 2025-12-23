@@ -120,6 +120,14 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     >>> import astropy
     >>> minversion(astropy, '0.4.4')
     True
+
+    Notes
+    -----
+    Due to a bug in `~distutils.version.LooseVersion`
+    (https://bugs.python.org/issue30272), version comparisons with
+    pre-release identifiers like 'dev' or 'rc' may fail with a TypeError.
+    When this occurs, the function falls back to using
+    `packaging.version.parse` or `pkg_resources.parse_version` if available.
     """
     if isinstance(module, types.ModuleType):
         module_name = module.__name__
@@ -139,10 +147,30 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        # Try using LooseVersion first (for backwards compatibility)
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion fails with TypeError when comparing versions with
+        # mixed numeric and string components (e.g., '1.14.3' vs '1.14dev')
+        # Fall back to more robust version comparison methods
+        try:
+            from packaging.version import parse as parse_version
+        except ImportError:
+            try:
+                from pkg_resources import parse_version
+            except ImportError:
+                # If neither is available, we cannot make a reliable comparison
+                # Raise the original error
+                raise
+
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
 
 
 def find_current_module(depth=1, finddiff=False):

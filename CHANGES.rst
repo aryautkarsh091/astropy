@@ -432,6 +432,11 @@ astropy.units
 astropy.utils
 ^^^^^^^^^^^^^
 
+- Fixed ``minversion`` to handle version comparisons with pre-release
+  identifiers (e.g., 'dev', 'rc', 'alpha', 'beta') that caused LooseVersion
+  to raise TypeError. The function now falls back to ``packaging.version`` or
+  ``pkg_resources.parse_version`` when LooseVersion fails. [#7647]
+
 - Fixed a bug due to which ``report_diff_values()`` was reporting incorrect
   number of differences when comparing two ``numpy.ndarray``. [#7470]
 
