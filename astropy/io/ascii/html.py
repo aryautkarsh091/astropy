@@ -355,6 +355,10 @@ class HTML(core.BaseReader):
 
         self.data._set_fill_values(cols)
 
+        # Apply column formats before generating string values
+        self.data.cols = cols
+        self.data._set_col_formats()
+
         lines = []
 
         # Set HTML escaping to False for any column in the raw_html_cols input
