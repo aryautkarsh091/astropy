@@ -1002,3 +1002,63 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_is_fits_with_empty_args():
+    """
+    Test that is_fits doesn't raise IndexError when args is empty.
+
+    Regression test for https://github.com/astropy/astropy/issues/14182
+    This bug was introduced in commit 2a0c5c6f5b982a76615c544854cd6e7d35c67c7f
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test with non-FITS filepath and empty args (this was causing IndexError)
+    assert is_fits("write", "bububu.ecsv", None) is False
+    assert is_fits("write", "data.csv", None) is False
+    assert is_fits("write", "data.txt", None) is False
+
+    # Test that FITS files are still correctly identified
+    assert is_fits("write", "data.fits", None) is True
+    assert is_fits("write", "data.fit", None) is True
+    assert is_fits("write", "data.fts", None) is True
+    assert is_fits("write", "data.fits.gz", None) is True
+    assert is_fits("write", "data.fit.gz", None) is True
+    assert is_fits("write", "data.fts.gz", None) is True
+
+    # Test with HDU objects in args
+    assert is_fits("write", None, None, HDUList()) is True
+    assert is_fits("write", None, None, BinTableHDU()) is True
+
+    # Test with non-HDU objects in args
+    assert is_fits("write", None, None, "string") is False
+    assert is_fits("write", None, None, Table()) is False
+
+    # Test with no filepath and no args
+    assert is_fits("write", None, None) is False
+
+
+def test_identify_format_with_empty_args():
+    """
+    Test that identify_format doesn't raise IndexError when args is empty.
+
+    Regression test for https://github.com/astropy/astropy/issues/14182
+    This bug was introduced in commit 2a0c5c6f5b982a76615c544854cd6e7d35c67c7f
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    # The issue occurred when calling identify_format with an empty args list
+    # and a filepath that doesn't have a FITS extension
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The result should not include 'fits' since the file has .ecsv extension
+    assert "fits" not in result
+
+    # Also test with other non-FITS extensions
+    result = identify_format("write", Table, "data.csv", None, [], {})
+    assert "fits" not in result
+
+    # Test that FITS files are still correctly identified
+    result = identify_format("write", Table, "data.fits", None, [], {})
+    assert "fits" in result
