@@ -185,3 +185,54 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_with_header_rows():
+    """Write a table with multiple header rows"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    expected = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_write_with_header_rows_multi():
+    """Write a table with multiple header rows including description"""
+    from astropy.table import Table
+
+    tbl = Table(
+        [[1.2, 2.4], ["hello", "worlds"], [1, 2], ["a", "2"]],
+        names=["Col1", "Col2", "Col3", "Col4"],
+    )
+    tbl["Col1"].unit = "m"
+    tbl["Col2"].description = "greeting"
+    tbl["Col3"].format = ".0f"
+
+    out = StringIO()
+    ascii.write(
+        tbl, out, format="rst", header_rows=["name", "unit", "description"]
+    )
+    # Note: unit and description rows are padded to full line width
+    expected_lines = [
+        "==== ======== ==== ====",
+        "Col1     Col2 Col3 Col4",
+        "   m                   ",
+        "     greeting          ",
+        "==== ======== ==== ====",
+        " 1.2    hello    1    a",
+        " 2.4   worlds    2    2",
+        "==== ======== ==== ====",
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    assert_equal_splitlines(out.getvalue(), expected)

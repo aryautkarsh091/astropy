@@ -19,6 +19,13 @@ class SimpleRSTHeader(FixedWidthHeader):
     splitter_class = DefaultSplitter
     position_char = "="
 
+    def __init__(self):
+        super().__init__()
+        # Update position_line based on header_rows length
+        # position_line is the line index in the header where positions are defined
+        # For RST, this is always line 0 (the first separator line)
+        self.position_line = 0
+
     def get_fixedwidth_params(self, line):
         vals, starts, ends = super().get_fixedwidth_params(line)
         # The right hand column can be unbounded
@@ -27,7 +34,7 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
+    start_line = None  # Will be set dynamically based on header_rows
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
 
@@ -57,10 +64,18 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # RST format has: separator, header rows, separator, data
+        # So data starts at: 1 (first separator) + len(header_rows) + 1 (second separator)
+        if header_rows is None:
+            header_rows = ["name"]
+        self.data.start_line = len(header_rows) + 2
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # The separator line is after all header rows
+        header_rows = getattr(self.data, "header_rows", ["name"])
+        sep_line_idx = len(header_rows)
+        lines = [lines[sep_line_idx]] + lines + [lines[sep_line_idx]]
         return lines
