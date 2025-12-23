@@ -1724,3 +1724,127 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckTyping:
+    """
+    Test that Quantity.__array_ufunc__() returns NotImplemented for incompatible
+    duck-typed arrays, allowing reflected operators to be called.
+
+    This addresses the issue where Quantity would raise ValueError instead of
+    returning NotImplemented when encountering incompatible duck-typed arrays,
+    preventing the use of reflected operators like __radd__.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+
+    class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+        """A simple duck-typed array for testing."""
+
+        def __init__(self, quantity):
+            self.quantity = quantity
+
+        @property
+        def unit(self):
+            return self.quantity.unit
+
+        def __array_ufunc__(self, function, method, *inputs, **kwargs):
+            # Convert DuckArray inputs to their underlying Quantity
+            converted_inputs = []
+            for inp in inputs:
+                if isinstance(inp, self.__class__):
+                    converted_inputs.append(inp.quantity)
+                else:
+                    converted_inputs.append(inp)
+
+            # Try to delegate to Quantity's __array_ufunc__
+            for inp in converted_inputs:
+                if isinstance(inp, u.Quantity):
+                    result = inp.__array_ufunc__(
+                        function, method, *converted_inputs, **kwargs
+                    )
+                    if result is not NotImplemented:
+                        return self.__class__(result)
+
+            return NotImplemented
+
+        def __radd__(self, other):
+            """Reflected addition - called when left operand doesn't know how to add."""
+            if isinstance(other, u.Quantity):
+                # Convert to compatible units and add
+                result = other.to(self.unit) + self.quantity
+                return self.__class__(result)
+            return NotImplemented
+
+        def __repr__(self):
+            return f"DuckArray({self.quantity})"
+
+    def test_duck_array_plus_quantity_same_units(self):
+        """Test DuckArray + Quantity with the same units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = duck + (1 * u.mm)
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity.value == 2
+        assert result.unit == u.mm
+
+    def test_quantity_plus_duck_array_same_units(self):
+        """Test Quantity + DuckArray with the same units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = (1 * u.mm) + duck
+        assert isinstance(result, self.DuckArray)
+        assert result.quantity.value == 2
+        assert result.unit == u.mm
+
+    def test_duck_array_plus_quantity_different_units(self):
+        """Test DuckArray + Quantity with different but compatible units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = duck + (1 * u.m)
+        assert isinstance(result, self.DuckArray)
+        # 1 mm + 1 m = 1 mm + 1000 mm = 1001 mm
+        assert_allclose(result.quantity.to_value(u.mm), 1001)
+        assert result.unit == u.mm
+
+    def test_quantity_plus_duck_array_different_units(self):
+        """
+        Test Quantity + DuckArray with different but compatible units.
+
+        This is the key test case from the GitHub issue. Previously, this would
+        raise ValueError in Quantity.__array_ufunc__ when trying to convert the
+        DuckArray. Now it should return NotImplemented, allowing DuckArray.__radd__
+        to handle the operation.
+        """
+        duck = self.DuckArray(1 * u.mm)
+        # This should work by calling DuckArray.__radd__
+        result = (1 * u.m) + duck
+        assert isinstance(result, self.DuckArray)
+        # 1 m + 1 mm = 1.001 m = 1001 mm
+        assert_allclose(result.quantity.to_value(u.mm), 1001)
+        assert result.unit == u.mm
+
+    def test_quantity_multiply_duck_array(self):
+        """Test Quantity * DuckArray multiplication."""
+        duck = self.DuckArray(2 * u.mm)
+        result = (3 * u.m) * duck
+        assert isinstance(result, self.DuckArray)
+        # Result should be in m * mm
+        assert_allclose(result.quantity.to_value(u.m**2), 0.006)
+
+    def test_incompatible_duck_type_returns_not_implemented(self):
+        """
+        Test that Quantity.__array_ufunc__ returns NotImplemented for truly
+        incompatible types (not just incompatible units).
+        """
+
+        class IncompatibleDuck:
+            """A duck type that cannot be converted to a numeric array."""
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                return NotImplemented
+
+            def __radd__(self, other):
+                return "radd_called"
+
+        duck = IncompatibleDuck()
+        # This should call IncompatibleDuck.__radd__ and return "radd_called"
+        result = (1 * u.m) + duck
+        assert result == "radd_called"
