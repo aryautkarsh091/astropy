@@ -162,6 +162,34 @@ class TestHeaderFunctions(FitsTestCase):
         with pytest.warns(fits.verify.VerifyWarning):
             assert str(c) == f"ABC     = '{'a' * 68}'"
 
+    def test_float_value_card_with_comment(self):
+        """
+        Test that float values use compact representation to avoid
+        truncating comments unnecessarily.
+        Regression test for https://github.com/astropy/astropy/issues/10923
+        """
+        # The issue case: 0.009125 should not be expanded to 0.009124999999999999
+        # which would force the comment to be truncated
+        keyword = "ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create a HIERARCH card (as in the original issue)
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The card should not truncate the comment
+        assert c.value == value
+        assert c.comment == comment
+
+        # Check that the string representation is compact
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # Verify the full card matches expected format
+        expected = "HIERARCH ESO IFM CL RADIUS = 0.009125 / [m] radius arround actuator to avoid    "
+        assert card_str == expected
+
     def test_constructor_filter_illegal_data_structures(self):
         """Test that Card constructor raises exceptions on bad arguments"""
 
