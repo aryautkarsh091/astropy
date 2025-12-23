@@ -1243,6 +1243,14 @@ class Table:
         # mixin class
         if (not isinstance(data, Column) and not data_is_mixin
                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
+            warnings.warn(
+                "Automatically converting structured ndarray to NdarrayMixin is deprecated. "
+                "In a future version (5.2 or later), structured arrays will be added as Column "
+                "objects by default. To avoid this warning, explicitly wrap the array in "
+                "Column(), e.g., Table([Column(my_array)], names=['colname']).",
+                FutureWarning,
+                stacklevel=4
+            )
             data = data.view(NdarrayMixin)
             data_is_mixin = True
 
