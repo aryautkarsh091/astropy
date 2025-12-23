@@ -923,3 +923,74 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_vla_self_comparison(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    FITSDiff should not report differences when comparing a file with
+    Variable-Length Arrays (VLAs) to itself.
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Create a FITS file with VLA column (format 'QD' = variable-length double)
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA file should be identical to itself"
+
+    # Also test with explicit column data comparison
+    with fits.open(path) as fits1:
+        with fits.open(path) as fits2:
+            diff = TableDataDiff(fits1[1].data, fits2[1].data)
+            assert diff.identical, "VLA table data should be identical to itself"
+            assert diff.diff_total == 0, "Should have zero differences"
+
+    # Test printdiff doesn't report false differences
+    diff = FITSDiff(path, path)
+    report = diff.report()
+    assert "No differences found." in report, "Should report no differences"
+    assert "Data contains differences" not in report, "Should not report data differences"
+
+
+def test_vla_different_lengths(tmp_path):
+    """
+    Test that FITSDiff correctly identifies real differences in VLA columns
+    with different length arrays.
+    """
+    path1 = tmp_path / "vla_test1.fits"
+    path2 = tmp_path / "vla_test2.fits"
+
+    # Create two files with different VLA data
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1)
+
+    col2 = Column('a', format='QD', array=[[1], [0, 0]])  # Different first element
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2)
+
+    # Should detect the difference
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Files with different VLA data should not be identical"
+    assert diff.diff_hdus[0][1].diff_data.diff_total > 0, "Should report differences"
+
+
+def test_vla_integer_format(tmp_path):
+    """
+    Test VLA comparison with integer format (PI = variable-length int).
+    """
+    path = tmp_path / "vla_int_test.fits"
+
+    # Create a FITS file with VLA integer column
+    col = Column('b', format='PI', array=[[1, 2], [3, 4, 5]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA integer file should be identical to itself"

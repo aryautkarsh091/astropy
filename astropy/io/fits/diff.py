@@ -1449,16 +1449,25 @@ class TableDataDiff(_BaseDiff):
                 arrb.dtype, np.floating
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
-            elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+            elif "P" in col.format or "Q" in col.format:
+                # Variable-length array (VLA) column comparison
+                # 'P' indicates a 32-bit descriptor, 'Q' indicates a 64-bit descriptor
+                # Need special handling since np.allclose can fail for identical
+                # VLAs when comparing the same array to itself, and because VLAs
+                # use object dtype which causes issues with np.where comparisons
+                diff_indices = []
+                for idx in range(len(arra)):
+                    # First check if they're the same object (identity check)
+                    if arra[idx] is arrb[idx]:
+                        continue
+                    # Then check if they're equal in shape and content
+                    arr_a = np.asarray(arra[idx])
+                    arr_b = np.asarray(arrb[idx])
+                    if arr_a.shape != arr_b.shape:
+                        diff_indices.append(idx)
+                    elif not np.allclose(arr_a, arr_b, rtol=self.rtol, atol=self.atol):
+                        diff_indices.append(idx)
+                diffs = (diff_indices,)
             else:
                 diffs = np.where(arra != arrb)
 
