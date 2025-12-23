@@ -259,6 +259,64 @@ class TestHeaderFunctions(FitsTestCase):
                            '/ text after slash is still part of the value.')
         assert c.comment == ''
 
+    def test_card_fromstring_with_bytes(self):
+        # Test that Card.fromstring accepts Python 3 bytes
+        card_str = "NAXIS   =                    2 / number of data axes"
+        card_bytes = card_str.encode('ascii')
+
+        # Create cards from both str and bytes
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        # Both should produce the same result
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+        assert str(card_from_str) == str(card_from_bytes)
+
+    def test_header_fromstring_with_bytes(self):
+        # Test that Header.fromstring accepts Python 3 bytes
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                  -32 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+            "NAXIS1  =                  512 / length of data axis 1                          "
+            "NAXIS2  =                  512 / length of data axis 2                          "
+            "END                                                                             "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Create headers from both str and bytes
+        header_from_str = fits.Header.fromstring(header_str)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        # Both should produce the same result
+        assert len(header_from_str) == len(header_from_bytes)
+        for key in header_from_str:
+            assert key in header_from_bytes
+            assert header_from_str[key] == header_from_bytes[key]
+            assert header_from_str.comments[key] == header_from_bytes.comments[key]
+
+    def test_header_fromstring_with_bytes_and_separator(self):
+        # Test Header.fromstring with bytes and a separator
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard\n"
+            "BITPIX  =                  -32 / number of bits per data pixel\n"
+            "NAXIS   =                    2 / number of data axes\n"
+            "END\n"
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Create headers from both str and bytes with newline separator
+        header_from_str = fits.Header.fromstring(header_str, sep='\n')
+        header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        # Both should produce the same result
+        assert len(header_from_str) == len(header_from_bytes)
+        for key in header_from_str:
+            assert key in header_from_bytes
+            assert header_from_str[key] == header_from_bytes[key]
+
     def test_commentary_card_will_not_parse_numerical_value(self):
         # commentary card will not parse the numerical value
         c = fits.Card.fromstring("HISTORY  (1, 2)")
