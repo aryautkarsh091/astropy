@@ -244,14 +244,40 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # Build the complete world array for the underlying WCS, filling in
+        # values for dropped dimensions
         world_arrays_new = []
         iworld_curr = -1
+
+        # Check if we need to compute world coordinates for dropped dimensions
+        has_dropped_dims = len(self._world_keep) < self._wcs.world_n_dim
+
+        if has_dropped_dims:
+            # We need to determine the world coordinates for the dropped dimensions.
+            # When dimensions are coupled (e.g., via a non-diagonal PC matrix), we can't
+            # simply use a constant value like 1. Instead, we use the actual world coordinate
+            # values at the sliced pixel position.
+            #
+            # The approach: compute world coordinates at a representative position in the slice
+            # (we use pixel coords = 0 for all kept dimensions) to get the values for dropped
+            # dimensions. For most WCS transformations (especially linear ones like FITS WCS),
+            # the dropped world coordinates should be constant or nearly constant across the slice,
+            # so using any representative position should work correctly.
+
+            # Compute world coordinates at pixel position 0 (in the sliced frame)
+            # to get values for dropped dimensions
+            dummy_pixel = [0] * len(self._pixel_keep)
+            all_world_at_slice = self._pixel_to_world_values_all(*dummy_pixel)
+
         for iworld in range(self._wcs.world_n_dim):
             if iworld in self._world_keep:
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the world coordinate at the sliced position
+                # This correctly handles coupled dimensions
+                world_arrays_new.append(all_world_at_slice[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
