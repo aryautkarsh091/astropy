@@ -1226,6 +1226,44 @@ def test_arithmetics_mask_func():
         nd1.add(nd2, handle_mask=mask_sad_func, fun=1)
 
 
+def test_arithmetics_mask_propagation_with_none():
+    """Regression test for issue where mask propagation fails when one operand has no mask.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    This was a bug introduced in v5.3 where operations with np.bitwise_or or similar
+    functions would fail when one operand had a mask and the other didn't.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test multiply with no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test multiply with no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test multiply with mask by constant (mask * no mask) - this was failing
+    result = nref_mask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test multiply with mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask | mask)
+
+    # Test multiply with mask by no mask (mask * no mask) - this was failing
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Also test the reverse: no mask * mask
+    result = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
