@@ -27,7 +27,7 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
+    start_line = None  # Will be set based on header_rows
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
 
@@ -57,10 +57,18 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # RST format has position line (the === line) after header rows
+        # Data starts after: header_start (1) + len(header_rows) + position_line (1)
+        if self.data.start_line is None:
+            self.data.start_line = len(self.header.header_rows) + 2
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # The position line (===) is added after all header rows by the parent class
+        # It's at index len(header_rows) in the lines list
+        position_line_index = len(self.header.header_rows)
+        position_line = lines[position_line_index]
+        lines = [position_line] + lines + [position_line]
         return lines
