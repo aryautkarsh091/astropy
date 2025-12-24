@@ -1724,3 +1724,90 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckArrayCompatibility:
+    """Test that Quantity.__array_ufunc__() returns NotImplemented for duck arrays."""
+
+    def test_duck_array_with_different_units(self):
+        """Test that duck arrays can use reflected operators when units differ.
+
+        This is a regression test for issue where Quantity.__array_ufunc__()
+        raises ValueError instead of returning NotImplemented when it encounters
+        a duck array type with incompatible units, preventing the duck array's
+        reflected operations from being tried.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck array type for testing."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to delegate to any ndarray-like input
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test 1: DuckArray + Quantity with convertible units (DuckArray is left operand)
+        # This works because DuckArray.__array_ufunc__ handles it
+        result1 = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result1, DuckArray)
+        assert result1.ndarray.value == 1001.0
+        assert result1.unit == u.mm
+
+        # Test 2: Quantity + DuckArray with same units (Quantity is left operand)
+        # This works because no conversion is needed
+        result2 = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result2, u.Quantity)
+        assert result2.value == 2.0
+        assert result2.unit == u.mm
+
+        # Test 3: Quantity + DuckArray with different but convertible units
+        # This is the critical test - Quantity.__array_ufunc__() should return
+        # NotImplemented when it cannot convert the DuckArray, allowing
+        # DuckArray.__radd__() to be called (which in turn calls
+        # DuckArray.__array_ufunc__() which can handle the operation)
+        result3 = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result3, DuckArray)
+        assert result3.ndarray.value == 1.001
+        assert result3.unit == u.m
+
+        # Test 4: Similar test with subtraction
+        result4 = (1 * u.m) - DuckArray(1 * u.mm)
+        assert isinstance(result4, DuckArray)
+        assert result4.ndarray.value == 0.999
+        assert result4.unit == u.m
+
+    def test_duck_array_incompatible_operation(self):
+        """Test that truly incompatible operations still fail appropriately."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class IncompatibleDuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A duck array that doesn't implement proper unit handling."""
+
+            value: float
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # This duck array doesn't know how to handle Quantities at all
+                return NotImplemented
+
+        # When both sides return NotImplemented, Python raises TypeError
+        with pytest.raises(TypeError):
+            (1 * u.m) + IncompatibleDuckArray(5.0)
