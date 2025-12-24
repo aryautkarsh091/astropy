@@ -2641,6 +2641,45 @@ class TestHeaderFunctions(FitsTestCase):
         assert header[("C", np.int16(0))] == "BAZ"
         assert header[("C", np.uint32(1))] == "BAZBAZ"
 
+    def test_float_format_precision(self):
+        """
+        Regression test for issue where float values were formatted with
+        unnecessarily high precision, causing comment truncation.
+
+        The issue was that values like 0.009125 were formatted as
+        "0.009124999999999999" instead of using Python's shorter default
+        representation.
+        """
+        # Test the specific case from the issue report
+        value = 0.009125
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", value, "[m] radius arround actuator to avoid")
+
+        # The card should use the shorter representation
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert "[m] radius arround actuator to avoid" in card_str
+
+        # Verify the value is correct
+        assert c.value == value
+
+        # Test other cases where Python's str() is more concise
+        test_cases = [
+            (1e-20, "1E-20"),  # Python uses 1e-20, which is shorter than 9.999...E-21
+            (0.009125, "0.009125"),  # The original issue
+            (123.456, "123.456"),  # Simple decimal
+        ]
+
+        for value, expected_in_str in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            assert expected_in_str in card_str, (
+                f"Expected '{expected_in_str}' in card string for value {value}, "
+                f"but got: {card_str}"
+            )
+
     def test_header_data_size(self):
         """
         Tests data size calculation (w/o padding) given a Header.
