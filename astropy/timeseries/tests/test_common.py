@@ -83,6 +83,23 @@ class TestTimeSeries(CommonTimeSeriesTests):
         ts = self.series['time', 'a']
         assert isinstance(ts, TimeSeries)
 
+    def test_remove_required_column_error_multiple(self):
+        # Test that removing a required column produces a clear error message
+        # when multiple required columns are specified
+        # This is a regression test for the issue reported in GitHub
+        import numpy as np
+        time = Time(np.arange(100000, 100003), format='jd')
+        ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+        ts._required_columns = ["time", "flux"]
+
+        with pytest.raises(ValueError) as exc:
+            ts.remove_column("flux")
+        assert exc.value.args[0] == (
+            "TimeSeries object is invalid - expected "
+            "['time', 'flux'] as the first columns but found "
+            "['time']"
+        )
+
 
 class TestBinnedTimeSeries(CommonTimeSeriesTests):
 
@@ -98,3 +115,15 @@ class TestBinnedTimeSeries(CommonTimeSeriesTests):
     def test_column_slicing(self):
         ts = self.series['time_bin_start', 'time_bin_size', 'a']
         assert isinstance(ts, BinnedTimeSeries)
+
+    def test_remove_required_column_error(self):
+        # Test that removing a required column produces a clear error message
+        # This is a regression test for issue where the error message was
+        # misleading when multiple required columns were present
+        with pytest.raises(ValueError) as exc:
+            self.series.copy().remove_column('time_bin_size')
+        assert exc.value.args[0] == (
+            "BinnedTimeSeries object is invalid - expected "
+            "['time_bin_start', 'time_bin_size'] as the first columns but found "
+            "['time_bin_start']"
+        )
