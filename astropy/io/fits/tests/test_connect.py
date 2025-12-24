@@ -1002,3 +1002,68 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Test that identify_format with a non-FITS extension doesn't raise IndexError.
+
+    Regression test for issue where is_fits() tried to access args[0] without
+    checking if args was empty, causing IndexError.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    # When filepath has non-FITS extension and args is empty
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # FITS should not be in the list of identified formats for .ecsv extension
+    assert "fits" not in formats
+
+
+def test_identify_format_with_fits_hdu():
+    """
+    Test that identify_format correctly identifies FITS when HDU object is provided.
+
+    Ensures that the fix for empty args doesn't break the case where a FITS
+    HDU object is passed as the first argument.
+    """
+    from astropy.io.registry import identify_format
+
+    # Create a simple table and convert to HDU
+    t = Table([[1, 2, 3]], names=["a"])
+    hdu = table_to_hdu(t)
+
+    # Test with HDUList
+    hdulist = HDUList([PrimaryHDU(), hdu])
+    formats = identify_format("write", Table, None, None, [hdulist], {})
+    assert "fits" in formats
+
+    # Test with BinTableHDU
+    formats = identify_format("write", Table, None, None, [hdu], {})
+    assert "fits" in formats
+
+
+def test_identify_format_with_fits_extension():
+    """
+    Test that identify_format correctly identifies FITS files by extension.
+
+    Ensures that files with FITS extensions (.fits, .fit, .fts and their
+    .gz variants) are correctly identified as FITS format.
+    """
+    from astropy.io.registry import identify_format
+
+    # Test various FITS extensions
+    fits_extensions = [
+        "test.fits",
+        "test.fit",
+        "test.fts",
+        "test.fits.gz",
+        "test.fit.gz",
+        "test.fts.gz",
+        "TEST.FITS",  # Test case insensitivity
+    ]
+
+    for filename in fits_extensions:
+        formats = identify_format("write", Table, filename, None, [], {})
+        assert "fits" in formats, f"Failed to identify {filename} as FITS"
