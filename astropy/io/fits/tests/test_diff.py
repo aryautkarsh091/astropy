@@ -923,3 +923,61 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Test that comparing a VLA table to itself reports no differences.
+    Regression test for issue where VLA columns with Q format were
+    incorrectly reported as different when comparing identical files.
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Test with Q format (64-bit VLA)
+    col_q = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    hdu_q.writeto(path, overwrite=True)
+
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA table with Q format should be identical to itself"
+
+    # Test with P format (32-bit VLA)
+    col_p = Column('b', format='PD', array=[[1.0], [1.0, 1.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path, overwrite=True)
+
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA table with P format should be identical to itself"
+
+    # Test with mixed types in VLA
+    col_mixed = Column('c', format='QI', array=[[1, 2, 3], [4]])
+    hdu_mixed = BinTableHDU.from_columns([col_mixed])
+    hdu_mixed.writeto(path, overwrite=True)
+
+    diff = FITSDiff(path, path)
+    assert diff.identical, "VLA table with integer Q format should be identical to itself"
+
+
+def test_different_vla_tables(tmp_path):
+    """
+    Test that comparing different VLA tables correctly reports differences.
+    """
+    path1 = tmp_path / "vla_test1.fits"
+    path2 = tmp_path / "vla_test2.fits"
+
+    # Create two different VLA tables with Q format
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    col2 = Column('a', format='QD', array=[[0], [0, 1]])  # Different value
+
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu2 = BinTableHDU.from_columns([col2])
+
+    hdu1.writeto(path1, overwrite=True)
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Different VLA tables should not be identical"
+
+    # Verify that the difference is reported correctly
+    report = diff.report()
+    assert "Column a data differs" in report
