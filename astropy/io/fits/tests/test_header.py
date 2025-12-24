@@ -2794,3 +2794,70 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+    def test_header_fromstring_bytes(self):
+        """
+        Test that Header.fromstring accepts bytes as input.
+        Regression test for issue where bytes were not accepted.
+        """
+        # Create a simple header string as bytes
+        header_bytes = b"SIMPLE  =                    T / conforms to FITS standard              "
+        header_bytes += b"BITPIX  =                    8 / array data type                        "
+        header_bytes += b"NAXIS   =                    0 / number of array dimensions             "
+
+        header = fits.Header.fromstring(header_bytes)
+
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_header_fromstring_bytes_with_sep(self):
+        """
+        Test that Header.fromstring accepts bytes with separator.
+        """
+        # Create header with newline separator
+        header_bytes = b"SIMPLE  =                    T / conforms to FITS standard\n"
+        header_bytes += b"BITPIX  =                    8 / array data type\n"
+        header_bytes += b"NAXIS   =                    0 / number of array dimensions\n"
+
+        header = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_card_fromstring_bytes(self):
+        """
+        Test that Card.fromstring accepts bytes as input.
+        Regression test for issue where bytes were not accepted.
+        """
+        # Test with different value types as bytes
+        card_bytes = b"SIMPLE  =                    T / conforms to FITS standard"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+        assert 'conforms to FITS standard' in card.comment
+
+        # Test integer
+        card_bytes = b"INTVAL  =                   42"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'INTVAL'
+        assert card.value == 42
+
+        # Test float
+        card_bytes = b"FLOATVAL=            3.1415926"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'FLOATVAL'
+        assert abs(card.value - 3.1415926) < 1e-6
+
+        # Test string
+        card_bytes = b"STRVAL  = 'test string value '"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'STRVAL'
+        assert card.value == 'test string value'
+
+        # Test boolean False
+        card_bytes = b"BOOLVAL =                    F"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'BOOLVAL'
+        assert card.value is False
