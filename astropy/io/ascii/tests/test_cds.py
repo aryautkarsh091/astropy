@@ -100,6 +100,45 @@ def test_write_byte_by_byte_units():
     assert [tRead[col].unit for col in tRead.columns] == col_units
 
 
+def test_cds_composite_units():
+    """
+    Test reading CDS tables with composite units that have multiple divisions.
+    This is a regression test for a bug where units like J/m/s/kpc2 were parsed
+    incorrectly due to right-associative division in the CDS parser.
+    """
+    # Create a table with composite units that have multiple divisions
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  erg/cm/s       FLUX       Flux
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23450
+ID0001     13.05120   28.19240   2.34560
+"""
+    t = ascii.read(mrt_content, format="cds")
+
+    # Check that the units are parsed correctly
+    # SBCONT: 10+3J/m/s/kpc2 should be 1000 * J / (m * s * kpc^2)
+    expected_sbcont = 1000 * u.J / (u.m * u.s * u.kpc**2)
+    assert t["SBCONT"].unit.is_equivalent(expected_sbcont)
+
+    # SBLINE: 10-7J/s/kpc2 should be 1e-7 * J / (s * kpc^2)
+    expected_sbline = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert t["SBLINE"].unit.is_equivalent(expected_sbline)
+
+    # FLUX: erg/cm/s should be erg / (cm * s)
+    expected_flux = u.erg / (u.cm * u.s)
+    assert t["FLUX"].unit.is_equivalent(expected_flux)
+
+
 def test_write_readme_with_default_options():
     exp_output = [
         "Title:",

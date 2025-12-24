@@ -140,6 +140,24 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple divisions in CDS format are parsed with correct
+    left-to-right associativity, ensuring A/B/C/D is parsed as
+    ((A/B)/C)/D = A/(B*C*D), not A/(B/(C/D)).
+
+    This is a regression test for issue where composite units like
+    J/m/s/kpc2 were incorrectly parsed due to right-associative division.
+    """
+    # Test cases with multiple divisions
+    assert u.Unit("J/m/s/kpc2", format="cds").is_equivalent(
+        u.J / (u.m * u.s * u.kpc**2)
+    )
+    assert u.Unit("J/s/kpc2", format="cds").is_equivalent(u.J / (u.s * u.kpc**2))
+    assert u.Unit("erg/cm/s", format="cds").is_equivalent(u.erg / (u.cm * u.s))
+    assert u.Unit("kg/m/s/s", format="cds").is_equivalent(u.kg / (u.m * u.s * u.s))
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(
