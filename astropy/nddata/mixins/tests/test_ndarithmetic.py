@@ -1226,6 +1226,54 @@ def test_arithmetics_mask_func():
         nd1.add(nd2, handle_mask=mask_sad_func, fun=1)
 
 
+def test_arithmetics_mask_bitwise_or_one_operand_no_mask():
+    """
+    Test mask propagation with bitwise_or when one operand lacks a mask.
+
+    Regression test for issue where arithmetic operations with handle_mask=np.bitwise_or
+    failed with TypeError when one operand had no mask.
+    See: https://github.com/astropy/astropy/issues/14998
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: no mask * constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 2: no mask * no mask
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 3: mask * constant (mask * no mask) - previously failed
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 4: mask * mask
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, np.bitwise_or(mask, mask))
+
+    # Test 5: mask * no mask - previously failed
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 6: no mask * mask (reverse order)
+    result = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 7: Other operations (add, subtract, divide)
+    for op_name in ['add', 'subtract', 'divide']:
+        op = getattr(nref_mask, op_name)
+        result = op(1., handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+
+        result = op(nref_nomask, handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+
+
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
