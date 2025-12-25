@@ -712,9 +712,17 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These should emit FutureWarning for structured arrays
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t = Table([a], names=['a'])
+
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t['b'] = b
+
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t['c'] = c
+
+    # d is already an NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +765,41 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding structured arrays to a Table emits a FutureWarning,
+    and that explicitly wrapping avoids the warning.
+    """
+    # Create structured arrays
+    a = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+    b = np.array([(3, 'c'), (4, 'd')], dtype=[('x', 'i4'), ('y', 'U1')])
+    c = np.array([(5, 'e'), (6, 'f')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test FutureWarning is raised when adding structured array implicitly
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays to NdarrayMixin is deprecated"):
+        t = Table([a], names=['col_a'])
+
+    # Verify it's an NdarrayMixin
+    assert isinstance(t['col_a'], NdarrayMixin)
+
+    # Test explicitly wrapping in NdarrayMixin does not emit warning
+    with pytest.warns() as warning_list:
+        t['col_b'] = NdarrayMixin(b)
+    # Filter out any unrelated warnings
+    future_warnings = [w for w in warning_list if issubclass(w.category, FutureWarning)]
+    assert len(future_warnings) == 0
+
+    # Test explicitly wrapping in Column does not emit warning
+    with pytest.warns() as warning_list:
+        t['col_c'] = Column(c)
+    # Filter out any unrelated warnings
+    future_warnings = [w for w in warning_list if issubclass(w.category, FutureWarning)]
+    assert len(future_warnings) == 0
+
+    # Verify col_c is a Column, not NdarrayMixin
+    assert isinstance(t['col_c'], Column)
 
 
 def test_possible_string_format_functions():
