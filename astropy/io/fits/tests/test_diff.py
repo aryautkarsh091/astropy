@@ -601,6 +601,62 @@ class TestDiff(FitsTestCase):
         assert "13 different table data element(s) found (65.00% different)" in report
         assert report.count("more indices") == 1
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+        Ensure that comparing identical FITS tables with Q-format VLA columns
+        (and P-format VLA columns) doesn't falsely report differences.
+        """
+        # Test Q-format VLA (64-bit descriptor)
+        c1 = Column("A", format="QD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([c1])
+        tb = BinTableHDU.from_columns([c1.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical, "Q-format VLA columns should be identical"
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+        # Test P-format VLA (32-bit descriptor)
+        c2 = Column("B", format="PI(2)", array=[[0, 1], [2, 3]])
+        ta2 = BinTableHDU.from_columns([c2])
+        tb2 = BinTableHDU.from_columns([c2.copy()])
+
+        diff2 = TableDataDiff(ta2.data, tb2.data)
+        assert diff2.identical, "P-format VLA columns should be identical"
+        assert diff2.diff_total == 0
+        assert diff2.diff_ratio == 0
+
+        # Test FITSDiff with files containing Q-format VLA
+        hdula = fits.HDUList([fits.PrimaryHDU(), ta])
+        hdulb = fits.HDUList([fits.PrimaryHDU(), tb])
+
+        diff3 = FITSDiff(hdula, hdulb)
+        assert diff3.identical, "Files with Q-format VLA should be identical"
+
+    def test_identical_vla_files(self, tmp_path):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+        Test that comparing a FITS file with Q-format VLA columns to itself
+        doesn't falsely report differences. This reproduces the exact bug
+        scenario from the issue report.
+        """
+        # Reproduce the exact scenario from the bug report
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        filepath = tmp_path / "diffbug.fits"
+        hdu.writeto(filepath, overwrite=True)
+
+        # Compare the file to itself
+        diff = FITSDiff(filepath, filepath)
+        assert diff.identical, "File compared to itself should be identical"
+
+        # Also test with printdiff
+        report = diff.report()
+        assert "No differences found" in report
+
     def test_identical_files_basic(self):
         """Test identicality of two simple, extensionless files."""
 
