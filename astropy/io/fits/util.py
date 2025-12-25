@@ -769,6 +769,25 @@ def _words_group(s, width):
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
 
+        # Check if we're splitting in the middle of an escaped single-quote
+        # sequence (represented as ''). In FITS cards, single quotes are escaped
+        # by doubling them, so '' represents one '. We must not split between
+        # the two quotes of an escape sequence, or they will be incorrectly
+        # interpreted as two separate escape sequences when parsed back.
+        if offset < slen and offset > xoffset:
+            # Count consecutive quotes before the split point
+            quote_count = 0
+            pos = offset - 1
+            while pos >= xoffset and s[pos] == "'":
+                quote_count += 1
+                pos -= 1
+
+            # If we have an odd number of quotes before the split, and the next
+            # character is also a quote, then we're splitting an escape sequence.
+            # Move the split point back by one to keep the pair together.
+            if quote_count % 2 == 1 and s[offset] == "'":
+                offset -= 1
+
         # collect the pieces in a list
         words.append(s[xoffset:offset])
         if offset >= slen:

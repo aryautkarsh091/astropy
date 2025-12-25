@@ -626,6 +626,64 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_escape_in_long_strings(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management.
+
+        When string values containing single quotes are escaped (by doubling them)
+        and split across CONTINUE cards, the splitting should not occur in the
+        middle of an escaped quote sequence, as this would cause incorrect parsing.
+
+        This tests the fix for the issue where values like "x"*65 + "''" would
+        lose one quote character during the round-trip through Card.fromstring().
+
+        See: https://github.com/astropy/astropy/issues/<issue_number>
+        """
+        # Test with double single-quote at the end of the value
+        # These lengths (60-70) were chosen to exercise the boundary conditions
+        # where the escaped string length approaches and exceeds the 67-character
+        # limit for a single card's string value
+        for n in range(60, 70):
+            original_value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original value {repr(original_value)} "
+                f"was reconstructed as {repr(card2.value)}"
+            )
+
+        # Test with double single-quote in the middle of the value
+        # This exercises different split positions
+        for n in range(50, 70):
+            original_value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original value of length {len(original_value)} "
+                f"was reconstructed with length {len(card2.value)}"
+            )
+
+        # Test with multiple escaped quotes
+        test_values = [
+            "x" * 60 + "''",
+            "x" * 60 + "''''",  # Two escaped quotes (four quote chars)
+            "x" * 30 + "''" + "x" * 30,
+            "x" * 30 + "''''" + "x" * 30,
+            "test string with ' quote",  # Single quote in middle
+            "long " * 20 + "value with '' escaped quote",
+        ]
+
+        for original_value in test_values:
+            card1 = fits.Card('TESTKEY', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+
+            assert card1.value == card2.value, (
+                f"Failed for value {repr(original_value[:30])}...: "
+                f"reconstructed as {repr(card2.value[:30])}..."
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

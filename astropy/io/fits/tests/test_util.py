@@ -162,6 +162,58 @@ class TestUtilMode(FitsTestCase):
                 assert util.fileobj_mode(fileobj) == res
 
 
+def test_words_group_no_split_in_quote_escape():
+    """
+    Test that _words_group does not split in the middle of escaped quotes.
+
+    This is a regression test for a bug where strings with escaped single quotes
+    (represented as '') could be split incorrectly when the string was long enough
+    to require multiple CONTINUE cards. The bug occurred when the split happened
+    to fall between the two quotes of an escape sequence, causing them to be
+    interpreted as two separate escape sequences during parsing.
+
+    See: https://github.com/astropy/astropy/issues/<issue_number>
+    """
+    from astropy.io.fits.util import _words_group
+
+    # Test case 1: String ending with '''' (two escaped quotes)
+    # When split at width 67, the algorithm should not split between any pair
+    # of quotes
+    test_string = "x" * 65 + "''''"  # len=69
+    words = _words_group(test_string, 67)
+
+    # The string should be split, but not in the middle of a quote pair
+    # Verify reconstruction works
+    assert "".join(words) == test_string
+
+    # Check that no word ends with an odd number of consecutive quotes
+    # (unless it's the last word and the original string ended with odd quotes)
+    for i, word in enumerate(words[:-1]):  # Check all but last word
+        quote_count = 0
+        for j in range(len(word) - 1, -1, -1):
+            if word[j] == "'":
+                quote_count += 1
+            else:
+                break
+        # If a word ends with quotes, it should be an even number
+        if quote_count > 0:
+            assert quote_count % 2 == 0, (
+                f"Word {i} ends with {quote_count} quotes (odd number), "
+                f"indicating a split in the middle of an escape sequence"
+            )
+
+    # Test case 2: Various lengths that trigger the bug
+    for n in [65, 67, 68]:
+        test_string = "x" * n + "''''"
+        words = _words_group(test_string, 67)
+        assert "".join(words) == test_string
+
+    # Test case 3: Quotes in the middle
+    test_string = "x" * 30 + "''''" + "x" * 30
+    words = _words_group(test_string, 67)
+    assert "".join(words) == test_string
+
+
 def test_rstrip_inplace():
     # Incorrect type
     s = np.array([1, 2, 3])
