@@ -89,6 +89,66 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Base property docstring."""
+            return 1
+
+        def my_method(self):
+            """Base method docstring."""
+            return 2
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            # No docstring - should be inherited
+            return 10
+
+        def my_method(self):
+            # No docstring - should be inherited
+            return 20
+
+    # Test that method docstring inheritance still works
+    assert Derived.my_method.__doc__ == "Base method docstring."
+
+    # Test that property docstring inheritance now works
+    assert Derived.my_property.__doc__ == "Base property docstring."
+
+
+def test_inherit_docstrings_for_classmethod_and_staticmethod():
+    """Test that InheritDocstrings works for classmethod and staticmethod."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def my_classmethod(cls):
+            """Base classmethod docstring."""
+            return "base"
+
+        @staticmethod
+        def my_staticmethod():
+            """Base staticmethod docstring."""
+            return "base"
+
+    class Derived(Base):
+        @classmethod
+        def my_classmethod(cls):
+            # No docstring - should be inherited
+            return "derived"
+
+        @staticmethod
+        def my_staticmethod():
+            # No docstring - should be inherited
+            return "derived"
+
+    # Test that classmethod docstring inheritance works
+    assert Derived.my_classmethod.__doc__ == "Base classmethod docstring."
+
+    # Test that staticmethod docstring inheritance works
+    assert Derived.my_staticmethod.__doc__ == "Base staticmethod docstring."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
