@@ -1404,3 +1404,61 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestQuantityDuckTyping:
+    """Test that __array_ufunc__ returns NotImplemented for duck types.
+
+    This allows duck types of Quantity to use their reflected operators
+    when the left operand is a Quantity and the operation cannot be performed.
+    """
+
+    def test_duck_type_returns_not_implemented(self):
+        """Test that __array_ufunc__ returns NotImplemented for incompatible duck types.
+
+        This is important for allowing duck types to use reflected operators
+        when the left operand is a Quantity with incompatible units.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck type of Quantity for testing."""
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to handle the operation with the underlying arrays
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test that duck types work when they are the left operand
+        duck = DuckArray(1 * u.mm)
+        result = duck + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.unit == u.mm
+        assert_allclose(result.ndarray.value, 1001.0)
+
+        # Test that duck types work when left operand has same units
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.unit == u.mm
+        assert_allclose(result.ndarray.value, 2.0)
+
+        # Test the critical case: left operand is Quantity with different units
+        # This should call DuckArray.__radd__ instead of raising ValueError
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.unit == u.mm
+        assert_allclose(result.ndarray.value, 1001.0)
