@@ -6,7 +6,12 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+try:
+    from pkg_resources import parse_version
+except ImportError:
+    from distutils.version import LooseVersion
+    parse_version = None
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +144,66 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+    # Use pkg_resources.parse_version if available as it handles
+    # pre-release versions (dev, rc, etc.) more robustly
+    if parse_version is not None:
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        # Fall back to LooseVersion, but handle TypeError that can occur
+        # when comparing versions with mixed int/str components
+        # (e.g., '1.14.3' >= '1.14dev')
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            # If we get a TypeError due to LooseVersion comparison bug,
+            # fall back to string comparison of version components
+            # This is not perfect but better than crashing
+            have_parts = str(have_version).split('.')
+            want_parts = str(version).split('.')
+
+            # Compare numeric parts first
+            for h, w in zip(have_parts, want_parts):
+                # Try to compare as numbers
+                try:
+                    h_num = int(h)
+                    w_num = int(w)
+                    if h_num != w_num:
+                        if inclusive:
+                            return h_num >= w_num
+                        else:
+                            return h_num > w_num
+                except ValueError:
+                    # One or both are not numeric (e.g., 'dev', 'rc1')
+                    # Pre-release versions (dev, rc, alpha, beta) should be
+                    # considered less than release versions
+                    h_is_prerelease = any(pre in str(h).lower() for pre in ['dev', 'rc', 'alpha', 'beta', 'a', 'b'])
+                    w_is_prerelease = any(pre in str(w).lower() for pre in ['dev', 'rc', 'alpha', 'beta', 'a', 'b'])
+
+                    if h_is_prerelease and not w_is_prerelease:
+                        # have_version is pre-release, version is not
+                        return False
+                    elif not h_is_prerelease and w_is_prerelease:
+                        # have_version is release, version is pre-release
+                        return True
+                    else:
+                        # Both are pre-release or both are release, compare as strings
+                        if h != w:
+                            if inclusive:
+                                return h >= w
+                            else:
+                                return h > w
+
+            # All compared parts are equal, check length
+            if inclusive:
+                return len(have_parts) >= len(want_parts)
+            else:
+                return len(have_parts) > len(want_parts)
 
 
 def find_current_module(depth=1, finddiff=False):
