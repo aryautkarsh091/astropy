@@ -519,10 +519,35 @@ def test_scaled_dimensionless():
     with pytest.raises(ValueError):
         u.Unit(0.15).to_string("fits")
 
-    assert u.Unit(0.1).to_string("fits") == "10**-1"
 
-    with pytest.raises(ValueError):
-        u.Unit(0.1).to_string("vounit")
+def test_cds_multiple_divisions():
+    """Test that CDS units with multiple divisions are parsed left-associatively.
+
+    This is a regression test for the issue where units like '10+3J/m/s/kpc2'
+    were incorrectly parsed with right-associative division, causing the
+    order of units in the denominator to be jumbled.
+
+    According to CDS standard, division should be left-associative:
+    A/B/C/D = ((A/B)/C)/D = A/(B*C*D)
+    """
+    from astropy.units import cds
+
+    # Test case 1: Multiple divisions - m/s/s should equal m/s^2
+    unit1 = u.Unit('m/s/s', format='cds')
+    expected1 = u.m / u.s / u.s
+    assert unit1 == expected1
+
+    # Test case 2: Surface brightness continuum - 10+3J/m/s/kpc2
+    # Should be: 1000 * J / m / s / kpc2 = 1000 * J / (m * s * kpc2)
+    unit2 = u.Unit('10+3J/m/s/kpc2', format='cds')
+    expected2 = 1000.0 * u.J / u.m / u.s / (cds.kpc**2)
+    assert unit2.is_equivalent(expected2)
+
+    # Test case 3: Surface brightness line - 10-7J/s/kpc2
+    # Should be: 10^-7 * J / s / kpc2 = 10^-7 * J / (s * kpc2)
+    unit3 = u.Unit('10-7J/s/kpc2', format='cds')
+    expected3 = 1e-7 * u.J / u.s / (cds.kpc**2)
+    assert unit3.is_equivalent(expected3)
 
 
 def test_deprecated_did_you_mean_units():

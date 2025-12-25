@@ -182,11 +182,17 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | division_of_units DIVISION unit_expression
+                              | unit_expression DIVISION unit_expression
             """
             if len(p) == 3:
+                # Rule: DIVISION unit_expression
+                # This handles cases like "/Hz" which means "1/Hz"
                 p[0] = p[2] ** -1
             else:
+                # Rules: division_of_units DIVISION unit_expression (left-associative)
+                #        unit_expression DIVISION unit_expression (base case)
+                # This makes division left-associative: A/B/C parses as (A/B)/C
                 p[0] = p[1] / p[3]
 
         def p_unit_expression(p):
