@@ -396,6 +396,40 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    """
+    Test that removing a required column produces a clear error message.
+    This is a regression test for issue where removing a required column
+    from a TimeSeries with multiple required columns produced a misleading
+    error message.
+    """
+    import numpy as np
+
+    # Test case from the issue: TimeSeries with multiple required columns
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Try to remove a required column
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+
+    # The error message should clearly indicate which columns are missing
+    assert "some columns are missing: ['flux']" in exc.value.args[0]
+    assert "TimeSeries object is invalid" in exc.value.args[0]
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7], "mag": [1, 2, 3]})
+    ts2._required_columns = ["time", "flux", "mag"]
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(["flux", "mag"])
+
+    # Should show both missing columns
+    assert "some columns are missing:" in exc.value.args[0]
+    assert "'flux'" in exc.value.args[0] or "'mag'" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
