@@ -197,6 +197,11 @@ def test_unknown_unit3():
     with pytest.raises(TypeError):
         unit5 = u.Unit(None)
 
+    # Ensure that equality comparisons with `None` work for UnrecognizedUnit,
+    # and don't raise exceptions. See issue #3108 and related bug.
+    assert not (unit == None)  # nopep8
+    assert unit != None  # nopep8
+
 
 @raises(TypeError)
 def test_invalid_scale():
