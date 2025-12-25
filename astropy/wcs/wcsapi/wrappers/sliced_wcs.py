@@ -157,6 +157,10 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
     def dropped_world_dimensions(self):
         """
         Information describing the dropped world dimensions.
+
+        The world coordinate values stored in this property correspond to the
+        world coordinates at the sliced pixel position. These values are used
+        in world_to_pixel_values to correctly handle WCS with coupled dimensions.
         """
         world_coords = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
         dropped_info = defaultdict(list)
@@ -251,7 +255,19 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # For dropped world dimensions, we need to use the actual world
+                # coordinate value at the sliced position, not an arbitrary value.
+                # This is crucial for WCS with coupled dimensions (non-trivial PCij matrix).
+                dropped_info = self.dropped_world_dimensions
+                if dropped_info and 'value' in dropped_info:
+                    # Get the index of this dropped dimension in the dropped dimensions list
+                    dropped_indices = [i for i in range(self._wcs.world_n_dim) if i not in self._world_keep]
+                    dropped_idx = dropped_indices.index(iworld)
+                    world_value = dropped_info['value'][dropped_idx]
+                    world_arrays_new.append(world_value)
+                else:
+                    # Fallback for cases where dropped_world_dimensions is not available
+                    world_arrays_new.append(1.)
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
