@@ -1,0 +1,10 @@
+``astropy.coordinates``
+-----------------------
+
+Added direct ITRS to observed (AltAz, HADec) coordinate transformations that stay
+within the ITRS frame. This provides a more intuitive approach for observing nearby
+objects (satellites, airplanes, mountains, etc.) where the ITRS position should be
+treated as time-invariant and tied to the rotating Earth, rather than being
+transformed through ICRS or CIRS which include aberration corrections appropriate
+for distant astronomical sources. The new transformations avoid the complexities of
+geocentric versus topocentric aberration for Earth-fixed or near-Earth objects.
