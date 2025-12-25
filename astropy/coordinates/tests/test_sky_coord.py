@@ -2165,3 +2165,32 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_exception_error_message():
+    """Test that subclassed SkyCoord gives correct attribute error messages.
+
+    When a custom property on a SkyCoord subclass tries to access a
+    non-existent attribute, the error message should mention the missing
+    attribute, not the property name itself.
+
+    Regression test for issue where error said:
+    "AttributeError: 'custom_coord' object has no attribute 'prop'"
+    when it should say:
+    "AttributeError: 'custom_coord' object has no attribute 'random_attr'"
+    """
+
+    class CustomCoord(SkyCoord):
+        @property
+        def custom_property(self):
+            # This property tries to access a non-existent attribute
+            return self.nonexistent_attribute
+
+    c = CustomCoord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Accessing the property should raise an AttributeError about the
+    # non-existent attribute, not about the property itself
+    with pytest.raises(
+        AttributeError, match="'CustomCoord' object has no attribute 'nonexistent_attribute'"
+    ):
+        c.custom_property
