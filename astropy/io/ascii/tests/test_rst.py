@@ -185,3 +185,31 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_header_rows():
+    """Test RST table with header_rows parameter for name and unit"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    lines = out.getvalue().splitlines()
+
+    # Expected format:
+    # ===== ========
+    #  wave response
+    #    nm       ct
+    # ===== ========
+    # 350.0      0.7
+    # 950.0      1.2
+    # ===== ========
+
+    assert lines[0] == lines[3] == lines[6]  # Top, middle, and bottom border lines
+    assert "wave" in lines[1]  # Column names
+    assert "response" in lines[1]
+    assert "nm" in lines[2]  # Units
+    assert "ct" in lines[2]
+    assert "350.0" in lines[4]  # Data
+    assert "950.0" in lines[5]
