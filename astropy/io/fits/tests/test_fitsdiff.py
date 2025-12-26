@@ -345,3 +345,66 @@ class Test_FITSDiff(FitsTestCase):
 
         with open(os.path.expanduser(self.temp("diff_report.txt"))) as f:
             assert "Extra keyword 'TESTKEY' in b: 'testval'" in f.read()
+
+    def test_identical_vla_tables_p_format(self):
+        """Test that comparing identical VLA tables with P format works correctly.
+
+        Regression test for issue where FITSDiff reported differences between
+        identical files containing variable-length arrays with P format.
+        """
+        col = fits.Column("a", format="PD", array=[[0.0], [0.0, 0.0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("test_vla_p.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare file to itself
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "FITSDiff should report identical files as identical"
+
+        # Also test with printdiff
+        assert fits.printdiff(tmp_file, tmp_file) is None
+
+    def test_identical_vla_tables_q_format(self):
+        """Test that comparing identical VLA tables with Q format works correctly.
+
+        Regression test for issue where FITSDiff reported differences between
+        identical files containing variable-length arrays with Q format.
+        """
+        col = fits.Column("a", format="QD", array=[[0.0], [0.0, 0.0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("test_vla_q.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare file to itself
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "FITSDiff should report identical files as identical"
+
+        # Also test with printdiff
+        assert fits.printdiff(tmp_file, tmp_file) is None
+
+    def test_different_vla_tables(self):
+        """Test that FITSDiff correctly identifies differences in VLA tables."""
+        col_a = fits.Column("a", format="QD", array=[[0.0], [0.0, 0.0]])
+        hdu_a = fits.BinTableHDU.from_columns([col_a])
+        tmp_a = self.temp("test_vla_a.fits")
+        hdu_a.writeto(tmp_a, overwrite=True)
+
+        col_b = fits.Column("a", format="QD", array=[[0.0], [1.0, 0.0]])
+        hdu_b = fits.BinTableHDU.from_columns([col_b])
+        tmp_b = self.temp("test_vla_b.fits")
+        hdu_b.writeto(tmp_b, overwrite=True)
+
+        # Compare different files
+        diff = FITSDiff(tmp_a, tmp_b)
+        assert not diff.identical, "FITSDiff should report different files as different"
+
+    def test_vla_with_integer_data(self):
+        """Test VLA comparison with integer data types."""
+        col = fits.Column("a", format="QJ", array=[[0], [0, 0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("test_vla_int.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare file to itself
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "FITSDiff should report identical VLA files with integers as identical"
