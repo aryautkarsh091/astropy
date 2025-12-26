@@ -633,8 +633,13 @@ class Quantity(np.ndarray):
 
         Returns
         -------
-        result : `~astropy.units.Quantity`
-            Results of the ufunc, with the unit set properly.
+        result : `~astropy.units.Quantity` or `NotImplemented`
+            Results of the ufunc, with the unit set properly. Returns
+            `NotImplemented` if the inputs cannot be converted to the
+            required units, allowing other operands to handle the operation
+            (e.g., via reflected operators like ``__radd__``). This enables
+            interoperability with duck-typed array-like objects that have
+            their own unit handling.
         """
         # Determine required conversion functions -- to bring the unit of the
         # input to that expected (e.g., radian for np.sin), or to get
@@ -667,7 +672,21 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            if converter:
+                try:
+                    arrays.append(converter(input_))
+                except (ValueError, TypeError):
+                    # If we cannot convert this input (e.g., it's a duck-typed
+                    # array-like that doesn't match our expected types in
+                    # _condition_arg), return NotImplemented to allow other
+                    # operands to handle the operation via their reflected
+                    # methods (__radd__, etc.). This allows duck-typed classes
+                    # to interoperate with Quantity as per NEP 13.
+                    # ValueError is raised by _condition_arg for unrecognized types.
+                    # TypeError may be raised by other conversion operations.
+                    return NotImplemented
+            else:
+                arrays.append(input_)
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
