@@ -401,6 +401,34 @@ def test_cds_non_ascii_unit():
         u.radian.find_equivalent_units(include_prefix_units=True)
 
 
+def test_cds_multiple_divisions():
+    """Regression test for multiple division bug.
+
+    Ensure that consecutive divisions are left-associative.
+    For example, J/m/s/kpc2 should be parsed as (((J/m)/s)/kpc2)
+    which equals J / (m * s * kpc^2), not J / (m / (s / kpc^2)).
+    """
+    # Test case 1: J/m/s/kpc2 should be J / (m * s * kpc^2)
+    unit1 = u_format.CDS.parse("10+3J/m/s/kpc2")
+    expected1 = u.Unit(1000 * u.J / u.m / u.s / u.kpc**2)
+    assert unit1 == expected1
+
+    # Test case 2: J/s/kpc2 should be J / (s * kpc^2)
+    unit2 = u_format.CDS.parse("10-7J/s/kpc2")
+    expected2 = u.Unit(1e-7 * u.J / u.s / u.kpc**2)
+    assert unit2 == expected2
+
+    # Test case 3: Simple triple division
+    unit3 = u_format.CDS.parse("m/s/s")
+    expected3 = u.m / u.s / u.s
+    assert unit3 == expected3
+
+    # Test case 4: Another triple division
+    unit4 = u_format.CDS.parse("J/m/s")
+    expected4 = u.J / u.m / u.s
+    assert unit4 == expected4
+
+
 def test_latex():
     fluxunit = u.erg / (u.cm**2 * u.s)
     assert fluxunit.to_string("latex") == r"$\mathrm{\frac{erg}{s\,cm^{2}}}$"
