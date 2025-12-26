@@ -297,7 +297,7 @@ class Quantity(np.ndarray, metaclass=InheritDocstrings):
                     return value
 
                 if not (np.can_cast(np.float32, value.dtype) or
-                        value.dtype.fields):
+                        value.dtype.fields or value.dtype.kind in 'fc'):
                     dtype = float
 
             return np.array(value, dtype=dtype, copy=copy, order=order,
@@ -378,7 +378,7 @@ class Quantity(np.ndarray, metaclass=InheritDocstrings):
 
         # by default, cast any integer, boolean, etc., to float
         if dtype is None and (not (np.can_cast(np.float32, value.dtype)
-                                   or value.dtype.fields)
+                                   or value.dtype.fields or value.dtype.kind in 'fc')
                               or value.dtype.kind == 'O'):
             value = value.astype(float)
 
