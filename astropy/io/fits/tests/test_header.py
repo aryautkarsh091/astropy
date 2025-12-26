@@ -2329,6 +2329,76 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_with_bytes(self):
+        """Test Card.fromstring accepts bytes input (Python 3)."""
+        # Test with a simple boolean card
+        card_str = 'SIMPLE  =                    T'
+        card_bytes = card_str.encode('ascii')
+
+        card1 = fits.Card.fromstring(card_str)
+        card2 = fits.Card.fromstring(card_bytes)
+        assert card1.keyword == card2.keyword == 'SIMPLE'
+        assert card1.value == card2.value == True
+
+        # Test with an integer value card
+        card_str = "BITPIX  =                   16"
+        card_bytes = card_str.encode('ascii')
+
+        card3 = fits.Card.fromstring(card_str)
+        card4 = fits.Card.fromstring(card_bytes)
+        assert card3.keyword == card4.keyword == 'BITPIX'
+        assert card3.value == card4.value == 16
+
+        # Test with a string value card
+        card_str = "AUTHOR  = 'John Doe'           "
+        card_bytes = card_str.encode('ascii')
+
+        card5 = fits.Card.fromstring(card_str)
+        card6 = fits.Card.fromstring(card_bytes)
+        assert card5.keyword == card6.keyword == 'AUTHOR'
+        assert card5.value == card6.value == 'John Doe'
+
+    def test_header_fromstring_with_bytes(self):
+        """Test Header.fromstring accepts bytes input (Python 3)."""
+        # Create a simple header string
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard\n"
+            "BITPIX  =                   16 / number of bits per data pixel\n"
+            "NAXIS   =                    2 / number of data axes\n"
+            "NAXIS1  =                  100 / length of data axis 1\n"
+            "NAXIS2  =                  100 / length of data axis 2\n"
+            "AUTHOR  = 'John Doe'           / Name of author"
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Test with string
+        hdr1 = fits.Header.fromstring(header_str, sep='\n')
+        # Test with bytes
+        hdr2 = fits.Header.fromstring(header_bytes, sep='\n')
+
+        # Both should produce the same result
+        assert hdr1['SIMPLE'] == hdr2['SIMPLE'] == True
+        assert hdr1['BITPIX'] == hdr2['BITPIX'] == 16
+        assert hdr1['NAXIS'] == hdr2['NAXIS'] == 2
+        assert hdr1['NAXIS1'] == hdr2['NAXIS1'] == 100
+        assert hdr1['NAXIS2'] == hdr2['NAXIS2'] == 100
+        assert hdr1['AUTHOR'] == hdr2['AUTHOR'] == 'John Doe'
+
+        # Test with no separator (raw FITS format)
+        header_str_raw = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   16 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+        )
+        header_bytes_raw = header_str_raw.encode('ascii')
+
+        hdr3 = fits.Header.fromstring(header_str_raw)
+        hdr4 = fits.Header.fromstring(header_bytes_raw)
+
+        assert hdr3['SIMPLE'] == hdr4['SIMPLE'] == True
+        assert hdr3['BITPIX'] == hdr4['BITPIX'] == 16
+        assert hdr3['NAXIS'] == hdr4['NAXIS'] == 2
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
