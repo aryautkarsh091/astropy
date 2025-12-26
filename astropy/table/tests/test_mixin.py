@@ -4,6 +4,7 @@
 
 import copy
 import pickle
+import warnings
 from io import StringIO
 
 import pytest
@@ -712,9 +713,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # Expect FutureWarning for structured arrays a, b, c
+    with pytest.warns(FutureWarning, match='structured arrays will be added as Column'):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match='structured arrays will be added as Column'):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match='structured arrays will be added as Column'):
+        t['c'] = c
+    # d is already a NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +763,38 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that a FutureWarning is raised when adding structured arrays to tables
+    without wrapping them in a Column.
+    """
+    # Create a structured array
+    struct_arr = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test that adding structured array directly raises FutureWarning
+    with pytest.warns(FutureWarning, match='structured arrays will be added as Column'):
+        t = Table([struct_arr], names=['data'])
+
+    # Verify it's still added as NdarrayMixin (current behavior)
+    assert isinstance(t['data'], NdarrayMixin)
+
+    # Test that wrapping in Column does NOT raise warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # Turn warnings into errors
+        t2 = Table([Column(struct_arr, name='data')])
+
+    # Verify it's added as Column
+    assert isinstance(t2['data'], Column)
+
+    # Test that already-wrapped NdarrayMixin does NOT raise warning
+    ndarr_mixin = struct_arr.view(NdarrayMixin)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # Turn warnings into errors
+        t3 = Table([ndarr_mixin], names=['data'])
+
+    assert isinstance(t3['data'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
