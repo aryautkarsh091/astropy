@@ -899,3 +899,73 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test world_to_pixel on a sliced WCS where dimensions are coupled via PC matrix.
+
+    Regression test for inconsistent behavior when dimensions are coupled.
+    The issue was that world_to_pixel would use a placeholder value (1.0) for
+    dropped world dimensions, which caused incorrect results when the dropped
+    dimension affects the kept dimensions through the PC matrix.
+    """
+    # Create a 3D WCS with coupled spatial and spectral dimensions
+    nx = 100
+    ny = 25
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+
+    fits_wcs = WCS(header=wcs_header)
+
+    # Verify that dimensions are coupled
+    assert fits_wcs.axis_correlation_matrix[0, 0]
+    assert fits_wcs.axis_correlation_matrix[0, 1]
+    assert fits_wcs.axis_correlation_matrix[0, 2]
+    assert fits_wcs.axis_correlation_matrix[1, 0]
+    assert fits_wcs.axis_correlation_matrix[1, 1]
+    assert fits_wcs.axis_correlation_matrix[1, 2]
+
+    # Test world_to_pixel on full WCS
+    result_full = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05e-10)
+    expected_x = 49.5
+    expected_y = 12.0
+    expected_z = 0.0
+    assert_allclose(result_full[0], expected_x, rtol=1e-7)
+    assert_allclose(result_full[1], expected_y, rtol=1e-7)
+    assert_allclose(result_full[2], expected_z, atol=1e-10)
+
+    # Create sliced WCS at wavelength pixel 0
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # Test world_to_pixel on sliced WCS - this should give the same x,y pixels
+    result_sliced = ll_sliced_wcs.world_to_pixel_values(0.0, 0.0)
+    assert_allclose(result_sliced[0], expected_x, rtol=1e-7)
+    assert_allclose(result_sliced[1], expected_y, rtol=1e-7)
+
+    # Verify pixel_to_world still works correctly
+    world_coords = ll_sliced_wcs.pixel_to_world_values(expected_x, expected_y)
+    assert_allclose(world_coords[0], 0.0, atol=1e-10)
+    assert_allclose(world_coords[1], 0.0, atol=1e-10)

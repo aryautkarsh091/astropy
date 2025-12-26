@@ -153,12 +153,29 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
             raise ValueError("Cannot slice WCS: the resulting WCS should have "
                              "at least one pixel and one world dimension.")
 
+    def _compute_world_coords_for_sliced_pixels(self):
+        """
+        Compute world coordinates for all dimensions at the sliced pixel positions.
+
+        This returns the world coordinates corresponding to the pixel positions
+        specified by the slice. For kept pixel dimensions, we use pixel position 0
+        as a reference (the actual value doesn't matter for dropped world dimensions
+        if they're uncorrelated with kept pixels). For sliced pixel dimensions, we
+        use the sliced pixel index.
+
+        Returns
+        -------
+        world_coords : tuple
+            World coordinates for all world dimensions at the sliced pixel positions.
+        """
+        return self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+
     @lazyproperty
     def dropped_world_dimensions(self):
         """
         Information describing the dropped world dimensions.
         """
-        world_coords = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+        world_coords = self._compute_world_coords_for_sliced_pixels()
         dropped_info = defaultdict(list)
 
         for i in range(self._wcs.world_n_dim):
@@ -244,6 +261,10 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # Compute world coordinates for dropped dimensions at the sliced pixel positions
+        world_coords_for_sliced = self._compute_world_coords_for_sliced_pixels()
+
         world_arrays_new = []
         iworld_curr = -1
         for iworld in range(self._wcs.world_n_dim):
@@ -251,7 +272,9 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the actual world coordinate value at the sliced pixel position
+                # instead of a placeholder value
+                world_arrays_new.append(world_coords_for_sliced[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
