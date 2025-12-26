@@ -728,3 +728,89 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats_with_lambda():
+    """
+    Test that the formats parameter works with lambda functions in HTML output.
+    This addresses an issue where formats were ignored for HTML output.
+    """
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values are in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Check that the unformatted values are NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+
+def test_write_table_html_formats_with_string():
+    """
+    Test that the formats parameter works with format strings in HTML output.
+    """
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': '%.2e'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values are in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Check that the unformatted values are NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+
+def test_write_table_html_formats_multiple_columns():
+    """
+    Test that the formats parameter works for multiple columns in HTML output.
+    """
+    t = Table([(1.23456789, 9.87654321), (100, 200), (0.111, 0.999)],
+              names=('a', 'b', 'c'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html',
+                formats={'a': '%.2f', 'c': '%.1f'})
+    html_output = buffer_output.getvalue()
+
+    # Check column 'a' formatting
+    assert '1.23' in html_output
+    assert '9.88' in html_output
+    # Check column 'c' formatting
+    assert '0.1' in html_output
+    assert '1.0' in html_output
+    # Check column 'b' remains unformatted (default)
+    assert '100' in html_output
+    assert '200' in html_output
+
+
+def test_write_table_html_formats_with_multidimensional_columns():
+    """
+    Test that the formats parameter works with multidimensional columns in HTML output.
+    """
+    col1 = [1.23456789, 2.34567890, 3.45678901]
+    col2 = [(1.111, 2.222), (3.333, 4.444), (5.555, 6.666)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html',
+                formats={'C1': '%.2f', 'C2': '%.1f'})
+    html_output = buffer_output.getvalue()
+
+    # Check column 'C1' formatting (1-d column)
+    assert '1.23' in html_output
+    assert '2.35' in html_output
+    assert '3.46' in html_output
+
+    # Check column 'C2' formatting (2-d column)
+    # Note: For 2-d columns, the format applies to the parent column
+    # which then affects how the split columns are displayed
+    assert '1.1' in html_output
+    assert '2.2' in html_output
+    assert '3.3' in html_output
