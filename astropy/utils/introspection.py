@@ -88,6 +88,138 @@ def resolve_name(name, *additional_parts):
     return ret
 
 
+def _compare_version(v1, op, v2):
+    """
+    Compare two version strings using LooseVersion, with a fallback for
+    comparison errors.
+
+    Parameters
+    ----------
+    v1 : str
+        First version string to compare
+    op : str
+        Comparison operator: '>', '>='
+    v2 : str
+        Second version string to compare
+
+    Returns
+    -------
+    bool
+        Result of the comparison
+
+    Notes
+    -----
+    LooseVersion fails when comparing versions with mixed int/str components
+    (e.g., '1.14.3' vs '1.14dev'). This is a known issue in the Python stdlib:
+    https://bugs.python.org/issue30272
+
+    Additionally, LooseVersion incorrectly treats pre-release versions as
+    greater than release versions (e.g., '1.14' < '1.14dev'), which is
+    contrary to standard versioning semantics.
+
+    When LooseVersion fails or when dealing with pre-release versions, we
+    implement a custom comparison that handles mixed types and treats
+    pre-release tags (dev, rc, alpha, beta) as less than release versions.
+    """
+    import re
+
+    # Check if either version contains a pre-release tag
+    pre_release_pattern = r'(dev|rc|alpha|beta|a|b)'
+    has_pre_release = (re.search(pre_release_pattern, str(v1), re.IGNORECASE) or
+                       re.search(pre_release_pattern, str(v2), re.IGNORECASE))
+
+    # If no pre-release tags, try LooseVersion first
+    # However, LooseVersion has bugs with trailing zeros (e.g., 1.0 vs 1.0.0)
+    # so we need to be careful
+    if not has_pre_release:
+        try:
+            lv1 = LooseVersion(v1)
+            lv2 = LooseVersion(v2)
+
+            # Check if versions differ only in trailing zeros
+            # LooseVersion incorrectly treats these as different
+            # (e.g., [1, 0] < [1, 0, 0])
+            v1_normalized = lv1.version[:]
+            v2_normalized = lv2.version[:]
+            # Remove trailing zeros
+            while len(v1_normalized) > 1 and v1_normalized[-1] == 0:
+                v1_normalized.pop()
+            while len(v2_normalized) > 1 and v2_normalized[-1] == 0:
+                v2_normalized.pop()
+
+            # If normalized versions are equal, handle appropriately
+            if v1_normalized == v2_normalized:
+                return op == '>='
+
+            if op == '>=':
+                return lv1 >= lv2
+            else:  # op == '>'
+                return lv1 > lv2
+        except TypeError:
+            pass  # Fall through to custom comparison
+
+    # Use custom comparison for pre-release versions or when LooseVersion fails
+    def parse_version_parts(version_str):
+        """Parse a version string into a list of comparable parts."""
+        parts = []
+        # Split on dots and dashes, but keep the delimiters' semantics
+        for part in re.split(r'[.\-_]', str(version_str)):
+            # Try to extract numeric prefix and string suffix
+            match = re.match(r'^(\d+)(.*)$', part)
+            if match:
+                num, suffix = match.groups()
+                parts.append((int(num), suffix.lower()))
+            else:
+                # Pure string part - treat as (0, part) for sorting
+                parts.append((0, part.lower()))
+        return parts
+
+    parts1 = parse_version_parts(v1)
+    parts2 = parse_version_parts(v2)
+
+    # Normalize: remove trailing (0, '') parts for proper comparison
+    # This ensures 1.0 and 1.0.0 are treated as equal
+    while len(parts1) > 1 and parts1[-1] == (0, ''):
+        parts1.pop()
+    while len(parts2) > 1 and parts2[-1] == (0, ''):
+        parts2.pop()
+
+    # Compare parts pairwise
+    for i in range(max(len(parts1), len(parts2))):
+        # Get parts or use default (0, '') for missing parts
+        p1 = parts1[i] if i < len(parts1) else (0, '')
+        p2 = parts2[i] if i < len(parts2) else (0, '')
+
+        num1, str1 = p1
+        num2, str2 = p2
+
+        # Compare numeric parts first
+        if num1 != num2:
+            if op == '>=':
+                return num1 >= num2
+            else:
+                return num1 > num2
+
+        # If numeric parts are equal, compare string parts
+        # Empty string (release) > non-empty string (pre-release like 'dev', 'rc')
+        if str1 != str2:
+            # Both have strings: compare lexicographically
+            if str1 and str2:
+                if op == '>=':
+                    return str1 >= str2
+                else:
+                    return str1 > str2
+            # One is empty (release), one has string (pre-release)
+            # Release versions are greater than pre-release
+            if op == '>=':
+                return not bool(str1)  # str1 is empty (release) >= str2 with suffix
+            else:
+                return not bool(str1) and bool(str2)  # str1 is empty and str2 is not
+
+    # All parts are equal
+    return op == '>='
+
+
 def minversion(module, version, inclusive=True, version_path='__version__'):
     """
     Returns `True` if the specified Python module satisfies a minimum version
@@ -139,10 +271,8 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    op = '>=' if inclusive else '>'
+    return _compare_version(have_version, op, version)
 
 
 def find_current_module(depth=1, finddiff=False):
