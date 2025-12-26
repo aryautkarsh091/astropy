@@ -1299,13 +1299,40 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try the default string representation from Python
+    # This often gives a shorter, more readable representation
+    value_str = str(value)
+
+    # Normalize the format (lowercase 'e' -> uppercase 'E')
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Ensure decimal point for non-scientific notation floats
+    if "." not in value_str and "E" not in value_str:
+        value_str += ".0"
+
+    # Normalize exponent padding for scientific notation
+    if "E" in value_str:
+        # On some Windows builds of Python (and possibly other platforms?) the
+        # exponent is zero-padded out to, it seems, three digits.  Normalize
+        # the format to pad only to two digits.
+        significand, exponent = value_str.split("E")
+        if exponent[0] in ("+", "-"):
+            sign = exponent[0]
+            exponent = exponent[1:]
+        else:
+            sign = ""
+        value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+    # If the string fits within 20 characters, use it
+    if len(value_str) <= 20:
+        return value_str
+
+    # If str() doesn't work, fall back to .16G formatting
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
     elif "E" in value_str:
-        # On some Windows builds of Python (and possibly other platforms?) the
-        # exponent is zero-padded out to, it seems, three digits.  Normalize
-        # the format to pad only to two digits.
         significand, exponent = value_str.split("E")
         if exponent[0] in ("+", "-"):
             sign = exponent[0]

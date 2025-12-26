@@ -147,6 +147,56 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_format_optimization(self):
+        """Test that float formatting uses shortest representation.
+
+        Regression test for https://github.com/astropy/astropy/issues/14228
+        where floats were formatted unnecessarily long, causing comments to be
+        truncated even when a shorter representation was available.
+        """
+        # Test the specific case from the issue
+        # This should NOT truncate the comment since 0.009125 can be represented
+        # in 8 characters instead of 20
+        c = fits.Card('HIERARCH ESO IFM CL RADIUS', 0.009125,
+                      '[m] radius arround actuator to avoid')
+        card_str = str(c)
+        # The value should be formatted as 0.009125, not 0.009124999999999999
+        assert '0.009125' in card_str, f"Expected '0.009125' in card: {card_str}"
+        # The comment should NOT be truncated
+        assert '[m] radius arround actuator to avoid' in card_str, (
+            f"Comment was truncated in card: {card_str}"
+        )
+        # Verify the card fits in 80 characters without warning
+        assert len(card_str) == 80, f"Card should be exactly 80 chars: {len(card_str)}"
+
+        # Test various float values to ensure they're formatted optimally
+        test_cases = [
+            (1.5, '1.5'),
+            (0.1, '0.1'),
+            (0.009125, '0.009125'),
+            # Scientific notation should still work
+            (1.23e-10, '1.23E-10'),
+            (1.23e10, '12300000000.0'),
+        ]
+
+        for value, expected in test_cases:
+            c = fits.Card('TEST', value)
+            card_str = str(c)
+            # Check that the expected representation is in the card
+            assert expected in card_str, (
+                f"Expected '{expected}' in card for value {value}, "
+                f"but got: {card_str}"
+            )
+
+        # Test that HIERARCH cards benefit from shorter float representations
+        # Create a card that would exceed 80 chars with old formatting
+        c = fits.Card('HIERARCH LONG KEYWORD NAME', 0.009125,
+                      'This is a long comment')
+        card_str = str(c)
+        assert '0.009125' in card_str
+        assert 'This is a long comment' in card_str
+        assert len(card_str) == 80
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
