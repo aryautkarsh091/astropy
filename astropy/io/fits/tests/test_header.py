@@ -626,6 +626,36 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_double_quotes(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management.
+        When a string value contains escaped quotes ('') and is long enough to
+        require CONTINUE cards, the quotes must not be split in the middle of
+        an escape sequence.
+
+        See: https://github.com/astropy/astropy/issues/[number]
+        """
+        # Test case 1: double quotes at the end
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 2: double quotes in the middle
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test case 3: multiple double quotes
+        card1 = fits.Card('TEST', "x" * 60 + "''" + "y" * 10 + "''" + "z" * 5)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
