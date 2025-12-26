@@ -1002,3 +1002,60 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_empty_args():
+    """
+    Regression test for issue where identify_format with empty args tuple
+    caused IndexError in is_fits function.
+
+    This test ensures that is_fits handles the case when args is empty
+    and filepath doesn't have a FITS extension.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # Should not identify as FITS format
+    assert "fits" not in formats
+
+    # Test with FITS extension - should identify correctly
+    formats = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in formats
+
+
+def test_is_fits_empty_args():
+    """
+    Regression test for IndexError when is_fits is called with empty args.
+
+    This occurred when identify_format was used with a filepath that doesn't
+    have a FITS extension and empty args tuple. The is_fits function tried
+    to access args[0] without checking if args was empty.
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test with non-FITS filepath and empty args (the problematic case)
+    result = is_fits("write", "bububu.ecsv", None)
+    assert result is False
+
+    # Test with FITS filepath and empty args
+    result = is_fits("write", "test.fits", None)
+    assert result is True
+
+    # Test with various FITS extensions
+    for ext in [".fits", ".fits.gz", ".fit", ".fit.gz", ".fts", ".fts.gz"]:
+        result = is_fits("write", f"test{ext}", None)
+        assert result is True
+
+    # Test with HDUList in args
+    hdulist = HDUList([PrimaryHDU()])
+    result = is_fits("write", None, None, hdulist)
+    assert result is True
+
+    # Test with non-FITS object in args
+    result = is_fits("write", None, None, "not a fits object")
+    assert result is False
+
+    # Test with all None/empty
+    result = is_fits("write", None, None)
+    assert result is False

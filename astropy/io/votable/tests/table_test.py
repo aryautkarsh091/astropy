@@ -474,3 +474,43 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_votable_empty_args():
+    """
+    Regression test for issue where identify_format with empty args tuple
+    caused IndexError in is_votable function.
+
+    This test ensures that is_votable handles the case when args is empty
+    and neither fileobj nor filepath can identify the format.
+    """
+    from astropy.io.registry import identify_format
+    from astropy.table import Table
+
+    # This should not raise IndexError - origin is 'read' but args is empty
+    formats = identify_format("read", Table, None, None, [], {})
+    # Should not identify as votable format
+    assert "votable" not in formats
+
+
+def test_is_votable_connect_empty_args():
+    """
+    Regression test for IndexError when is_votable (connect) is called with empty args.
+
+    This occurred when identify_format was used with origin='read' but
+    neither fileobj nor filepath were provided, and args was an empty tuple.
+    The is_votable function tried to access args[0] without checking if args was empty.
+    """
+    from astropy.io.votable.connect import is_votable
+
+    # Test with origin='read' and empty args (the problematic case)
+    result = is_votable("read", None, None)
+    assert result is False
+
+    # Test with origin='write' (always returns False)
+    result = is_votable("write", None, None)
+    assert result is False
+
+    # Test with origin='read' and all None/empty
+    result = is_votable("read", None, None)
+    assert result is False
