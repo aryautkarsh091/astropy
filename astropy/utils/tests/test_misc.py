@@ -89,6 +89,106 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring"
+            return 42
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            return 84
+
+    if Base.my_property.__doc__ is not None:
+        assert Subclass.my_property.__doc__ == "Property docstring"
+
+
+def test_inherit_docstrings_for_classmethod():
+    """Test that InheritDocstrings works with classmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def my_classmethod(cls):
+            "Classmethod docstring"
+            pass
+
+    class Subclass(Base):
+        @classmethod
+        def my_classmethod(cls):
+            pass
+
+    if Base.my_classmethod.__doc__ is not None:
+        assert Subclass.my_classmethod.__doc__ == "Classmethod docstring"
+
+
+def test_inherit_docstrings_for_staticmethod():
+    """Test that InheritDocstrings works with staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def my_staticmethod():
+            "Staticmethod docstring"
+            pass
+
+    class Subclass(Base):
+        @staticmethod
+        def my_staticmethod():
+            pass
+
+    if Base.my_staticmethod.__doc__ is not None:
+        assert Subclass.my_staticmethod.__doc__ == "Staticmethod docstring"
+
+
+def test_inherit_docstrings_for_multiple_types():
+    """Test that InheritDocstrings works with multiple descriptor types."""
+    class Base(metaclass=misc.InheritDocstrings):
+        def method(self):
+            "Method docstring"
+            pass
+
+        @property
+        def my_property(self):
+            "Property docstring"
+            return 42
+
+        @classmethod
+        def my_classmethod(cls):
+            "Classmethod docstring"
+            pass
+
+        @staticmethod
+        def my_staticmethod():
+            "Staticmethod docstring"
+            pass
+
+    class Subclass(Base):
+        def method(self):
+            pass
+
+        @property
+        def my_property(self):
+            return 84
+
+        @classmethod
+        def my_classmethod(cls):
+            pass
+
+        @staticmethod
+        def my_staticmethod():
+            pass
+
+    # Test all types inherit docstrings correctly
+    if Base.method.__doc__ is not None:
+        assert Subclass.method.__doc__ == "Method docstring"
+    if Base.my_property.__doc__ is not None:
+        assert Subclass.my_property.__doc__ == "Property docstring"
+    if Base.my_classmethod.__doc__ is not None:
+        assert Subclass.my_classmethod.__doc__ == "Classmethod docstring"
+    if Base.my_staticmethod.__doc__ is not None:
+        assert Subclass.my_staticmethod.__doc__ == "Staticmethod docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

@@ -500,6 +500,9 @@ class InheritDocstrings(type):
     docstrings filled in from the methods they override in the base
     class.
 
+    This works for regular methods, classmethods, staticmethods, and
+    properties.
+
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
@@ -528,14 +531,22 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
-                for base in cls.__mro__[1:]:
-                    super_method = getattr(base, key, None)
-                    if super_method is not None:
-                        val.__doc__ = super_method.__doc__
-                        break
+            if is_public_member(key):
+                # For classmethod and staticmethod, check the wrapped function's docstring
+                if isinstance(val, (classmethod, staticmethod)):
+                    if val.__func__.__doc__ is None:
+                        for base in cls.__mro__[1:]:
+                            super_method = getattr(base, key, None)
+                            if super_method is not None and super_method.__doc__ is not None:
+                                val.__func__.__doc__ = super_method.__doc__
+                                break
+                # For properties and functions, check their docstring directly
+                elif (inspect.isfunction(val) or isinstance(val, property)) and val.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None and super_method.__doc__ is not None:
+                            val.__doc__ = super_method.__doc__
+                            break
 
         super().__init__(name, bases, dct)
 
