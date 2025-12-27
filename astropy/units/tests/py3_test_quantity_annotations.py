@@ -285,3 +285,31 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_return_annotation_none():
+    src = """
+    class PoC(object):
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    poc = PoC(1.*u.V)
+    assert isinstance(poc.voltage, u.Quantity)
+    assert poc.voltage.unit is u.V
+    """
+    return src
+
+
+@py3only
+def test_function_return_annotation_none():
+    src = """
+    @u.quantity_input
+    def myfunc(solarx: u.arcsec) -> None:
+        pass
+
+    result = myfunc(1*u.arcsec)
+    assert result is None
+    """
+    return src
