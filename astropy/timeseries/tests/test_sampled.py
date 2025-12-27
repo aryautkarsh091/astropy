@@ -396,6 +396,32 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    # Test that when a required column is removed, the error message
+    # clearly indicates which column is missing (issue reported in GitHub)
+
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Test removing a single required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'flux' is missing")
+
+    # Test removing multiple required columns at once
+    ts_multi = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7], 'error': [0.1, 0.1, 0.1]})
+    ts_multi._required_columns = ['time', 'flux', 'error']
+
+    with pytest.raises(ValueError) as exc:
+        ts_multi.copy().remove_columns(['flux', 'error'])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required columns ['flux', 'error'] are missing")
+
+    # Test keep_columns that excludes required columns
+    with pytest.raises(ValueError) as exc:
+        ts_multi.copy().keep_columns(['time'])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required columns ['flux', 'error'] are missing")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
