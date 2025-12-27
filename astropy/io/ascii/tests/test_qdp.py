@@ -245,3 +245,48 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    example_qdp_lowercase = """
+    read serr 1 2
+    1 0.5 1 0.5
+    2 0.6 2 0.6
+    """
+
+    path = tmp_path / "test_lowercase.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp_lowercase, file=fp)
+
+    table = _read_table_qdp(str(path), names=["col1", "col2"])
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert len(table) == 2
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_err"], [0.5, 0.6])
+
+    # Test mixed case commands
+    example_qdp_mixed = """
+    Read Terr 1
+    Read Serr 2
+    1 0.5 0.4 2 0.3
+    2 0.6 0.5 3 0.4
+    """
+
+    path2 = tmp_path / "test_mixed.qdp"
+    with open(path2, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table2 = _read_table_qdp(str(path2), names=["col1", "col2"])
+    assert "col1" in table2.colnames
+    assert "col1_perr" in table2.colnames
+    assert "col1_nerr" in table2.colnames
+    assert "col2" in table2.colnames
+    assert "col2_err" in table2.colnames
+    assert len(table2) == 2
+    assert np.allclose(table2["col1"], [1, 2])
+    assert np.allclose(table2["col1_perr"], [0.5, 0.6])
