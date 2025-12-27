@@ -871,7 +871,9 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Re-escape single quotes in the joined value before wrapping in quotes
+                joined_value = ''.join(values).replace("'", "''")
+                valuecomment = f"'{joined_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:
@@ -1041,6 +1043,60 @@ class Card(_Verify):
                 output = output[: Card.length]
         return output
 
+    def _fix_quote_boundaries(self, words, value_length=67):
+        """
+        Fix word boundaries to avoid breaking escaped single quotes.
+
+        When a string is split for CONTINUE cards, we must ensure that
+        escaped single quotes (represented as ``''``) are not broken across
+        the split. If a word ends with an odd number of single quotes, it
+        means we've split an escaped quote pair, so we need to adjust the
+        split boundary.
+
+        Parameters
+        ----------
+        words : list of str
+            List of word segments from _words_group
+        value_length : int, optional
+            Maximum length for a word segment (default: 67)
+
+        Returns
+        -------
+        list of str
+            Fixed list of word segments with proper quote boundaries
+        """
+        if len(words) <= 1:
+            return words
+
+        fixed_words = []
+        for idx, word in enumerate(words):
+            if idx == 0:
+                fixed_words.append(word)
+                continue
+
+            # Count trailing single quotes in the previous word
+            prev_word = fixed_words[-1]
+            trailing_quotes = len(prev_word) - len(prev_word.rstrip("'"))
+
+            # If odd number of trailing quotes, we broke an escaped pair
+            if trailing_quotes % 2 == 1 and word.startswith("'"):
+                # We need to move the last quote from prev_word to current word
+                # But check if this would make current word too long
+                if len(word) + 1 > value_length:
+                    # Current word would become too long, so we need to
+                    # move one character from current word back to prev_word
+                    # to make room for the quote
+                    fixed_words[-1] = prev_word[:-1] + word[0]
+                    word = "'" + word[1:]
+                else:
+                    # Simply move the quote
+                    fixed_words[-1] = prev_word[:-1]
+                    word = "'" + word
+
+            fixed_words.append(word)
+
+        return fixed_words
+
     def _format_long_image(self):
         """
         Break up long string value/comment into ``CONTINUE`` cards.
@@ -1059,6 +1115,8 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+        # Fix word boundaries to avoid breaking escaped single quotes
+        words = self._fix_quote_boundaries(words)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
