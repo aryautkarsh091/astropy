@@ -474,3 +474,21 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_with_non_votable_file():
+    """
+    Test that identify_format doesn't raise IndexError for non-VOTable files.
+
+    Regression test for https://github.com/astropy/astropy/issues/14182
+    This tests the fix for the is_votable identifier function which was trying
+    to access args[0] when args was an empty tuple.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError for read operations
+    formats = identify_format("read", Table, "bububu.ecsv", None, [], {})
+
+    # The file doesn't have VOTable content and no args were provided,
+    # so "votable" should not be in the list of identified formats
+    assert "votable" not in formats
