@@ -2329,6 +2329,86 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts bytes (Python 3)."""
+        # Test with a simple boolean card as bytes
+        card_bytes = b'SIMPLE  =                    T / file does conform to FITS standard'
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+        assert 'FITS standard' in card.comment
+
+        # Test with a string value card as bytes
+        card_bytes = b"AUTHOR  = 'Jane Doe'           / Author of the data"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'AUTHOR'
+        assert card.value == 'Jane Doe'
+
+        # Test with a numeric card as bytes
+        card_bytes = b'NAXIS   =                    2 / number of data axes'
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'NAXIS'
+        assert card.value == 2
+
+        # Test with a commentary card as bytes
+        card_bytes = b'HISTORY This is a history entry'
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'HISTORY'
+        assert 'history entry' in card.value
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts bytes (Python 3)."""
+        # Create a simple header as bytes (80 chars per card)
+        header_bytes = (
+            b'SIMPLE  =                    T / file does conform to FITS standard             '
+            b'BITPIX  =                    8 / number of bits per data pixel                  '
+            b'NAXIS   =                    2 / number of data axes                            '
+            b'NAXIS1  =                  100 / length of data axis 1                          '
+            b'NAXIS2  =                  200 / length of data axis 2                          '
+            b'END                                                                             '
+        )
+
+        header = fits.Header.fromstring(header_bytes)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 2
+        assert header['NAXIS1'] == 100
+        assert header['NAXIS2'] == 200
+        assert len(header) == 5
+
+    def test_header_fromstring_with_bytes_and_separator(self):
+        """Test that Header.fromstring accepts bytes with newline separator."""
+        # Create a header with newline separators as bytes
+        header_bytes = b"SIMPLE  = T\nBITPIX  = 16\nNAXIS   = 0\n"
+
+        header = fits.Header.fromstring(header_bytes, sep='\n')
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+        assert header['NAXIS'] == 0
+
+    def test_card_fromstring_str_still_works(self):
+        """Test that Card.fromstring still accepts strings (backward compatibility)."""
+        # This ensures we didn't break existing functionality
+        card_str = 'SIMPLE  =                    T / file does conform to FITS standard'
+        card = fits.Card.fromstring(card_str)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+
+    def test_header_fromstring_str_still_works(self):
+        """Test that Header.fromstring still accepts strings (backward compatibility)."""
+        # This ensures we didn't break existing functionality
+        header_str = (
+            'SIMPLE  =                    T / file does conform to FITS standard             '
+            'BITPIX  =                    8 / number of bits per data pixel                  '
+            'NAXIS   =                    0 / number of data axes                            '
+            'END                                                                             '
+        )
+
+        header = fits.Header.fromstring(header_str)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
