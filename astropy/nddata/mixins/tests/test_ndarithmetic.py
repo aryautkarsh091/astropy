@@ -1310,3 +1310,49 @@ def test_raise_method_not_supported():
     # raise error for unsupported propagation operations:
     with pytest.raises(ValueError):
         ndd1.uncertainty.propagate(np.mod, ndd2, result, correlation)
+
+
+def test_arithmetic_mask_propagation_with_scalar():
+    """
+    Test for issue where mask propagation fails when one operand does not
+    have a mask, particularly when using bitwise operations like np.bitwise_or.
+
+    Regression test for GitHub issue about NDDataRef mask propagation in v5.3.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 2: multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 3: multiply mask by constant (mask * no mask)
+    # This was failing in v5.3 with TypeError: unsupported operand type(s) for |: 'int' and 'NoneType'
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 4: multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask | mask)
+
+    # Test 5: multiply mask by no mask (mask * no mask)
+    # This was also failing in v5.3
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 6: Test with other operations too
+    result = nref_mask.add(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.subtract(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.divide(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
