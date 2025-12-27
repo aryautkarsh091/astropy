@@ -185,3 +185,70 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({'wave': [350, 950] * u.nm, 'response': [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    expected = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_rst_read_with_header_rows():
+    """Test reading RST table with multiple header rows"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
+
+
+def test_rst_header_rows_round_trip():
+    """Test that RST format with header_rows can be written and read back"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a table with units and other metadata
+    tbl = QTable({
+        'a': [1, 2, 3] * u.m,
+        'b': [4.0, 5.0, 6.0] * u.s,
+        'c': ['x', 'y', 'z']
+    })
+
+    # Write with multiple header rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Read it back
+    dat = ascii.read(out.getvalue(), format="ascii.rst", header_rows=["name", "unit"])
+
+    # Verify the data
+    assert_equal(dat.colnames, ["a", "b", "c"])
+    assert_equal(dat["a"].unit.to_string(), "m")
+    assert_equal(dat["b"].unit.to_string(), "s")
+    assert_equal(list(dat["a"]), [1, 2, 3])
+    assert_almost_equal(list(dat["b"]), [4.0, 5.0, 6.0])
