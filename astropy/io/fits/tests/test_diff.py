@@ -923,3 +923,71 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables_with_q_format(tmp_path):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    Test that VLA columns with Q format (64-bit VLA descriptors) are correctly
+    compared. Previously, only P format was checked, causing Q format VLAs to
+    fall through to the regular np.where comparison, which raises errors for
+    object arrays containing nested arrays.
+
+    This ensures that comparing a file with Q format VLAs to itself reports
+    no differences.
+    """
+    from astropy.io.fits import Column, BinTableHDU, FITSDiff
+
+    path1 = tmp_path / "test_vla_q.fits"
+
+    # Create a table with a Q format VLA column
+    # Q format is for 64-bit VLA descriptors, D is for double precision floats
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Test 1: Compare file to itself
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "File should be identical to itself"
+
+    # Test 2: Compare two separate opens of the same file
+    import astropy.io.fits as fits
+    with fits.open(path1) as hdul1:
+        with fits.open(path1) as hdul2:
+            diff = FITSDiff(hdul1, hdul2)
+            assert diff.identical, "HDULists from same file should be identical"
+
+    # Test 3: Verify the column format contains 'Q'
+    with fits.open(path1) as hdul:
+        assert 'Q' in hdul[1].columns[0].format
+
+    # Test 4: Create a second file with different VLA data and verify differences are detected
+    path2 = tmp_path / "test_vla_q_different.fits"
+    col2 = Column('a', format='QD', array=[[1], [0, 0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Files with different VLA data should not be identical"
+    assert len(diff.diff_hdus) > 0, "Differences should be detected"
+
+
+def test_identical_vla_tables_with_p_format(tmp_path):
+    """
+    Test that VLA columns with P format continue to work correctly.
+    This ensures the fix for Q format doesn't break P format handling.
+    """
+    from astropy.io.fits import Column, BinTableHDU, FITSDiff
+
+    path1 = tmp_path / "test_vla_p.fits"
+
+    # Create a table with a P format VLA column
+    # P format is for 32-bit VLA descriptors, I is for 32-bit integers
+    col = Column('a', format='PI', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Compare file to itself
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "File with P format VLA should be identical to itself"
