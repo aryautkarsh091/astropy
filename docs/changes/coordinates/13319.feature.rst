@@ -1,0 +1,5 @@
+Added direct ITRS<->AltAz and ITRS<->HADec transformations that stay within the
+ITRS frame and avoid geocentric vs topocentric aberration issues. These new
+transformations treat ITRS coordinates as time-invariant and tied to the rotating
+Earth reference frame, making them more appropriate for observing satellites,
+aircraft, and other nearby objects.
