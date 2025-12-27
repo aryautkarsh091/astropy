@@ -730,6 +730,11 @@ def test_compare_with_none():
     assert not (u.m == None)  # nopep8
     assert u.m != None  # nopep8
 
+    # Also test with UnrecognizedUnit
+    x = u.Unit('asdf', parse_strict='silent')
+    assert not (x == None)  # nopep8
+    assert x != None  # nopep8
+
 
 def test_validate_power_detect_fraction():
     frac = utils.validate_power(1.1666666666666665)
