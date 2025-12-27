@@ -34,6 +34,16 @@ from .sky_coordinate_parsers import (
 __all__ = ["SkyCoord", "SkyCoordInfo"]
 
 
+class _SkyCoordAttributeError(AttributeError):
+    """
+    Internal exception to distinguish between AttributeErrors raised by
+    SkyCoord.__getattr__ from those raised by user code (e.g., in properties
+    of subclasses). This allows us to preserve the correct error messages when
+    properties in subclasses try to access non-existent attributes.
+    """
+    pass
+
+
 class SkyCoordInfo(MixinInfo):
     """
     Container for meta information like name, description, format.  This is
@@ -871,6 +881,33 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # Before doing our custom attribute handling, check if this attribute
+        # is defined in the class itself (as a descriptor like a property or method).
+        # If it is, then __getattr__ was likely called because that descriptor
+        # raised an AttributeError. We need to let that original error propagate
+        # rather than masking it with our own generic error message.
+        #
+        # We check all classes in the MRO to see if attr is a class attribute.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # The attribute exists in a class. This means accessing it raised
+                # an AttributeError. We'll try calling the descriptor again using
+                # object.__getattribute__ which bypasses this __getattr__.
+                # If it raises _SkyCoordAttributeError, that's from our own
+                # __getattr__ and we re-raise it. If it raises a regular
+                # AttributeError, that's the real error from the descriptor
+                # and we let it propagate as-is (with the correct attribute name).
+                try:
+                    return object.__getattribute__(self, attr)
+                except _SkyCoordAttributeError:
+                    # This is from our own __getattr__, re-raise it
+                    raise
+                except AttributeError:
+                    # This is the real error from the descriptor (e.g., a property
+                    # trying to access a non-existent attribute). Propagate it
+                    # with its original message.
+                    raise
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
@@ -894,8 +931,9 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
-        raise AttributeError(
+        # Fail - use _SkyCoordAttributeError so we can distinguish it from
+        # AttributeErrors raised by user code in subclass properties/methods.
+        raise _SkyCoordAttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
 
