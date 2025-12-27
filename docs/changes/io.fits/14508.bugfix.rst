@@ -1,0 +1,4 @@
+``io.fits.Card`` now uses shorter string representations for float values when
+possible, preventing unnecessary comment truncation. Float values like ``0.009125``
+are now formatted as ``"0.009125"`` instead of ``"0.009124999999999999"``, allowing
+more space for comments in FITS headers.

@@ -3176,3 +3176,43 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_float_card_with_shorter_representation():
+    """
+    Test that float values use shorter string representation when possible.
+    
+    Regression test for https://github.com/astropy/astropy/issues/14508
+    This ensures that FITS cards with float values use the shortest accurate
+    representation, preventing unnecessary comment truncation.
+    """
+    # The main issue: 0.009125 should be formatted as "0.009125" not "0.009124999999999999"
+    c = fits.Card('HIERARCH ESO IFM CL RADIUS', 0.009125, '[m] radius arround actuator to avoid')
+    
+    # Check that the value is correctly stored
+    assert c.value == 0.009125
+    
+    # Check that the comment is preserved (not truncated)
+    assert c.comment == '[m] radius arround actuator to avoid'
+    
+    # Check that the float is formatted using the shorter representation
+    card_str = str(c)
+    assert '0.009125' in card_str, f"Expected '0.009125' in card, got: {card_str}"
+    assert '0.009124999999999999' not in card_str, f"Float representation too long in: {card_str}"
+    
+    # Verify the full comment is present (not truncated)
+    assert '[m] radius arround actuator to avoid' in card_str
+    
+    # Test a few more cases to ensure shorter representations are used
+    test_cases = [
+        (1.0, '1.0'),
+        (3.14159, '3.14159'),
+        (0.0001, '0.0001'),
+        (-3.14, '-3.14'),
+    ]
+    
+    for value, expected_str in test_cases:
+        c = fits.Card('TEST', value)
+        card_str = str(c)
+        assert expected_str in card_str, f"Expected '{expected_str}' in card for {value}, got: {card_str}"
+
