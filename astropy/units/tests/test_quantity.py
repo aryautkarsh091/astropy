@@ -138,10 +138,23 @@ class TestQuantityCreation:
         assert q2.value == float(q1.value)
         assert q2.unit == q1.unit
 
-        # but we should preserve float32
+        # but we should preserve float32 and float16
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # Test float16 preservation (scalar and array)
+        q_f16_scalar = np.float16(1) * u.km
+        assert q_f16_scalar.dtype == np.float16
+
+        a_f16 = np.array([1., 2.], dtype=np.float16)
+        q_f16_array = u.Quantity(a_f16, u.m)
+        assert q_f16_array.dtype == np.float16
+
+        # Test float16 through Quantity constructor
+        q_f16_from_quantity = u.Quantity(np.float16(5.5), u.s)
+        assert q_f16_from_quantity.dtype == np.float16
+
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
@@ -149,6 +162,32 @@ class TestQuantityCreation:
 
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
+
+    def test_preserve_float_types(self):
+        """Test that all floating point types are preserved, including float16."""
+        # Test all standard floating point types
+        float_types = [np.float16, np.float32, np.float64]
+
+        # Add float128 if available (platform-dependent)
+        if hasattr(np, 'float128'):
+            float_types.append(np.float128)
+
+        for float_type in float_types:
+            # Test with scalar multiplication
+            q_scalar = float_type(1.5) * u.m
+            assert q_scalar.dtype == float_type, \
+                f"Scalar {float_type.__name__} was converted to {q_scalar.dtype}"
+
+            # Test with array
+            arr = np.array([1.0, 2.0, 3.0], dtype=float_type)
+            q_array = u.Quantity(arr, u.km)
+            assert q_array.dtype == float_type, \
+                f"Array {float_type.__name__} was converted to {q_array.dtype}"
+
+            # Test with Quantity constructor
+            q_constructor = u.Quantity(float_type(2.5), u.s)
+            assert q_constructor.dtype == float_type, \
+                f"Constructor {float_type.__name__} was converted to {q_constructor.dtype}"
 
     def test_copy(self):
 
