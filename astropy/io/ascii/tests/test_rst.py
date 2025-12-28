@@ -185,3 +185,96 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST format with header_rows parameter for units"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    output = out.getvalue()
+
+    # Check that the output has the expected structure with unit row
+    lines = output.splitlines()
+    assert len(lines) >= 5  # separator, name, unit, separator, data rows, separator
+    assert "wave" in lines[1]  # name row
+    assert "response" in lines[1]
+    assert "nm" in lines[2]  # unit row
+    assert "ct" in lines[2]
+    assert "350.0" in output  # data
+    assert "950.0" in output
+
+
+def test_rst_read_write_with_header_rows():
+    """Test that RST can round-trip with header_rows"""
+    tbl = [
+        "===== ======== ===",
+        " wave response foo",
+        "   nm       ct   m",
+        "===== ======== ===",
+        "350.0      0.7   1",
+        "950.0      1.2   2",
+        "===== ======== ===",
+    ]
+    header_rows = ["name", "unit"]
+    dat = ascii.read(tbl, format="ascii.rst", header_rows=header_rows)
+
+    # Check that columns have correct names
+    assert dat.colnames == ["wave", "response", "foo"]
+
+    # Check that units were read
+    assert dat["wave"].unit.to_string() == "nm"
+    assert dat["response"].unit.to_string() == "ct"
+    assert dat["foo"].unit.to_string() == "m"
+
+    # Now write it back
+    out = StringIO()
+    ascii.write(dat, out, format="ascii.rst", header_rows=header_rows)
+    output_lines = out.getvalue().splitlines()
+
+    # Verify the structure
+    assert "wave" in output_lines[1]
+    assert "nm" in output_lines[2]
+    assert "350.0" in output_lines[4] or "350.0" in output_lines[3]
+
+
+def test_rst_header_rows_name_only():
+    """Test that RST still works with default single header row"""
+    from astropy.table import Table
+
+    tbl = Table({"col1": [1, 2, 3], "col2": [4, 5, 6]})
+    out = StringIO()
+
+    # Default behavior (no header_rows specified)
+    ascii.write(tbl, out, format="ascii.rst")
+    output = out.getvalue()
+    lines = output.splitlines()
+
+    # Should have separator, name, separator, data, separator
+    assert "col1" in lines[1]
+    assert "col2" in lines[1]
+    assert "1" in output
+
+
+def test_rst_multiple_header_rows():
+    """Test RST with multiple header attributes"""
+    tbl = [
+        "===== ======== ===",
+        "int32  float64 str",
+        " wave response foo",
+        "   nm       ct   m",
+        "===== ======== ===",
+        "  350      0.7   a",
+        "  950      1.2   b",
+        "===== ======== ===",
+    ]
+    header_rows = ["dtype", "name", "unit"]
+    dat = ascii.read(tbl, format="ascii.rst", header_rows=header_rows)
+
+    # Check columns
+    assert dat.colnames == ["wave", "response", "foo"]
+    assert dat["wave"].unit.to_string() == "nm"
+    assert dat["response"].unit.to_string() == "ct"
