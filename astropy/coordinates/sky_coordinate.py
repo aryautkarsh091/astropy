@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import threading
 import warnings
 
 import erfa
@@ -32,6 +33,11 @@ from .sky_coordinate_parsers import (
 )
 
 __all__ = ["SkyCoord", "SkyCoordInfo"]
+
+# Thread-local storage for tracking attribute access in __getattr__
+# This is used to provide better error messages when properties access
+# non-existent attributes
+_getattr_tracking = threading.local()
 
 
 class SkyCoordInfo(MixinInfo):
@@ -871,14 +877,45 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # To provide better error messages when a property accesses a non-existent
+        # attribute, we track the chain of attribute lookups. This prevents the
+        # misleading situation where Python reports that a property doesn't exist
+        # when actually the property exists but tried to access a missing attribute.
+        # See https://github.com/astropy/astropy/issues/XXXXX
+
+        # Use thread-local storage to track attribute access chain
+        if not hasattr(_getattr_tracking, "call_chain"):
+            _getattr_tracking.call_chain = []
+
+        # Check if this attribute is defined as a descriptor (like a property) in
+        # any base class. If it is, and we have a previous attribute in the call
+        # chain, it means the descriptor tried to access that previous attribute.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # The attribute exists as a class-level descriptor
+                if _getattr_tracking.call_chain:
+                    # The descriptor tried to access another attribute that doesn't exist
+                    missing_attr = _getattr_tracking.call_chain[0]
+                    _getattr_tracking.call_chain.clear()
+                    raise AttributeError(
+                        f"'{self.__class__.__name__}' object has no attribute "
+                        f"'{missing_attr}'"
+                    )
+                break
+
+        # Add this attribute to the call chain before checking for it
+        _getattr_tracking.call_chain.append(attr)
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
+                _getattr_tracking.call_chain.clear()
                 return self  # Should this be a deepcopy of self?
 
             # Anything in the set of all possible frame_attr_names is handled
             # here. If the attr is relevant for the current frame then delegate
             # to self.frame otherwise get it from self._<attr>.
             if attr in frame_transform_graph.frame_attributes:
+                _getattr_tracking.call_chain.clear()
                 if attr in self.frame.frame_attributes:
                     return getattr(self.frame, attr)
                 else:
@@ -887,14 +924,20 @@ class SkyCoord(ShapedLikeNDArray):
             # Some attributes might not fall in the above category but still
             # are available through self._sky_coord_frame.
             if not attr.startswith("_") and hasattr(self._sky_coord_frame, attr):
+                _getattr_tracking.call_chain.clear()
                 return getattr(self._sky_coord_frame, attr)
 
             # Try to interpret as a new frame for transforming.
             frame_cls = frame_transform_graph.lookup_name(attr)
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
+                _getattr_tracking.call_chain.clear()
                 return self.transform_to(attr)
 
-        # Fail
+        # Fail - DON'T clear the call chain here, because if this error is caught
+        # by a property and __getattr__ is called again for the property name,
+        # we want the call chain to still contain the original attribute.
+        # The call chain will be cleared either when we successfully return a value
+        # or when we detect the property-accessing-missing-attribute case above.
         raise AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
