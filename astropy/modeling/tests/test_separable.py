@@ -112,6 +112,18 @@ def test_cstack():
                               [0, 0, 1]])
                     )
 
+    # Test case with two matrices (regression test for nested compound models)
+    left_matrix = np.array([[1, 1],
+                           [1, 1]])
+    right_matrix = np.array([[1, 0],
+                            [0, 1]])
+    result = _cstack(left_matrix, right_matrix)
+    expected = np.array([[1, 1, 0, 0],
+                        [1, 1, 0, 0],
+                        [0, 0, 1, 0],
+                        [0, 0, 0, 1]])
+    assert_allclose(result, expected)
+
 
 def test_arith_oper():
     # Models as inputs
@@ -148,3 +160,37 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models have the same separability matrix
+    as their expanded equivalents.
+
+    This is a regression test for a bug where nested compound models
+    would incorrectly compute their separability matrix because the
+    _cstack function was setting all values to 1 instead of copying
+    the actual matrix values.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Its separability matrix should be diagonal
+    expected_cm = np.array([[True, False],
+                           [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create an expanded compound model (no nesting)
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create a nested compound model (this was buggy)
+    nested = models.Pix2Sky_TAN() & cm
+
+    # Both should have the same separability matrix
+    expected = np.array([[True,  True,  False, False],
+                        [True,  True,  False, False],
+                        [False, False, True,  False],
+                        [False, False, False, True]])
+
+    assert_allclose(separability_matrix(expanded), expected)
+    assert_allclose(separability_matrix(nested), expected)
