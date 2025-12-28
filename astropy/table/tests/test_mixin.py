@@ -703,6 +703,8 @@ def test_ndarray_mixin():
     view as an NdarrayMixin.  Once added as an NdarrayMixin then all the previous
     tests apply.
     """
+    import warnings
+
     a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
                  dtype='<i4,' + ('|U1'))
     b = np.array([(10, 'aa'), (20, 'bb'), (30, 'cc'), (40, 'dd')],
@@ -712,10 +714,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # Note: Adding structured arrays without wrapping them now raises a FutureWarning,
+    # which we filter here since this test is specifically testing the current behavior.
+    with warnings.catch_warnings():
+        warnings.filterwarnings('ignore', message='.*NdarrayMixin.*', category=FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
+        t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +763,72 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_ndarray_future_warning():
+    """
+    Test that adding a structured ndarray raises a FutureWarning about
+    the behavior changing in version 5.2.
+    """
+    import warnings
+
+    # Test warning when adding during initialization
+    a = np.array([(1, 'a'), (2, 'b')], dtype='<i4,|U1')
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        t = Table([a], names=['a'])
+
+        # Verify warning was raised
+        assert len(w) == 1
+        assert issubclass(w[0].category, FutureWarning)
+        assert 'NdarrayMixin' in str(w[0].message)
+        assert '5.2' in str(w[0].message)
+        assert 'Column' in str(w[0].message)
+
+        # Current behavior should still be NdarrayMixin
+        assert isinstance(t['a'], NdarrayMixin)
+
+    # Test warning when adding via column assignment
+    b = np.array([(10, 'aa'), (20, 'bb')], dtype=[('x', 'i4'), ('y', 'U2')])
+    t = Table()
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        t['b'] = b
+
+        # Verify warning was raised
+        assert len(w) == 1
+        assert issubclass(w[0].category, FutureWarning)
+
+        # Current behavior should still be NdarrayMixin
+        assert isinstance(t['b'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column does NOT raise warning
+    c = np.array([(100, 'x'), (200, 'y')], dtype=[('a', 'i4'), ('b', 'U1')])
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        t = Table([Column(c)], names=['c'])
+
+        # No FutureWarning should be raised
+        future_warnings = [warning for warning in w
+                          if issubclass(warning.category, FutureWarning)]
+        assert len(future_warnings) == 0
+
+        # Column should be a Column type
+        assert isinstance(t['c'], Column)
+
+    # Test that explicitly using NdarrayMixin does NOT raise warning
+    d = np.array([(1, 2), (3, 4)], dtype=[('x', 'i4'), ('y', 'i4')]).view(NdarrayMixin)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        t = Table([d], names=['d'])
+
+        # No FutureWarning should be raised
+        future_warnings = [warning for warning in w
+                          if issubclass(warning.category, FutureWarning)]
+        assert len(future_warnings) == 0
+
+        # Column should be NdarrayMixin
+        assert isinstance(t['d'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
