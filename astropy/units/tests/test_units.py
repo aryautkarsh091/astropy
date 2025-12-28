@@ -198,6 +198,15 @@ def test_unknown_unit3():
         unit5 = u.Unit(None)
 
 
+def test_unrecognized_unit_compare_with_none():
+    # Test that UnrecognizedUnit comparison with None works correctly
+    # and doesn't raise TypeError (regression test for GitHub issue)
+    unit = u.Unit('asdf', parse_strict='silent')
+    assert isinstance(unit, u.UnrecognizedUnit)
+    assert not (unit == None)  # nopep8
+    assert unit != None  # nopep8
+
+
 @raises(TypeError)
 def test_invalid_scale():
     x = ['a', 'b', 'c'] * u.m
