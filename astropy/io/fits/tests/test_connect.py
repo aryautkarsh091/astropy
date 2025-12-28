@@ -8,6 +8,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 from astropy import units as u
 from astropy.io import fits
 from astropy.io.fits import BinTableHDU, HDUList, ImageHDU, PrimaryHDU, table_to_hdu
+from astropy.io.registry import identify_format
 from astropy.io.fits.column import (
     _fortran_to_python_format,
     _parse_tdisp_format,
@@ -1002,3 +1003,20 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_empty_args():
+    """
+    Test that identify_format doesn't raise IndexError when called with empty args.
+
+    Regression test for issue where is_fits() would try to access args[0]
+    when args is an empty tuple, causing IndexError.
+    """
+    # This should not raise IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The format should not be 'fits' since the file extension is .ecsv
+    assert "fits" not in formats
+
+    # Test with a FITS extension - should identify as fits
+    formats_fits = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in formats_fits
