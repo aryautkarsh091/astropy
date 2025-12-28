@@ -851,6 +851,47 @@ class TestDiff(FitsTestCase):
             assert f"Data differs at byte {i}:" in report
         assert "2 different bytes found (2.00% different)." in report
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+        Test that comparing a file with VLA (variable-length array) columns
+        to itself correctly reports no differences. This tests both P format
+        (32-bit descriptors) and Q format (64-bit descriptors).
+        """
+        # Test Q format (64-bit VLA descriptors)
+        col_q = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu_q = BinTableHDU.from_columns([col_q])
+        hdu_q.writeto(self.temp("vla_q.fits"))
+
+        diff = FITSDiff(self.temp("vla_q.fits"), self.temp("vla_q.fits"))
+        assert diff.identical
+
+        # Test P format (32-bit VLA descriptors)
+        col_p = Column("b", format="PD", array=[[0], [0, 0]])
+        hdu_p = BinTableHDU.from_columns([col_p])
+        hdu_p.writeto(self.temp("vla_p.fits"))
+
+        diff = FITSDiff(self.temp("vla_p.fits"), self.temp("vla_p.fits"))
+        assert diff.identical
+
+    def test_different_vla_tables(self):
+        """
+        Test that FITSDiff correctly detects differences in VLA columns.
+        """
+        # Create two files with different VLA data
+        col_a = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_a.writeto(self.temp("vla_a.fits"))
+
+        col_b = Column("a", format="QD", array=[[0], [1, 1]])
+        hdu_b = BinTableHDU.from_columns([col_b])
+        hdu_b.writeto(self.temp("vla_b.fits"))
+
+        diff = FITSDiff(self.temp("vla_a.fits"), self.temp("vla_b.fits"))
+        assert not diff.identical
+        assert diff.diff_hdus[0][1].diff_data.diff_total == 1
+
 
 def test_fitsdiff_hdu_name(tmp_path):
     """Make sure diff report reports HDU name and ver if same in files"""
