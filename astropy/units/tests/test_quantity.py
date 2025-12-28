@@ -150,6 +150,26 @@ class TestQuantityCreation:
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
 
+        # Test preservation of float16 dtype (issue reported in #6689)
+        a6 = np.array([1., 2.], dtype=np.float16)
+        q6 = u.Quantity(a6, u.m)
+        assert q6.dtype == np.float16
+
+        # Test float16 scalar multiplication
+        q7 = np.float16(1.0) * u.km
+        assert q7.dtype == np.float16
+
+        # Test preservation of other float dtypes
+        a8 = np.array([1., 2.], dtype=np.float64)
+        q8 = u.Quantity(a8, u.m)
+        assert q8.dtype == np.float64
+
+        # Test float128 if available (not available on all platforms)
+        if hasattr(np, 'float128'):
+            a9 = np.array([1., 2.], dtype=np.float128)
+            q9 = u.Quantity(a9, u.m)
+            assert q9.dtype == np.float128
+
     def test_copy(self):
 
         # By default, a new quantity is constructed, but not if copy=False
