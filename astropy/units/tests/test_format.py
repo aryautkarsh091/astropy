@@ -140,6 +140,37 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that CDS units with multiple divisions are parsed with left-associative
+    division, i.e., A/B/C is parsed as (A/B)/C, not A/(B/C).
+
+    This is a regression test for a bug where units like "10+3J/m/s/kpc2"
+    were being parsed incorrectly with the division order jumbled.
+    """
+    # Test simple multiple divisions
+    # J/m/s should be J / (m * s), not J / (m / s)
+    unit1 = u_format.CDS.parse("J/m/s")
+    assert unit1 == u.J / u.m / u.s
+    assert str(unit1) == "J / (m s)"
+
+    # m/s/s should be m / s^2, not m / (s / s) = m
+    unit2 = u_format.CDS.parse("m/s/s")
+    assert unit2 == u.m / u.s / u.s
+    assert str(unit2) == "m / s2"
+
+    # Test with factors
+    # 10+3J/m/s/kpc2 should be 1000 * J / (m * s * kpc^2)
+    unit3 = u_format.CDS.parse("10+3J/m/s/kpc2")
+    assert unit3 == 1000 * u.J / u.m / u.s / u.Unit("kpc2")
+    assert str(unit3) == "1000 J / (kpc2 m s)"
+
+    # 10-7J/s/kpc2 should be 1e-7 * J / (s * kpc^2)
+    unit4 = u_format.CDS.parse("10-7J/s/kpc2")
+    assert unit4 == 1e-7 * u.J / u.s / u.Unit("kpc2")
+    assert str(unit4) == "1e-07 J / (kpc2 s)"
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(

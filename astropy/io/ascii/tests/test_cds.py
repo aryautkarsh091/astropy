@@ -552,3 +552,46 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_read_cds_units_with_multiple_divisions():
+    """
+    Test that CDS units with multiple divisions are parsed correctly.
+    This is a regression test for issue where units like "10+3J/m/s/kpc2"
+    were being parsed incorrectly with the division order jumbled.
+
+    The CDS standard uses SI units without spaces, and division should be
+    left-associative: A/B/C should be parsed as (A/B)/C, not A/(B/C).
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  J/m/s          FLUX       Flux
+  45- 54 F10.5  m/s/s          ACCEL      Acceleration
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   12.34500   9.81000
+ID0001     13.05120   28.19240   45.67800   1.62000
+"""
+
+    dat = ascii.read(mrt_content, format='cds')
+
+    # Check that units are parsed correctly with left-associative division
+    # 10+3J/m/s/kpc2 should be 1000 * J / m / s / kpc2 = 1000 * J / (m * s * kpc2)
+    assert str(dat['SBCONT'].unit) == '1000 J / (kpc2 m s)'
+
+    # 10-7J/s/kpc2 should be 1e-7 * J / s / kpc2 = 1e-7 * J / (s * kpc2)
+    assert str(dat['SBLINE'].unit) == '1e-07 J / (kpc2 s)'
+
+    # J/m/s should be J / m / s = J / (m * s)
+    assert str(dat['FLUX'].unit) == 'J / (m s)'
+
+    # m/s/s should be m / s / s = m / s^2
+    assert str(dat['ACCEL'].unit) == 'm / s2'
