@@ -89,6 +89,88 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings metaclass works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring"
+            return 42
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            return 43
+
+    # Check that the docstring is inherited
+    assert Derived.my_property.__doc__ == "Property docstring"
+
+    # Verify functionality still works
+    d = Derived()
+    assert d.my_property == 43
+
+    # Test with property setter
+    class BaseWithSetter(metaclass=misc.InheritDocstrings):
+        @property
+        def prop_with_setter(self):
+            "Property with setter"
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    class DerivedWithSetter(BaseWithSetter):
+        @property
+        def prop_with_setter(self):
+            return self._value * 2
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    # Check that docstring is inherited even with setter
+    assert DerivedWithSetter.prop_with_setter.__doc__ == "Property with setter"
+
+    # Verify functionality
+    obj = DerivedWithSetter()
+    obj.prop_with_setter = 5
+    assert obj.prop_with_setter == 10
+
+
+def test_inherit_docstrings_for_classmethods_and_staticmethods():
+    """Test that InheritDocstrings metaclass works for classmethods and staticmethods."""
+    # Test classmethod
+    class BaseClass(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def class_method(cls):
+            "Class method docstring"
+            return cls.__name__
+
+    class DerivedClass(BaseClass):
+        @classmethod
+        def class_method(cls):
+            return cls.__name__
+
+    assert DerivedClass.class_method.__doc__ == "Class method docstring"
+    assert DerivedClass.class_method() == "DerivedClass"
+
+    # Test staticmethod
+    class BaseStatic(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def static_method():
+            "Static method docstring"
+            return "base"
+
+    class DerivedStatic(BaseStatic):
+        @staticmethod
+        def static_method():
+            return "derived"
+
+    assert DerivedStatic.static_method.__doc__ == "Static method docstring"
+    assert DerivedStatic.static_method() == "derived"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

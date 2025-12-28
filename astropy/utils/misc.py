@@ -496,15 +496,15 @@ def did_you_mean(s, candidates, n=3, cutoff=0.8, fix=None):
 
 class InheritDocstrings(type):
     """
-    This metaclass makes methods of a class automatically have their
-    docstrings filled in from the methods they override in the base
-    class.
+    This metaclass makes methods, properties, classmethods, and staticmethods of
+    a class automatically have their docstrings filled in from the corresponding
+    attributes they override in the base class.
 
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
     selecting the wrong docstring, the docstring will need to be
-    explicitly included on the method.
+    explicitly included on the method or property.
 
     For example::
 
@@ -518,6 +518,34 @@ class InheritDocstrings(type):
         ...         pass
         >>> B.wiggle.__doc__
         u'Wiggle the thingamajig'
+
+    This also works with properties::
+
+        >>> class C(metaclass=InheritDocstrings):
+        ...     @property
+        ...     def value(self):
+        ...         "The value of the object"
+        ...         return 42
+        >>> class D(C):
+        ...     @property
+        ...     def value(self):
+        ...         return 100
+        >>> D.value.__doc__
+        u'The value of the object'
+
+    And with classmethods and staticmethods::
+
+        >>> class E(metaclass=InheritDocstrings):
+        ...     @classmethod
+        ...     def create(cls):
+        ...         "Factory method"
+        ...         return cls()
+        >>> class F(E):
+        ...     @classmethod
+        ...     def create(cls):
+        ...         return cls()
+        >>> F.create.__doc__
+        u'Factory method'
     """
 
     def __init__(cls, name, bases, dct):
@@ -528,14 +556,46 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Handle regular functions
+            if inspect.isfunction(val) and val.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
                         val.__doc__ = super_method.__doc__
                         break
+
+            # Handle properties
+            elif isinstance(val, property) and val.fget is not None:
+                if val.fget.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_prop = getattr(base, key, None)
+                        if super_prop is not None and isinstance(super_prop, property):
+                            if super_prop.fget is not None and super_prop.fget.__doc__ is not None:
+                                # Create a new property with inherited docstring
+                                new_prop = property(val.fget, val.fset, val.fdel, super_prop.fget.__doc__)
+                                setattr(cls, key, new_prop)
+                                break
+
+            # Handle classmethods
+            elif isinstance(val, classmethod):
+                if val.__func__.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__func__.__doc__ = super_method.__doc__
+                            break
+
+            # Handle staticmethods
+            elif isinstance(val, staticmethod):
+                if val.__func__.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__func__.__doc__ = super_method.__doc__
+                            break
 
         super().__init__(name, bases, dct)
 
