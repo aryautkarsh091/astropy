@@ -245,3 +245,54 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase 'read serr'
+    example_qdp_lowercase = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    test_file = tmp_path / "test_lowercase.qdp"
+
+    with open(test_file, "w") as fp:
+        print(example_qdp_lowercase, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        t = Table.read(test_file, format="ascii.qdp")
+
+    assert len(t) == 1
+    assert t.colnames == ["col1", "col1_err", "col2", "col2_err"]
+    assert t["col1"][0] == 1
+    assert t["col1_err"][0] == 0.5
+    assert t["col2"][0] == 1
+    assert t["col2_err"][0] == 0.5
+
+
+def test_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    ! Test file with mixed case commands
+    Read Terr 1
+    READ serr 2
+    ! Data follows
+    53000.5   0.25  -0.5   1  1.5
+    54000.5   1.25  -1.5   2  2.5
+    """
+    test_file = tmp_path / "test_mixed.qdp"
+
+    with open(test_file, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        t = Table.read(test_file, format="ascii.qdp", names=["a", "b"])
+
+    assert len(t) == 2
+    assert "a_perr" in t.colnames
+    assert "a_nerr" in t.colnames
+    assert "b_err" in t.colnames
+    assert np.allclose(t["a"], [53000.5, 54000.5])
+    assert np.allclose(t["a_perr"], [0.25, 1.25])
+    assert np.allclose(t["a_nerr"], [-0.5, -1.5])
