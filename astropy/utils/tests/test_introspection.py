@@ -73,3 +73,36 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_suffix():
+    """Test minversion with dev/rc suffixes that trigger LooseVersion TypeError.
+
+    This is a regression test for the issue reported in
+    https://bugs.python.org/issue30272 where LooseVersion fails to compare
+    versions with mixed numeric and string components.
+    """
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    # Test case from the bug report: '1.14.3' >= '1.14dev'
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Additional test cases for dev versions
+    test_module.__version__ = '1.15.0'
+    assert minversion(test_module, '1.14dev')
+
+    test_module.__version__ = '1.13.5'
+    assert not minversion(test_module, '1.14dev')
+
+    # Test with both versions having dev suffixes
+    test_module.__version__ = '1.14.3dev'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with rc versions
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14rc1')
+
+    test_module.__version__ = '1.14.0rc2'
+    assert minversion(test_module, '1.14rc1')

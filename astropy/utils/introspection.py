@@ -4,6 +4,7 @@
 
 
 import inspect
+import re
 import types
 import importlib
 from distutils.version import LooseVersion
@@ -139,10 +140,46 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # First, try to use packaging.version if available, as it correctly handles
+    # pre-release versions and avoids the LooseVersion TypeError bug
+    # (https://bugs.python.org/issue30272)
+    try:
+        from packaging.version import parse as parse_version
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
+    except ImportError:
+        pass
+
+    # Fall back to LooseVersion
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion raises a TypeError when comparing versions with
+        # mixed numeric and string components (e.g., '1.14.3' vs '1.14dev').
+        # As a last resort, normalize the version strings by stripping
+        # non-numeric suffixes. This may not handle all pre-release semantics
+        # correctly, but it prevents the TypeError.
+        # Regex taken from PEP440, https://www.python.org/dev/peps/pep-0440/, Appendix B
+        expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+
+        # Normalize both version strings by stripping non-numeric parts
+        have_match = re.match(expr, str(have_version))
+        if have_match:
+            have_version = have_match.group(0)
+
+        version_match = re.match(expr, str(version))
+        if version_match:
+            version = version_match.group(0)
+
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
 
 
 def find_current_module(depth=1, finddiff=False):
