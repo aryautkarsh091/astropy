@@ -477,6 +477,49 @@ class TestHeaderFunctions(FitsTestCase):
                     "CONTINUE  'ampersand at the endcontinue must have string value (with quotes)&'  "
                     "CONTINUE  '' / comments in line 1 comments with ''.                             ")
 
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts bytes in addition to str."""
+        # Test with a simple keyword card
+        card_str = "SIMPLE  =                    T / conforms to FITS standard"
+        card_bytes = card_str.encode('ascii')
+
+        c1 = fits.Card.fromstring(card_str)
+        c2 = fits.Card.fromstring(card_bytes)
+
+        assert c1.keyword == c2.keyword == 'SIMPLE'
+        assert c1.value == c2.value is True
+        assert c1.comment == c2.comment == 'conforms to FITS standard'
+
+        # Test with a string value card
+        card_str = "TELESCOP= 'HST     '           / telescope used to acquire data"
+        card_bytes = card_str.encode('ascii')
+
+        c1 = fits.Card.fromstring(card_str)
+        c2 = fits.Card.fromstring(card_bytes)
+
+        assert c1.keyword == c2.keyword == 'TELESCOP'
+        assert c1.value == c2.value == 'HST'
+        assert c1.comment == c2.comment == 'telescope used to acquire data'
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts bytes in addition to str."""
+        # Create a simple header as a string
+        header_str = (
+            "SIMPLE  =                    T / conforms to FITS standard              "
+            "BITPIX  =                   16 / array data type                         "
+            "NAXIS   =                    2 / number of array dimensions              "
+            "END                                                                         "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        h1 = fits.Header.fromstring(header_str)
+        h2 = fits.Header.fromstring(header_bytes)
+
+        assert h1['SIMPLE'] == h2['SIMPLE'] is True
+        assert h1['BITPIX'] == h2['BITPIX'] == 16
+        assert h1['NAXIS'] == h2['NAXIS'] == 2
+        assert len(h1) == len(h2) == 3
+
     def test_continue_card_with_equals_in_value(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/117
