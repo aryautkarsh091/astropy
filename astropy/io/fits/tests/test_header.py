@@ -147,6 +147,50 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_string_representation_not_unnecessarily_long(self):
+        """
+        Test that float values use concise string representations.
+
+        Regression test for issue where Card._format_float() would use
+        unnecessarily long representations (e.g., "0.009124999999999999"
+        instead of "0.009125"), which could force comments to be truncated.
+        See: https://github.com/astropy/astropy/issues/14307
+        """
+        # Test the specific case from the bug report
+        value = 0.009125
+        comment = '[m] radius arround actuator to avoid'
+        c = fits.Card('HIERARCH ESO IFM CL RADIUS', value, comment)
+
+        # The float should be represented concisely as "0.009125" not "0.009124999999999999"
+        card_str = str(c)
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Test various other float values to ensure they use concise representations
+        test_cases = [
+            (0.1, '0.1'),
+            (1.5, '1.5'),
+            (3.14159, '3.14159'),
+            (0.123456789, '0.123456789'),
+            (1234567890.123, '1234567890.123'),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card('TEST', val, 'A comment')
+            card_str = str(c)
+            # Check that the expected short representation appears in the card
+            assert expected_str in card_str, f"Expected {expected_str} in card for value {val}, got {card_str}"
+
+        # Test that scientific notation is properly handled with uppercase E
+        c = fits.Card('TEST', 1.23e-10, 'Scientific notation')
+        card_str = str(c)
+        # Should use 'E' not 'e' for FITS compliance
+        assert 'E-10' in card_str or 'E-010' in card_str
+        assert 'e-10' not in card_str
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
