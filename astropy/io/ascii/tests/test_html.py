@@ -728,3 +728,59 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats_dict():
+    """
+    Test that the formats parameter works correctly when writing HTML tables.
+    This test uses both lambda functions and format strings.
+    """
+    # Test with lambda function
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values are in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the full precision value is NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+
+def test_write_table_html_formats_string():
+    """
+    Test that the formats parameter works with format strings.
+    """
+    t = Table([(1.2, 3.4), (5.6, 7.8)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '%.1f', 'b': '%.3f'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values are in the output
+    assert '1.2' in html_output
+    assert '3.4' in html_output
+    assert '5.600' in html_output  # b column should have 3 decimal places
+    assert '7.800' in html_output
+
+
+def test_write_table_html_formats_no_multicol():
+    """
+    Test that formats parameter works with multicol=False.
+    """
+    col1 = [1, 2]
+    col2 = [(1.111, 2.222), (3.333, 4.444)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', htmldict={'multicol': False},
+            formats={'C2': '%.1f'})
+    html_output = out.getvalue()
+
+    # When multicol is False, tuples should be formatted as "val1 .. val2"
+    # But each value should still be formatted
+    assert '1.1 .. 2.2' in html_output
+    assert '3.3 .. 4.4' in html_output
