@@ -769,6 +769,20 @@ def _words_group(s, width):
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
 
+        # Avoid splitting in the middle of an escaped single quote ('')
+        # Check if we're about to split right after an odd number of quotes
+        if offset < slen and offset > xoffset:
+            # Count consecutive quotes before the split point
+            quote_count = 0
+            pos = offset - 1
+            while pos >= xoffset and s[pos] == "'":
+                quote_count += 1
+                pos -= 1
+            # If we have an odd number of quotes, we're splitting in the middle of ''
+            # Move the offset back by one to keep the pair together in the next chunk
+            if quote_count % 2 == 1:
+                offset -= 1
+
         # collect the pieces in a list
         words.append(s[xoffset:offset])
         if offset >= slen:
