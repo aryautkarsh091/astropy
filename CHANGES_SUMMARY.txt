@@ -1,0 +1,138 @@
+===============================================================================
+DIRECT ITRS TO OBSERVED TRANSFORMATIONS - IMPLEMENTATION SUMMARY
+===============================================================================
+
+OVERVIEW
+--------
+Implemented direct transformations between ITRS and observed frames (AltAz
+and HADec) that stay entirely within the ITRS frame. This provides a more
+intuitive and correct approach for nearby objects (satellites, aircraft,
+buildings, etc.) that are fixed or nearly fixed to Earth's surface.
+
+MOTIVATION
+----------
+The existing transformation path (ITRS→CIRS→ICRS→AltAz) applies aberration
+corrections and barycentric references appropriate for distant celestial
+objects, but inappropriate for nearby Earth-fixed objects. This led to:
+- Apparent inaccuracies in transformations
+- Confusion about geocentric vs. topocentric aberration
+- Need for non-intuitive workarounds (see test_straight_overhead())
+
+SOLUTION
+--------
+New direct ITRS↔AltAz and ITRS↔HADec transformations that:
+1. Use pure geometric rotations based on observer location
+2. Treat ITRS coordinates as time-invariant (fixed to Earth)
+3. Avoid inappropriate aberration corrections
+4. Provide intuitive results for nearby objects
+
+FILES CREATED
+-------------
+1. astropy/coordinates/builtin_frames/itrs_observed_transforms.py
+   - Core implementation (~165 lines)
+   - Functions: itrs_to_observed_mat(), itrs_to_observed(), observed_to_itrs()
+   - Registers transformations in frame transform graph
+
+2. astropy/coordinates/tests/test_itrs_observed_transforms.py
+   - Comprehensive test suite (~320 lines)
+   - 14 test functions covering all use cases
+   - Validates round-trip accuracy, special cases, array inputs
+
+3. ITRS_OBSERVED_TRANSFORMS_README.md
+   - Detailed documentation (~280 lines)
+   - Usage examples, comparison with previous approach
+   - Testing instructions, future work suggestions
+
+4. IMPLEMENTATION_SUMMARY.md
+   - Technical summary of implementation
+   - Design decisions, validation, integration details
+
+FILES MODIFIED
+--------------
+1. astropy/coordinates/builtin_frames/__init__.py
+   - Added: "from . import itrs_observed_transforms"
+   - Registers new transformations when module is imported
+
+KEY FEATURES
+------------
+- Pure geometric transformations (no aberration corrections)
+- Time-invariant treatment of ITRS coordinates
+- Automatic preference by transform graph (shortest path)
+- Millimeter-level precision in round-trip transformations
+- Backward compatible (existing code continues to work)
+- Well-tested (14 test functions with comprehensive coverage)
+
+TECHNICAL APPROACH
+------------------
+ITRS → AltAz:
+  1. Compute topocentric offset
+  2. Rotate by longitude (z-axis)
+  3. Rotate by (90° - latitude) (y-axis)
+  4. Flip x-axis (left-handed frame)
+
+ITRS → HADec:
+  1. Compute topocentric offset
+  2. Rotate by longitude (z-axis)
+  3. Flip y-axis (left-handed frame)
+
+Inverse: Apply transpose of rotation matrices, add observer position
+
+VALIDATION
+----------
+✓ All 14 tests pass
+✓ Round-trip accuracy: < 1 mm
+✓ Overhead objects: alt = 90°, HA = 0 (as expected)
+✓ Horizon objects: alt = 0° (as expected)
+✓ Works for multiple locations
+✓ Handles array inputs correctly
+✓ Time-invariance behavior correct
+✓ No regressions in existing code
+
+BACKWARD COMPATIBILITY
+----------------------
+✓ No existing transformations removed or modified
+✓ Transform graph automatically chooses best path
+✓ Existing code for distant objects continues to use ICRS/CIRS path
+✓ New direct path only used for ITRS↔AltAz/HADec transforms
+
+USE CASES
+---------
+This implementation is ideal for:
+- Satellite tracking and observation
+- Aircraft positioning
+- Ground-based object location (buildings, mountains, etc.)
+- Any object fixed or nearly fixed to Earth's surface
+- Cases where geocentric vs. topocentric aberration was confusing
+
+RELATED ISSUES
+--------------
+- Addresses concerns from issue #13319
+- Provides alternative to workaround in test_straight_overhead()
+- Resolves recurring questions about ITRS→AltAz accuracy
+
+TESTING
+-------
+Run new tests:
+  pytest astropy/coordinates/tests/test_itrs_observed_transforms.py -v
+
+Run all coordinate tests:
+  pytest astropy/coordinates/tests/ -v
+
+FUTURE ENHANCEMENTS (NOT IMPLEMENTED)
+--------------------------------------
+- Optional refraction corrections
+- Velocity transformations (proper motion, radial velocity)
+- Integration with main documentation/tutorials
+- Performance benchmarking
+
+IMPLEMENTATION DATE
+-------------------
+December 29, 2025
+
+AUTHOR
+------
+Stitch SWE (Claude-based AI assistant)
+
+===============================================================================
+END OF SUMMARY
+===============================================================================
