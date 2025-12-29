@@ -139,10 +139,50 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion fails when comparing versions with mixed component types
+        # (e.g., '1.14.3' vs '1.14dev'). This is a known bug in LooseVersion:
+        # https://bugs.python.org/issue30272
+        # We fall back to a simple string-based version comparison that handles
+        # common pre-release version strings (dev, rc, alpha, beta, a, b).
+        import re
+
+        # Extract the numeric part and pre-release part from versions
+        def parse_version_fallback(v):
+            # Match numeric version (e.g., "1.14.3") and pre-release suffix
+            match = re.match(r'^(\d+(?:\.\d+)*)(.*)', str(v))
+            if match:
+                numeric_part = tuple(int(x) for x in match.group(1).split('.'))
+                prerelease_part = match.group(2).lower()
+                return numeric_part, prerelease_part
+            return (0,), str(v)
+
+        have_numeric, have_pre = parse_version_fallback(have_version)
+        want_numeric, want_pre = parse_version_fallback(version)
+
+        # Compare numeric parts first
+        if have_numeric != want_numeric:
+            result = have_numeric > want_numeric
+        else:
+            # If numeric parts are equal, compare pre-release parts
+            # Empty string (release version) > any pre-release version
+            # Pre-release versions are compared lexicographically
+            if have_pre == want_pre:
+                result = True if inclusive else False
+            elif not have_pre:  # have is release, want is pre-release
+                result = True
+            elif not want_pre:  # have is pre-release, want is release
+                result = False
+            else:
+                # Both are pre-release, compare lexicographically
+                result = have_pre >= want_pre if inclusive else have_pre > want_pre
+
+        return result
 
 
 def find_current_module(depth=1, finddiff=False):
