@@ -76,9 +76,21 @@ class BaseTimeSeries(QTable):
 
             elif self.colnames[:len(required_columns)] != required_columns:
 
-                raise ValueError("{} object is invalid - expected '{}' "
-                                 "as the first column{} but found '{}'"
-                                 .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                # Check if the issue is missing columns or wrong order
+                if len(self.colnames) < len(required_columns):
+                    missing = required_columns[len(self.colnames):]
+                    missing_str = "', '".join(missing)
+                    raise ValueError("{} object is invalid - expected {} required column{}: '{}', "
+                                     "but missing: '{}'"
+                                     .format(self.__class__.__name__,
+                                             len(required_columns),
+                                             plural,
+                                             "', '".join(required_columns),
+                                             missing_str))
+                else:
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but found '{}'"
+                                     .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
 
             if (self._required_columns_relax
                     and self._required_columns == self.colnames[:len(self._required_columns)]):
