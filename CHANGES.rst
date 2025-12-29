@@ -436,6 +436,9 @@ astropy.time
 astropy.units
 ^^^^^^^^^^^^^
 
+- Fixed ``UnrecognizedUnit`` to return ``False`` when compared with ``None``
+  instead of raising ``TypeError``.
+
 astropy.utils
 ^^^^^^^^^^^^^
 
