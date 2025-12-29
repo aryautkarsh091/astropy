@@ -712,9 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These should trigger FutureWarning for structured arrays a, b, c
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t['c'] = c
+    # d is already an NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +762,36 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_auto_conversion_warning():
+    """
+    Test that adding a structured ndarray to a Table raises a FutureWarning
+    about automatic conversion to NdarrayMixin.
+    """
+    # Create structured arrays
+    a = np.array([(1, 'a'), (2, 'b')], dtype='<i4,|U1')
+    b = np.array([(10, 'aa'), (20, 'bb')], dtype=[('x', 'i4'), ('y', 'U2')])
+
+    # Test warning when adding during initialization
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t = Table([a], names=['a'])
+    assert isinstance(t['a'], NdarrayMixin)
+
+    # Test warning when adding as a new column
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured ndarray to NdarrayMixin is deprecated'):
+        t['b'] = b
+    assert isinstance(t['b'], NdarrayMixin)
+
+    # Test that no warning is raised when explicitly wrapped in NdarrayMixin
+    c = np.array([(100, 'c'), (200, 'd')], dtype=[('z', 'i4'), ('w', 'U1')])
+    t['c'] = c.view(NdarrayMixin)  # Should not raise warning
+    assert isinstance(t['c'], NdarrayMixin)
+
+    # Test that no warning is raised when explicitly wrapped in Column
+    d = np.array([(1000, 'e'), (2000, 'f')], dtype=[('p', 'i4'), ('q', 'U1')])
+    t['d'] = Column(d)  # Should not raise warning
+    assert isinstance(t['d'], Column)
 
 
 def test_possible_string_format_functions():
