@@ -851,6 +851,63 @@ class TestDiff(FitsTestCase):
             assert f"Data differs at byte {i}:" in report
         assert "2 different bytes found (2.00% different)." in report
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+        Ensure that comparing identical VLA (Variable Length Array) columns
+        doesn't report false differences. This tests both P format (32-bit)
+        and Q format (64-bit) VLAs with various data types.
+        """
+        # Test Q format (64-bit VLAs) with double precision
+        col_qd = Column('a', format='QD', array=[[0], [0, 0]])
+        hdu_qd = BinTableHDU.from_columns([col_qd])
+        hdu_qd.writeto(self.temp('test_qd.fits'), overwrite=True)
+
+        # Compare the same file to itself
+        diff = FITSDiff(self.temp('test_qd.fits'), self.temp('test_qd.fits'))
+        assert diff.identical, "QD format VLA comparison failed"
+
+        # Test P format (32-bit VLAs) with integers
+        col_pi = Column('b', format='PI()', array=[[1, 2], [3, 4, 5]])
+        hdu_pi = BinTableHDU.from_columns([col_pi])
+        hdu_pi.writeto(self.temp('test_pi.fits'), overwrite=True)
+
+        diff = FITSDiff(self.temp('test_pi.fits'), self.temp('test_pi.fits'))
+        assert diff.identical, "PI format VLA comparison failed"
+
+        # Test Q format with integers
+        col_qi = Column('c', format='QI()', array=[[10], [20, 30]])
+        hdu_qi = BinTableHDU.from_columns([col_qi])
+        hdu_qi.writeto(self.temp('test_qi.fits'), overwrite=True)
+
+        diff = FITSDiff(self.temp('test_qi.fits'), self.temp('test_qi.fits'))
+        assert diff.identical, "QI format VLA comparison failed"
+
+    def test_different_vla_tables(self):
+        """
+        Test that actual differences in VLA columns are properly detected.
+        """
+        # Create two different VLA columns
+        col_a = Column('a', format='QD', array=[[0], [0, 0]])
+        col_b = Column('a', format='QD', array=[[0], [1, 0]])  # Different value
+
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_b = BinTableHDU.from_columns([col_b])
+
+        hdu_a.writeto(self.temp('test_vla_a.fits'), overwrite=True)
+        hdu_b.writeto(self.temp('test_vla_b.fits'), overwrite=True)
+
+        diff = FITSDiff(self.temp('test_vla_a.fits'), self.temp('test_vla_b.fits'))
+        assert not diff.identical, "VLA differences should be detected"
+        assert len(diff.diff_hdus) == 1
+
+        # Check that the difference is in the data
+        hdu_diff = diff.diff_hdus[0][1]
+        assert hdu_diff.diff_data is not None
+        assert not hdu_diff.diff_data.identical
+        assert hdu_diff.diff_data.diff_total == 1
+
 
 def test_fitsdiff_hdu_name(tmp_path):
     """Make sure diff report reports HDU name and ver if same in files"""
