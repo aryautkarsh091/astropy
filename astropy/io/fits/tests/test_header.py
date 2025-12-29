@@ -515,6 +515,51 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '&' / comment &long comment &long comment &long comment &long comment "
             "CONTINUE  '' / &long comment &                                                  ")
 
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts bytes input (Python 3)."""
+        # Create a test card string
+        card_str = 'SIMPLE  =                    T / conforms to FITS standard'
+        card_bytes = card_str.encode('ascii')
+
+        # Test with string (existing behavior)
+        card_from_str = fits.Card.fromstring(_pad(card_str))
+
+        # Test with bytes (new behavior)
+        card_from_bytes = fits.Card.fromstring(_pad(card_bytes))
+
+        # Verify they produce the same result
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts bytes input (Python 3)."""
+        # Create a simple FITS header as string
+        header_str = (
+            'SIMPLE  =                    T / conforms to FITS standard                             '
+            'BITPIX  =                   16 / array data type                                       '
+            'NAXIS   =                    2 / number of array dimensions                            '
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Test with string (existing behavior)
+        header_from_str = fits.Header.fromstring(header_str)
+
+        # Test with bytes (new behavior)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        # Verify they produce the same result
+        assert len(header_from_str) == len(header_from_bytes)
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+
+        # Test round-trip: convert to string and back to bytes
+        header_str2 = header_from_bytes.tostring(sep='', endcard=False, padding=False)
+        header_bytes2 = header_str2.encode('ascii')
+        header_from_bytes2 = fits.Header.fromstring(header_bytes2)
+        assert len(header_from_bytes2) == len(header_from_str)
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with catch_warnings() as w:
