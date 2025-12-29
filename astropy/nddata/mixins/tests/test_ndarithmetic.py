@@ -314,6 +314,56 @@ def test_arithmetics_data_masks_invalid():
         nd1.divide(nd2)
 
 
+# Test mask propagation when one operand has a mask and the other doesn't
+# with np.bitwise_or as handle_mask (regression test for issue in v5.3)
+def test_arithmetics_mask_propagation_with_bitwise_or():
+    """Test that mask propagation works when one operand lacks a mask.
+
+    This is a regression test for an issue in v5.3 where arithmetic operations
+    with handle_mask=np.bitwise_or would fail with TypeError when one operand
+    had a mask and the other didn't.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test multiply mask by constant (mask * no mask)
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test multiply mask by no mask (mask * no mask)
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test multiply no mask by mask (no mask * mask)
+    result = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test other operations as well
+    result = nref_mask.add(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.subtract(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    result = nref_mask.divide(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+
 # Covering:
 # both have uncertainties (data and uncertainty without unit)
 # tested against manually determined resulting uncertainties to verify the
