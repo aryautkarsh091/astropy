@@ -349,11 +349,15 @@ class HTML(core.BaseReader):
         cols = list(table.columns.values())
 
         self.data.header.cols = cols
+        self.data.cols = cols
 
         if isinstance(self.data.fill_values, tuple):
             self.data.fill_values = [self.data.fill_values]
 
         self.data._set_fill_values(cols)
+
+        # Apply formats to columns if specified
+        self.data._set_col_formats()
 
         lines = []
 
