@@ -899,3 +899,63 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly on a sliced WCS when the WCS
+    has coupled dimensions via a non-trivial PC matrix.
+
+    This is a regression test for issue where world_to_pixel would return
+    incorrect results for sliced WCS with coupled spectral and spatial dimensions.
+    """
+    # Create a 3D WCS with a PC matrix that couples spectral and spatial dimensions
+    # This is similar to the case reported in https://github.com/sunpy/ndcube/issues/529
+    nx, ny, nz = 100, 25, 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,
+        'CRPIX2': (ny + 1) / 2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    wcs = WCS(header=wcs_header)
+
+    # Do a roundtrip: pixel -> world -> pixel on the full WCS
+    px_ref, py_ref, pz_ref = wcs.wcs.crpix - 1  # Convert to 0-indexed
+    world_full = wcs.pixel_to_world_values(px_ref, py_ref, pz_ref)
+    pixel_full = wcs.world_to_pixel_values(*world_full)
+    assert_allclose(pixel_full, (px_ref, py_ref, pz_ref), atol=1e-6)
+
+    # Now slice at the first wavelength and test the same world coordinates
+    # (just the spatial part) with the sliced WCS
+    sliced_wcs = SlicedLowLevelWCS(wcs, 0)
+
+    # The spatial world coordinates at the reference point
+    spatial_world = world_full[:2]
+
+    # world_to_pixel on the sliced WCS should give us the spatial pixel coords
+    pixel_sliced = sliced_wcs.world_to_pixel_values(*spatial_world)
+    assert_allclose(pixel_sliced, (px_ref, py_ref), atol=1e-6)
+
+    # Also test that the roundtrip works
+    world_sliced = sliced_wcs.pixel_to_world_values(px_ref, py_ref)
+    pixel_sliced_rt = sliced_wcs.world_to_pixel_values(*world_sliced)
+    assert_allclose(pixel_sliced_rt, (px_ref, py_ref), atol=1e-6)

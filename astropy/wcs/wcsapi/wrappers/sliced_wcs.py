@@ -153,6 +153,31 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
             raise ValueError("Cannot slice WCS: the resulting WCS should have "
                              "at least one pixel and one world dimension.")
 
+    def _compute_dropped_world_coords(self, *pixel_arrays):
+        """
+        Compute world coordinate values for dropped world dimensions.
+
+        This method is used to get the correct world coordinates for dimensions
+        that have been sliced out. It's critical for coupled WCS where the dropped
+        dimensions affect the transformation of the kept dimensions.
+
+        Parameters
+        ----------
+        *pixel_arrays : arrays
+            Pixel coordinates for the kept pixel dimensions.
+
+        Returns
+        -------
+        dict
+            Dictionary mapping world dimension index to its world coordinate value.
+        """
+        world_coords = self._pixel_to_world_values_all(*pixel_arrays)
+        dropped_coords = {}
+        for i in range(self._wcs.world_n_dim):
+            if i not in self._world_keep:
+                dropped_coords[i] = world_coords[i]
+        return dropped_coords
+
     @lazyproperty
     def dropped_world_dimensions(self):
         """
@@ -244,6 +269,35 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # We need to determine the world coordinate values for dropped dimensions.
+        # For coupled WCS (where dimensions are linked via PC matrix), we cannot
+        # just use arbitrary values like 1.0. Instead, we need to compute what
+        # the world coordinates should be at the sliced position.
+        #
+        # Strategy: We'll compute the dropped world coordinates by doing a
+        # pixel_to_world on pixel coordinates that match the slice position.
+        # For a simple integer slice like [0], we use that pixel value.
+        # For a range slice, we use the start position (or 0 if start is None).
+
+        # First, build pixel coordinates for the slice position
+        slice_pixel_coords = []
+        for ipix in range(self._wcs.pixel_n_dim):
+            if isinstance(self._slices_pixel[ipix], numbers.Integral):
+                # This dimension was sliced with an integer - use that value
+                slice_pixel_coords.append(self._slices_pixel[ipix])
+            elif isinstance(self._slices_pixel[ipix], slice):
+                # This dimension was sliced with a range - use start or 0
+                if self._slices_pixel[ipix].start is not None:
+                    slice_pixel_coords.append(self._slices_pixel[ipix].start)
+                else:
+                    slice_pixel_coords.append(0)
+
+        # Compute world coordinates at the slice position to get dropped world values
+        slice_world_coords = self._wcs.pixel_to_world_values(*slice_pixel_coords)
+        if self._wcs.world_n_dim == 1:
+            slice_world_coords = [slice_world_coords]
+
         world_arrays_new = []
         iworld_curr = -1
         for iworld in range(self._wcs.world_n_dim):
@@ -251,7 +305,8 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the actual world coordinate value at the slice position
+                world_arrays_new.append(slice_world_coords[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
