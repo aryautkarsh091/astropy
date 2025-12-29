@@ -245,3 +245,77 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase commands
+    example_qdp_lower = """
+read serr 1 2
+1 0.5 1 0.5
+"""
+    test_file = tmp_path / "test_lower.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp_lower)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+
+    # Check that the table has the correct columns with error columns
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+
+    # Check values
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 1
+    assert table["col2_err"][0] == 0.5
+
+
+def test_read_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    # Test with mixed case commands
+    example_qdp_mixed = """
+Read Terr 1
+Read Serr 2
+53000.5 0.25 -0.5 1 0.5
+54000.5 1.25 -1.5 2 0.75
+"""
+    test_file = tmp_path / "test_mixed.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp_mixed)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+
+    # Check that the table has the correct columns
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+
+    # Check values
+    assert np.allclose(table["col1"], [53000.5, 54000.5])
+    assert np.allclose(table["col1_perr"], [0.25, 1.25])
+    assert np.allclose(table["col1_nerr"], [-0.5, -1.5])
+    assert np.allclose(table["col2"], [1, 2])
+    assert np.allclose(table["col2_err"], [0.5, 0.75])
