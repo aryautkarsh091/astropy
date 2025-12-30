@@ -139,10 +139,73 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
+    # Try to use packaging.version if available, as it handles all version
+    # formats correctly including pre-release versions (dev, rc, alpha, beta)
+    try:
+        from packaging.version import Version
+        if inclusive:
+            return Version(have_version) >= Version(version)
+        else:
+            return Version(have_version) > Version(version)
+    except ImportError:
+        pass
+
+    # Detect if either version string contains pre-release identifiers
+    # LooseVersion has bugs with pre-release version comparisons:
+    # 1. TypeError when comparing versions like '1.14.3' and '1.14dev'
+    #    (https://bugs.python.org/issue30272)
+    # 2. Incorrect results when comparing '1.14' and '1.14dev' (returns False
+    #    when it should return True)
+    import re
+    has_prerelease = bool(re.search(r'(dev|rc|alpha|beta|a|b)\d*',
+                                     have_version + version, re.IGNORECASE))
+
+    if not has_prerelease:
+        # No pre-release versions, safe to use LooseVersion
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+
+    # Fall back to custom comparison for pre-release versions
+    # This handles the cases where LooseVersion fails or gives wrong results
+    def version_tuple(v):
+        """
+        Convert a version string to a tuple for comparison.
+        Handles versions like '1.14.3', '1.14dev', '1.14rc1', etc.
+        Returns a tuple of (numeric_parts, prerelease_tuple) for comparison.
+        """
+        # Match: numeric version + optional pre-release suffix
+        match = re.match(r'^(\d+(?:\.\d+)*)(.*)', str(v))
+        if not match:
+            # If no match, treat entire version as a pre-release string
+            return ((0,), (0, str(v).lower()))
+
+        numeric_str = match.group(1)
+        prerelease_str = match.group(2).strip()
+
+        # Convert numeric part to tuple of ints
+        numeric_parts = tuple(int(x) for x in numeric_str.split('.'))
+
+        # Handle pre-release part
+        # Empty string = final release (sorts after pre-releases)
+        # Anything else = pre-release (sorts before final release)
+        if not prerelease_str:
+            # Final release - use (1, '') to sort after pre-releases
+            prerelease_tuple = (1, '')
+        else:
+            # Pre-release - use (0, lowercase_string) to sort before final
+            prerelease_tuple = (0, prerelease_str.lower())
+
+        return (numeric_parts, prerelease_tuple)
+
+    have_tuple = version_tuple(have_version)
+    want_tuple = version_tuple(version)
+
     if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+        return have_tuple >= want_tuple
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        return have_tuple > want_tuple
 
 
 def find_current_module(depth=1, finddiff=False):

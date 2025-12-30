@@ -73,3 +73,49 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_version():
+    """
+    Test minversion with dev versions to ensure it handles the LooseVersion
+    TypeError bug (https://bugs.python.org/issue30272).
+    This is a regression test for issue #7647.
+    """
+    from types import ModuleType
+
+    # Test case 1: Release version compared to dev version (the failing case)
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Test case 2: Without the patch component (this worked in LooseVersion)
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    # Test case 3: Dev version should be less than release
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14')
+
+    # Test case 4: Release candidate versions
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14rc1')
+
+    test_module.__version__ = '1.14rc2'
+    assert minversion(test_module, '1.14rc1')
+
+    # Test case 5: Alpha/beta versions
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14a1')
+    assert minversion(test_module, '1.14b2')
+
+    # Test case 6: Dev version should be less than rc
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14rc1')
+
+    # Test case 7: Same dev versions
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.14dev')
+
+    # Test case 8: Ensure we don't break non-inclusive comparisons
+    test_module.__version__ = '1.14dev'
+    assert not minversion(test_module, '1.14dev', inclusive=False)
