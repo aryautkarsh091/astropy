@@ -148,3 +148,55 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested compound models compute separability correctly.
+
+    This is a regression test for a bug where nested compound models
+    using the '&' operator would incorrectly compute the separability
+    matrix, making independent outputs appear coupled.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test case 1: Simple compound model should be diagonal
+    expected = np.array([[True, False],
+                        [False, True]])
+    assert_allclose(separability_matrix(cm), expected)
+
+    # Test case 2: Non-nested complex model
+    model2 = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected2 = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(separability_matrix(model2), expected2)
+
+    # Test case 3: Nested compound model (the bug case)
+    # This should produce the same result as test case 2
+    model3 = models.Pix2Sky_TAN() & cm
+    expected3 = np.array([[True, True, False, False],
+                         [True, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(separability_matrix(model3), expected3)
+
+    # Test case 4: Multiple levels of nesting
+    cm2 = models.Linear1D(1) & models.Linear1D(2)
+    cm3 = cm2 & models.Linear1D(3)
+    expected4 = np.array([[True, False, False],
+                         [False, True, False],
+                         [False, False, True]])
+    assert_allclose(separability_matrix(cm3), expected4)
+
+    # Test case 5: Nested with different combinations
+    cm_left = models.Shift(1) & models.Shift(2)
+    cm_right = models.Scale(1) & models.Scale(2)
+    model5 = cm_left & cm_right
+    expected5 = np.array([[True, False, False, False],
+                         [False, True, False, False],
+                         [False, False, True, False],
+                         [False, False, False, True]])
+    assert_allclose(separability_matrix(model5), expected5)
