@@ -923,3 +923,38 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_files(tmp_path):
+    """
+    Regression test for bug where FITSDiff incorrectly reports differences
+    between identical files containing variable-length array (VLA) columns.
+
+    The issue was caused by:
+    1. Only checking for 'P' format, not 'Q' format VLAs
+    2. Using np.allclose without checking shapes first, which can incorrectly
+       report arrays of different shapes as equal due to broadcasting
+
+    See https://github.com/astropy/astropy/issues/xxxxx
+    """
+    from astropy.io.fits import BinTableHDU, Column, FITSDiff
+
+    # Test Q-format VLA (64-bit descriptors)
+    path1 = tmp_path / "test_vla_q.fits"
+    col_q = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    hdu_q.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "Q-format VLA: File should be identical to itself"
+
+    # Test P-format VLA (32-bit descriptors)
+    path2 = tmp_path / "test_vla_p.fits"
+    col_p = Column("b", format="PI", array=[[1, 2], [3, 4, 5]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    hdu_p.writeto(path2, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path2, path2)
+    assert diff.identical, "P-format VLA: File should be identical to itself"
