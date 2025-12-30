@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from astropy.io import fits
-from astropy.io.fits.card import _pad
+from astropy.io.fits.card import _format_float, _pad
 from astropy.io.fits.header import _pad_length
 from astropy.io.fits.util import encode_ascii
 from astropy.io.fits.verify import VerifyError, VerifyWarning
@@ -17,6 +17,38 @@ from astropy.utils.exceptions import AstropyUserWarning
 from astropy.utils.misc import _NOT_OVERWRITING_MSG_MATCH
 
 from .conftest import FitsTestCase
+
+
+def test_format_float():
+    """Test that _format_float uses the shortest accurate representation."""
+    # Test that compact representations are preferred when they fit
+    assert _format_float(0.009125) == "0.009125"
+    assert _format_float(1.5) == "1.5"
+    assert _format_float(0.1) == "0.1"
+    assert _format_float(0.3) == "0.3"
+
+    # Test that all representations round-trip correctly
+    test_values = [0.009125, 1.5, 0.1, 0.3, 1.0/3.0, 1e-10, 123.0]
+    for value in test_values:
+        formatted = _format_float(value)
+        assert float(formatted) == value, \
+            f"Value {value} formatted as '{formatted}' doesn't round-trip"
+
+    # Test that scientific notation is normalized
+    result = _format_float(1e-10)
+    assert "E" in result  # uppercase E
+    assert result == "1E-10"
+
+    # Test that integers get .0 added
+    result = _format_float(123.0)
+    assert "." in result
+    assert result == "123.0"
+
+    # Test that the result fits in 20 characters
+    for value in test_values:
+        formatted = _format_float(value)
+        assert len(formatted) <= 20, \
+            f"Formatted value '{formatted}' exceeds 20 characters"
 
 
 def test_shallow_copy():
@@ -146,6 +178,40 @@ class TestHeaderFunctions(FitsTestCase):
         f3 = _pad("ABC     = (1.23453774378878E+88, 6.32476736476374E-15)")
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
+
+    def test_floating_point_shortest_representation(self):
+        """Test that float values use the shortest accurate representation.
+
+        This is a regression test for issue where Card used unnecessarily long
+        float representations (e.g., '0.009124999999999999' instead of '0.009125'),
+        which could force comments to be truncated even when a shorter
+        representation would fit.
+        """
+        # Test case from the original issue report
+        # This should not produce a warning about truncation
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125,
+                      "[m] radius arround actuator to avoid")
+        # The value should be represented compactly
+        assert "0.009125" in str(c)
+        # The full comment should fit without truncation
+        assert "[m] radius arround actuator to avoid" in str(c)
+
+        # Test various float values to ensure they use compact representation
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.5, "1.5"),
+            (0.1, "0.1"),
+            (0.3, "0.3"),
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            # Check that the expected compact representation is in the card
+            assert expected_str in card_str, \
+                f"Expected '{expected_str}' in card, got: {card_str}"
+            # Verify the value round-trips correctly
+            assert c.value == value
 
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
