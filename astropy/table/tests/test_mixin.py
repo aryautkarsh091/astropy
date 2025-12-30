@@ -4,6 +4,7 @@
 
 import copy
 import pickle
+import warnings
 from io import StringIO
 
 import pytest
@@ -712,9 +713,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These should now raise FutureWarning since structured arrays are passed without wrapping
+    with pytest.warns(FutureWarning, match="Passing a structured numpy array"):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match="Passing a structured numpy array"):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match="Passing a structured numpy array"):
+        t['c'] = c
+    # d is already wrapped in NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +763,47 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that a FutureWarning is raised when adding a structured numpy array
+    to a table without explicitly wrapping it in Column or NdarrayMixin.
+    """
+    a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
+                 dtype='<i4,' + ('|U1'))
+    b = np.array([(10, 'aa'), (20, 'bb'), (30, 'cc'), (40, 'dd')],
+                 dtype=[('x', 'i4'), ('y', ('U2'))])
+
+    # Test warning when adding during initialization
+    with pytest.warns(FutureWarning, match="Passing a structured numpy array"):
+        t = Table([a], names=['a'])
+
+    # Test warning when adding as a new column
+    with pytest.warns(FutureWarning, match="Passing a structured numpy array"):
+        t['b'] = b
+
+    # Verify that the columns are still NdarrayMixin (current behavior)
+    assert isinstance(t['a'], NdarrayMixin)
+    assert isinstance(t['b'], NdarrayMixin)
+
+    # Test that no warning is raised when explicitly wrapping in NdarrayMixin
+    c = np.array([(100., 'raa'), (200., 'rbb')],
+                 dtype=[('rx', 'f8'), ('ry', 'U3')])
+    t2 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t2['c'] = c.view(NdarrayMixin)
+    assert isinstance(t2['c'], NdarrayMixin)
+
+    # Test that no warning is raised when explicitly wrapping in Column
+    d = np.array([(1., 'x'), (2., 'y')],
+                 dtype=[('val', 'f8'), ('name', 'U1')])
+    t3 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t3['d'] = Column(d)
+    assert isinstance(t3['d'], Column)
 
 
 def test_possible_string_format_functions():
