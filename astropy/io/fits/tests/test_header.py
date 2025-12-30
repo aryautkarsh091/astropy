@@ -626,6 +626,45 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_continue_cards(self):
+        """
+        Regression test for issue with double single-quotes ('') being
+        incorrectly converted to single quotes (') when using CONTINUE cards.
+
+        This tests that null strings (represented by '') are properly preserved
+        when a card value is long enough to require CONTINUE cards.
+        """
+        # Test double quotes at the end of string
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Mismatch for n={n}: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
+        # Test double quotes in the middle of string
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Mismatch for n={n}: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
+        # Test multiple occurrences of double quotes
+        for n in [10, 30, 50, 65]:
+            value = "x" * n + "''" + "y" * 10 + "''" + "z" * 5
+            card1 = fits.Card('TEST', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Mismatch for n={n}: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

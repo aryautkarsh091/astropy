@@ -859,9 +859,13 @@ class Card(_Verify):
                     return kw, vc
 
                 value = m.group("strg") or ""
-                value = value.rstrip().replace("''", "'")
+                value = value.rstrip()
+                # Remove continuation marker
                 if value and value[-1] == "&":
                     value = value[:-1]
+                # Don't unescape yet - keep the escaped quotes as-is
+                # Unescaping individual chunks can break escaped quote pairs
+                # that were split across chunk boundaries
                 values.append(value)
                 comment = m.group("comm")
                 if comment:
@@ -871,7 +875,10 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Join the still-escaped values and wrap in quotes
+                # _parse_value will unescape them correctly
+                joined_value = ''.join(values)
+                valuecomment = f"'{joined_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:
