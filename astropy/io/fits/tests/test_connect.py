@@ -1002,3 +1002,42 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_empty_args():
+    """Test that identify_format doesn't raise IndexError with empty args.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    where identify_format raised IndexError when called with empty args
+    and a filepath without a FITS extension.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    assert isinstance(result, list)
+    # The result should not include 'fits' since the file doesn't have a FITS extension
+    # and args is empty (no HDU objects provided)
+    assert "fits" not in result
+
+
+def test_is_fits_empty_args():
+    """Test that is_fits handles empty args tuple correctly.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    where is_fits raised IndexError when args tuple was empty.
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test with empty args - should return False, not raise IndexError
+    assert is_fits("write", "test.ecsv", None) is False
+    assert is_fits("read", "test.txt", None) is False
+
+    # Test with FITS extension - should return True even with empty args
+    assert is_fits("write", "test.fits", None) is True
+    assert is_fits("read", "test.fit", None) is True
+    assert is_fits("write", "test.fts.gz", None) is True
+
+    # Test with HDU object in args - should return True
+    hdu = HDUList([PrimaryHDU()])
+    assert is_fits("write", None, None, hdu) is True

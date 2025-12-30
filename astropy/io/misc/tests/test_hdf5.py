@@ -888,3 +888,19 @@ def test_read_write_tilde_path(home_is_tmpdir):
 
     # Ensure the data wasn't written to the literal tilde-prefixed path
     assert not os.path.exists(test_file)
+
+
+def test_is_hdf5_with_empty_args():
+    """Test that is_hdf5 handles empty args tuple correctly.
+
+    Regression test for IndexError when is_hdf5 is called with empty args.
+    """
+    from astropy.io.misc.hdf5 import is_hdf5
+
+    # Test with empty args - should return False, not raise IndexError
+    assert is_hdf5("write", "test.txt", None) is False
+    assert is_hdf5("read", "test.csv", None) is False
+
+    # Test with HDF5 extension - should return True even with empty args
+    assert is_hdf5("write", "test.hdf5", None) is True
+    assert is_hdf5("read", "test.h5", None) is True

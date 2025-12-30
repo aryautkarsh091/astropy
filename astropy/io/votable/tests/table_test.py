@@ -474,3 +474,19 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_is_votable_with_empty_args():
+    """Test that is_votable handles empty args tuple correctly.
+
+    Regression test for IndexError when is_votable is called with empty args.
+    """
+    from astropy.io.votable.connect import is_votable as connect_is_votable
+
+    # Test with empty args - should return False for read, not raise IndexError
+    assert connect_is_votable("read", "test.xml", None) is False
+    assert connect_is_votable("read", "test.txt", None) is False
+
+    # Test with write origin - should always return False
+    assert connect_is_votable("write", "test.xml", None) is False
+    assert connect_is_votable("write", "test.votable", None) is False
