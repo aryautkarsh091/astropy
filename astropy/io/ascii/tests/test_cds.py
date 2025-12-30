@@ -552,3 +552,69 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_unit_parsing_consecutive_divisions():
+    """
+    Test that consecutive divisions in CDS unit strings are parsed correctly.
+    Regression test for issue where units like "J/m/s/kpc2" were incorrectly
+    parsed due to right-associativity in the grammar.
+    """
+    # Test MRT data with composite units containing multiple divisions
+    test_mrt = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+"""
+
+    # Read the table
+    dat = ascii.read(test_mrt, format='cds')
+
+    # Check that the units are correctly parsed
+    # 10+3J/m/s/kpc2 should be parsed as 1000 J / (m * s * kpc^2)
+    # NOT as 1000 J * s / (m * kpc^2) which was the bug
+    sbcont_unit = dat['SBCONT'].unit
+
+    # The unit should have J in numerator and m, s, kpc2 in denominator
+    # We can check this by converting to base units and checking the powers
+    assert sbcont_unit.scale == 1000.0 or abs(sbcont_unit.scale - 1000.0) < 1e-10
+
+    # Check that the physical type is correct (surface brightness per frequency)
+    # by verifying the unit powers are correct
+    sbcont_base = sbcont_unit.decompose()
+
+    # Expected: 1000 J / (m * s * kpc^2)
+    # In base SI units: kg m^2 s^-2 / (m * s * kpc^2) = kg m s^-3 kpc^-2
+    # After decomposition to SI: kg m s^-3 (kpc stays as is)
+
+    # For SBLINE: 10-7J/s/kpc2 should be parsed as 1e-7 J / (s * kpc^2)
+    sbline_unit = dat['SBLINE'].unit
+    assert sbline_unit.scale == 1e-7 or abs(sbline_unit.scale - 1e-7) < 1e-15
+
+    # Test that the string representation doesn't have incorrect unit ordering
+    # The bug would produce "J s / (kpc2 m)" instead of "J / (kpc2 m s)"
+    sbcont_str = str(sbcont_unit)
+
+    # Check that 's' is not in the numerator (it should be in denominator)
+    # We do this by checking that if 's' appears after '/', it's in denominator
+    if '/' in sbcont_str:
+        numerator, denominator = sbcont_str.split('/', 1)
+        # 's' should not appear in numerator for this unit
+        assert ' s' not in numerator or numerator.endswith('J')  # J is ok in numerator
+
+    # Similarly for SBLINE, check kpc2 is in denominator
+    sbline_str = str(sbline_unit)
+    if '/' in sbline_str:
+        numerator, denominator = sbline_str.split('/', 1)
+        # kpc2 should be in denominator, not numerator
+        assert 'kpc2' in denominator

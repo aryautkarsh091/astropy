@@ -99,6 +99,65 @@ def test_cds_grammar(strings, unit):
         assert unit2 == unit
 
 
+def test_cds_consecutive_divisions():
+    """
+    Test that consecutive divisions in CDS unit strings are parsed correctly.
+    Regression test for issue where units like "J/m/s/kpc2" were incorrectly
+    parsed with right-associativity, causing the order of units to be jumbled.
+
+    The bug caused "J/m/s/kpc2" to be parsed as "J / (m / (s / kpc2))" which
+    equals "J * s / (m * kpc2)", putting 's' in the numerator incorrectly.
+
+    The fix ensures left-associativity so "J/m/s/kpc2" is correctly parsed as
+    "(J / m) / s / kpc2" which equals "J / (m * s * kpc2)".
+    """
+    # Test case 1: J/m/s/kpc2 with a factor
+    # Should be: 1000 * J / (m * s * kpc^2)
+    unit1 = u_format.CDS.parse("10+3J/m/s/kpc2")
+
+    # Decompose to check the structure
+    # J = kg m^2 s^-2, so J/(m*s*kpc2) = kg m^2 s^-2 / (m * s * kpc2)
+    #                                   = kg m s^-3 kpc^-2
+    decomposed1 = unit1.decompose()
+
+    # Check the scale factor is correct
+    assert abs(unit1.scale - 1000.0) < 1e-10
+
+    # Check that m has power -1, s has power -3 (from J and division)
+    # We verify by reconstructing what we expect
+    expected1 = 1000.0 * u.J / (u.m * u.s * u.Unit("kpc2"))
+    assert unit1.is_equivalent(expected1)
+
+    # Test case 2: J/s/kpc2 with a factor
+    # Should be: 1e-7 * J / (s * kpc^2)
+    unit2 = u_format.CDS.parse("10-7J/s/kpc2")
+
+    # Check the scale factor
+    assert abs(unit2.scale - 1e-7) < 1e-15
+
+    # Verify structure
+    expected2 = 1e-7 * u.J / (u.s * u.Unit("kpc2"))
+    assert unit2.is_equivalent(expected2)
+
+    # Test case 3: Simple consecutive divisions without factors
+    unit3 = u_format.CDS.parse("J/m/s")
+    expected3 = u.J / (u.m * u.s)
+    assert unit3.is_equivalent(expected3)
+
+    # Verify string representations don't show the bug
+    # The bug would show 's' in numerator for unit1, but it should be in denominator
+    str1 = str(unit1)
+    # Parse the string to check structure - if there's a division, check which side has which unit
+    if '/' in str1:
+        # For the original bug, we'd see something like "1000.0 J s / ..."
+        # With the fix, we should see "1000.0 J / ..." with s in the denominator
+        parts = str1.split('/')
+        numerator = parts[0]
+        # The 's' unit should not appear in the numerator by itself
+        # (it's okay if it's part of 'J' symbol, but not as ' s' or 's ')
+        assert ' s ' not in numerator and not numerator.strip().endswith(' s')
+
+
 @pytest.mark.parametrize(
     "string",
     [
