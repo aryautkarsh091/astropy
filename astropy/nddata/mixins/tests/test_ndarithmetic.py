@@ -1310,3 +1310,54 @@ def test_raise_method_not_supported():
     # raise error for unsupported propagation operations:
     with pytest.raises(ValueError):
         ndd1.uncertainty.propagate(np.mod, ndd2, result, correlation)
+
+
+def test_mask_propagation_with_bitwise_or():
+    """
+    Regression test for issue where mask propagation with np.bitwise_or
+    failed when one operand has no mask. This issue was introduced in v5.3.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: multiply no mask by constant (no mask * no mask)
+    result1 = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result1.mask is None
+
+    # Test 2: multiply no mask by itself (no mask * no mask)
+    result2 = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result2.mask is None
+
+    # Test 3: multiply mask by constant (mask * no mask)
+    # This should copy the mask from nref_mask
+    result3 = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result3.mask, mask)
+
+    # Test 4: multiply mask by itself (mask * mask)
+    result4 = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result4.mask, mask | mask)
+
+    # Test 5: multiply mask by no mask (mask * no mask)
+    # This should copy the mask from nref_mask
+    result5 = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result5.mask, mask)
+
+    # Test 6: multiply no mask by mask (no mask * mask)
+    # This should copy the mask from nref_mask
+    result6 = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result6.mask, mask)
+
+    # Test 7: Test other operations (add, subtract, divide) to ensure fix works for all
+    result7 = nref_mask.add(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result7.mask, mask)
+
+    result8 = nref_mask.subtract(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result8.mask, mask)
+
+    result9 = nref_mask.divide(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result9.mask, mask)
