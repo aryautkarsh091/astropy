@@ -277,6 +277,72 @@ class TestHeaderFunctions(FitsTestCase):
         assert c.keyword == ''
         assert c.value == '       / EXPOSURE INFORMATION'
 
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts bytes (Python 3)."""
+        # Test with a simple card as bytes
+        card_bytes = b'SIMPLE  =                    T / file does conform to FITS standard             '
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+        assert 'FITS standard' in card.comment
+
+        # Test with a numerical value
+        card_bytes = b'BITPIX  =                   16 / number of bits per data pixel                  '
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'BITPIX'
+        assert card.value == 16
+
+        # Test that bytes and string produce the same result
+        card_str = 'NAXIS   =                    2 / number of data axes                            '
+        card_bytes = card_str.encode('ascii')
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts bytes (Python 3)."""
+        # Create a simple FITS header as bytes
+        header_bytes = (
+            b'SIMPLE  =                    T / file does conform to FITS standard             '
+            b'BITPIX  =                   16 / number of bits per data pixel                  '
+            b'NAXIS   =                    0 / number of data axes                            '
+            b'EXTEND  =                    T / FITS dataset may contain extensions            '
+            b'END                                                                             '
+            b'                                                                                '
+        )
+
+        # Test with bytes
+        header = fits.Header.fromstring(header_bytes)
+        assert len(header) == 4
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+        assert header['NAXIS'] == 0
+        assert header['EXTEND'] is True
+
+        # Test with string (should still work)
+        header_str = header_bytes.decode('ascii')
+        header = fits.Header.fromstring(header_str)
+        assert len(header) == 4
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+
+    def test_header_fromstring_with_bytes_and_separator(self):
+        """Test that Header.fromstring accepts bytes with a separator."""
+        header_bytes = (
+            b'SIMPLE  =                    T / file does conform to FITS standard\n'
+            b'BITPIX  =                   16 / number of bits per data pixel\n'
+            b'NAXIS   =                    0 / number of data axes\n'
+            b'END\n'
+        )
+
+        header = fits.Header.fromstring(header_bytes, sep='\n')
+        assert len(header) == 3
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+        assert header['NAXIS'] == 0
+
     def test_specify_undefined_value(self):
         # this is how to specify an undefined value
         c = fits.Card("undef", fits.card.UNDEFINED)
