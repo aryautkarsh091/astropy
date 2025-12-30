@@ -728,3 +728,61 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+
+    Regression test for issue where formats argument was ignored for HTML output.
+    """
+    from io import StringIO
+
+    # Create table with high precision float values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda formatter
+    output = StringIO()
+    t.write(output, format="html", formats={"a": lambda x: f"{x:.2e}"})
+    html_output = output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Check that full precision values do NOT appear
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format specifier
+    output = StringIO()
+    t.write(output, format="html", formats={"a": "%.2e"})
+    html_output = output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the formats parameter works with multicolumn tables in HTML output.
+    """
+    from io import StringIO
+
+    # Create multicolumn table with high precision float values
+    col1 = [1, 2, 3]
+    col2 = [(1.23456789, 9.87654321), (2.34567890, 8.76543210), (3.45678901, 7.65432109)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Test with formatter on multicolumn
+    output = StringIO()
+    t.write(output, format="html", formats={"C2": "%.2f"})
+    html_output = output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.23' in html_output
+    assert '9.88' in html_output
+    assert '2.35' in html_output
+    # Check that full precision values do NOT appear
+    assert '1.23456789' not in html_output
+    assert '9.87654321' not in html_output
