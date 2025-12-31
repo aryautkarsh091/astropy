@@ -6,7 +6,6 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +138,119 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Try to use packaging.version.Version if available (handles pre-release
+    # versions correctly). Fall back to distutils.version.LooseVersion but
+    # catch TypeError when comparing versions with mixed numeric and string
+    # components (e.g., '1.14.3' vs '1.14dev').
+    try:
+        from packaging.version import Version
+        if inclusive:
+            return Version(have_version) >= Version(version)
+        else:
+            return Version(have_version) > Version(version)
+    except ImportError:
+        # packaging not available, fall back to LooseVersion
+        from distutils.version import LooseVersion
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            # LooseVersion comparison failed due to mixed types (e.g., comparing
+            # '1.14.3' with '1.14dev'). This is a known bug in LooseVersion.
+            # As a fallback, do a string comparison on the parsed version components,
+            # converting to tuples that can be compared. Pre-release versions like
+            # 'dev', 'rc', 'alpha', 'beta' are considered less than release versions.
+            have_tuple = _version_to_tuple(have_version)
+            version_tuple = _version_to_tuple(version)
+
+            if inclusive:
+                return have_tuple >= version_tuple
+            else:
+                return have_tuple > version_tuple
+
+
+def _version_to_tuple(version_str):
+    """
+    Convert a version string to a tuple for comparison.
+
+    This handles pre-release versions (dev, rc, alpha, beta) by treating them
+    as lower than release versions.
+
+    Parameters
+    ----------
+    version_str : str
+        Version string like '1.14.3', '1.14dev', '2.0rc1'
+
+    Returns
+    -------
+    tuple
+        A tuple suitable for version comparison
+    """
+    from distutils.version import LooseVersion
+
+    # Parse the version string using LooseVersion to get components
+    loose = LooseVersion(version_str)
+    result = []
+
+    # Pre-release priority: dev < alpha < beta < rc < (release)
+    # Use negative numbers so they sort before (0, x) release versions
+    priority_map = {
+        'dev': -4,
+        'alpha': -3, 'a': -3,
+        'beta': -2, 'b': -2,
+        'rc': -1, 'c': -1,
+    }
+
+    i = 0
+    while i < len(loose.version):
+        component = loose.version[i]
+
+        if isinstance(component, int):
+            # Numeric component: (0, component) - 0 means release
+            result.append((0, component))
+            i += 1
+        elif isinstance(component, str):
+            # String component (dev, rc, alpha, beta, etc.)
+            base = component.lower()
+            matched = False
+
+            # Try to match known pre-release markers
+            for key, priority in priority_map.items():
+                if base == key or base.startswith(key):
+                    # Check if the next component is a number (e.g., 'rc' followed by 1)
+                    if i + 1 < len(loose.version) and isinstance(loose.version[i + 1], int):
+                        result.append((priority, loose.version[i + 1]))
+                        i += 2  # Skip the next component since we've used it
+                    else:
+                        # No number follows, just use 0
+                        result.append((priority, 0))
+                        i += 1
+                    matched = True
+                    break
+
+            if not matched:
+                # Unknown string component, treat as pre-release
+                result.append((-5, component))
+                i += 1
+        else:
+            # Unexpected type, just append it
+            result.append((1, component))
+            i += 1
+
+    # If the result is empty or doesn't end with a pre-release marker,
+    # ensure release versions are treated as higher than pre-release
+    # by padding with a high-priority marker if necessary
+    if result and result[-1][0] < 0:
+        # This is a pre-release version, no padding needed
+        pass
+    elif result:
+        # This is a release version, add a sentinel to make it sort higher
+        # than pre-release versions with the same numeric prefix
+        result.append((0, float('inf')))
+
+    return tuple(result)
 
 
 def find_current_module(depth=1, finddiff=False):

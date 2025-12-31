@@ -73,3 +73,61 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_prerelease():
+    """Test minversion with pre-release version strings.
+
+    This tests the fix for issue where LooseVersion fails to compare
+    versions with mixed numeric and string components (e.g., '1.14.3'
+    vs '1.14dev'), which triggers a TypeError in Python 3.
+    """
+    from types import ModuleType
+
+    # Test case from the bug report: '1.14.3' >= '1.14dev'
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14')
+
+    # Additional test cases with dev versions
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+    assert not minversion(test_module, '1.15dev')
+
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+
+    # Test with rc versions
+    test_module.__version__ = '2.0'
+    assert minversion(test_module, '2.0rc1')
+    assert minversion(test_module, '2.0rc2')
+
+    test_module.__version__ = '2.0.1'
+    assert minversion(test_module, '2.0rc1')
+
+    # Test with alpha/beta versions
+    test_module.__version__ = '3.0'
+    assert minversion(test_module, '3.0alpha')
+    assert minversion(test_module, '3.0beta')
+    assert minversion(test_module, '3.0a1')
+    assert minversion(test_module, '3.0b1')
+
+    # Test pre-release version ordering: dev < alpha < beta < rc < release
+    test_module.__version__ = '1.0rc1'
+    assert minversion(test_module, '1.0dev')
+    assert minversion(test_module, '1.0alpha')
+    assert minversion(test_module, '1.0beta')
+    assert not minversion(test_module, '1.0')
+
+    test_module.__version__ = '1.0beta'
+    assert minversion(test_module, '1.0dev')
+    assert minversion(test_module, '1.0alpha')
+    assert not minversion(test_module, '1.0rc1')
+    assert not minversion(test_module, '1.0')
+
+    # Test non-inclusive comparisons
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+    assert not minversion(test_module, '1.14.3', inclusive=False)
+    assert not minversion(test_module, '1.15', inclusive=False)

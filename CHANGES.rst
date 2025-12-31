@@ -438,6 +438,11 @@ astropy.utils
 - The download progress bar is now only displayed in terminals, to avoid
   polluting piped output. [#7577]
 
+- Fixed ``minversion`` to handle pre-release version strings (e.g., '1.14dev')
+  that caused TypeError when comparing with release versions using
+  ``LooseVersion``. The function now falls back to ``packaging.version`` when
+  available, or uses a custom comparison for pre-release versions. [#7647]
+
 astropy.visualization
 ^^^^^^^^^^^^^^^^^^^^^
 
