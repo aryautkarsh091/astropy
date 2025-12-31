@@ -899,3 +899,103 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupled_dimensions():
+    """
+    Test that world_to_pixel works correctly for SlicedLowLevelWCS when
+    dimensions are coupled via a PC matrix.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    where world_to_pixel returned erroneous results when a dimension with
+    coupling via PC matrix was sliced out.
+    """
+    from astropy.wcs import WCS
+    from astropy.wcs.wcsapi.wrappers.sliced_wcs import SlicedLowLevelWCS
+    from astropy.wcs.wcsapi.high_level_wcs_wrapper import HighLevelWCSWrapper
+    from astropy.coordinates import SkyCoord
+    import astropy.units as u
+
+    # Create a 3D WCS with coupled dimensions via PC matrix
+    # This simulates a spectral cube where the spatial and spectral
+    # dimensions are coupled
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,  # 50.5
+        'CRPIX2': (ny + 1)/2,  # 13.0
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test point at the reference position
+    pt = SkyCoord(Tx=0*u.arcsec, Ty=0*u.arcsec,
+                  frame=astropy.wcs.utils.wcs_to_celestial_frame(fits_wcs))
+
+    # Test with the full (unsliced) WCS
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel(pt, 1.05*u.angstrom)
+
+    # The reference position should give us close to the reference pixel
+    assert_allclose(px_full, 49.5, rtol=1e-10)
+    assert_allclose(py_full, 12.0, rtol=1e-10)
+    assert_allclose(pz_full, 0.0, atol=1e-10)
+
+    # Now test with a sliced WCS (slice at wavelength index 0)
+    ll_sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+    hl_sliced_wcs = HighLevelWCSWrapper(ll_sliced_wcs)
+
+    # The sliced WCS should give the same spatial pixel positions
+    px_sliced, py_sliced = hl_sliced_wcs.world_to_pixel(pt)
+
+    # Check that the sliced WCS gives the same results as the full WCS
+    # for the spatial dimensions
+    assert_allclose(px_sliced, px_full, rtol=1e-10,
+                    err_msg="Sliced WCS world_to_pixel should match full WCS for spatial dimensions")
+    assert_allclose(py_sliced, py_full, rtol=1e-10,
+                    err_msg="Sliced WCS world_to_pixel should match full WCS for spatial dimensions")
+
+    # Verify roundtrip: pixel_to_world and world_to_pixel should be inverses
+    world_from_sliced = hl_sliced_wcs.pixel_to_world(px_sliced, py_sliced)
+    assert_allclose(world_from_sliced.Tx.to(u.arcsec).value, 0.0, atol=1e-10)
+    assert_allclose(world_from_sliced.Ty.to(u.arcsec).value, 0.0, atol=1e-10)
+
+    # Test roundtrip for several pixel positions
+    test_pixels = [
+        (0.0, 0.0),
+        (49.5, 12.0),  # Reference pixel
+        (10.0, 5.0),
+        (90.0, 20.0),
+    ]
+
+    for px_in, py_in in test_pixels:
+        # Forward: pixel to world
+        world = hl_sliced_wcs.pixel_to_world(px_in, py_in)
+
+        # Backward: world to pixel
+        px_out, py_out = hl_sliced_wcs.world_to_pixel(world)
+
+        # Check roundtrip
+        assert_allclose(px_out, px_in, rtol=1e-10,
+                        err_msg=f"Roundtrip failed for pixel ({px_in}, {py_in})")
+        assert_allclose(py_out, py_in, rtol=1e-10,
+                        err_msg=f"Roundtrip failed for pixel ({px_in}, {py_in})")
