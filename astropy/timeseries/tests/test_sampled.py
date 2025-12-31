@@ -377,23 +377,19 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().keep_columns(['a', 'b'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - missing required column: 'time'")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - missing required column: 'time'")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - missing required column: 'time'")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'banana'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - missing required column: 'time'")
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
@@ -418,3 +414,33 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_missing_error():
+    """Test that removing required columns produces a clear error message."""
+    # Test case from issue: removing a required column should produce
+    # an informative error message about missing columns
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+    assert "missing required column: 'flux'" in exc.value.args[0]
+
+    # Test with multiple required columns
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7], 'mag': [10.1, 10.2, 10.3]})
+    ts._required_columns = ['time', 'flux', 'mag']
+
+    # Remove multiple required columns
+    with pytest.raises(ValueError) as exc:
+        ts.remove_columns(['flux', 'mag'])
+    assert "missing required columns: 'flux', 'mag'" in exc.value.args[0]
+
+    # Test that wrong order still works (this is the case where columns
+    # are present but not in the right order)
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    with pytest.raises(ValueError) as exc:
+        # Try to reorder columns so time is not first
+        ts.add_column([1, 2, 3], index=0, name='other')
+    # This should fail with the "expected 'time' as the first column but found 'other'" message
+    assert "expected 'time' as the first column but found 'other'" in exc.value.args[0]
