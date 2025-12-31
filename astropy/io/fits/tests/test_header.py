@@ -626,6 +626,46 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_double_quotes(self):
+        """
+        Regression test for inconsistency in double single-quote ('') management.
+
+        When a string value contains double single-quotes ('') representing
+        a literal single quote or empty string, and the string is long enough
+        to require CONTINUE cards, the quotes must be handled correctly across
+        card boundaries to ensure round-trip consistency.
+
+        This tests various string lengths to ensure that the double quotes
+        are not split incorrectly across CONTINUE card boundaries.
+        """
+        # Test with double quotes at the end of the string
+        for n in range(60, 75):
+            card1 = fits.Card('CONFIG', 'x' * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test with double quotes in the middle of the string
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', 'x' * n + "''" + 'x' * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test with multiple pairs of double quotes
+        card1 = fits.Card('TEST', "ab''" + 'x' * 60 + "''cd")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
+        # Test with just double quotes
+        card1 = fits.Card('EMPTY', "''")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

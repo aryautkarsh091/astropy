@@ -1059,6 +1059,8 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+        # Ensure that paired single quotes are not split across chunks
+        words = _fix_quote_pairs(words)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1241,6 +1243,62 @@ class Card(_Verify):
                 raise VerifyError("CONTINUE cards must have string values.")
 
             yield card
+
+
+def _fix_quote_pairs(words):
+    """
+    Fix quote pairs that may have been split across word boundaries.
+
+    When a string value containing escaped single quotes (represented as '')
+    is split into chunks, it's possible for the split to occur in the middle
+    of a pair of single quotes. This function detects such cases and moves
+    one quote from the end of one chunk to the beginning of the next chunk
+    to preserve the pairing.
+
+    Parameters
+    ----------
+    words : list of str
+        List of string chunks that may have split quote pairs.
+
+    Returns
+    -------
+    list of str
+        List of string chunks with quote pairs preserved.
+
+    Examples
+    --------
+    >>> _fix_quote_pairs(["xxx'''", "'"])
+    ["xxx''", "''"]
+    >>> _fix_quote_pairs(["xxx'", "'''"])
+    ["xxx", "''''"]
+    """
+    if len(words) <= 1:
+        return words
+
+    fixed_words = []
+    for i in range(len(words)):
+        word = words[i]
+
+        # For all chunks except the last, check if we have an odd number of
+        # trailing quotes that would break quote pairing
+        if i < len(words) - 1:
+            # Count trailing quotes
+            trailing_quotes = 0
+            for j in range(len(word) - 1, -1, -1):
+                if word[j] == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If we have an odd number of trailing quotes, we've split a pair
+            if trailing_quotes > 0 and trailing_quotes % 2 == 1:
+                # Move one quote to the next chunk
+                word = word[:-1]
+                words[i + 1] = "'" + words[i + 1]
+
+        fixed_words.append(word)
+
+    return fixed_words
 
 
 def _int_or_float(s):
