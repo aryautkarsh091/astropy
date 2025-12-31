@@ -2794,3 +2794,61 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+def test_header_fromstring_bytes():
+    """
+    Test that Header.fromstring accepts Python 3 bytes.
+    Regression test for issue where Header.fromstring did not accept bytes.
+    """
+    # Test with a simple header as bytes
+    header_bytes = b'SIMPLE  =                    T / conforms to FITS standard                      '
+    header = fits.Header.fromstring(header_bytes)
+    assert header['SIMPLE'] is True
+
+    # Test with multiple cards as bytes
+    header_bytes = (
+        b'SIMPLE  =                    T / conforms to FITS standard                      '
+        b'BITPIX  =                    8 / array data type                                '
+        b'NAXIS   =                    0 / number of array dimensions                     '
+    )
+    header = fits.Header.fromstring(header_bytes)
+    assert header['SIMPLE'] is True
+    assert header['BITPIX'] == 8
+    assert header['NAXIS'] == 0
+
+    # Test with bytes and separator
+    header_bytes = b'SIMPLE  =                    T / conforms to FITS standard\nBITPIX  =                    8 / array data type'
+    header = fits.Header.fromstring(header_bytes, sep='\n')
+    assert header['SIMPLE'] is True
+    assert header['BITPIX'] == 8
+
+    # Ensure str still works (backward compatibility)
+    header_str = 'SIMPLE  =                    T / conforms to FITS standard                      '
+    header = fits.Header.fromstring(header_str)
+    assert header['SIMPLE'] is True
+
+
+def test_card_fromstring_bytes():
+    """
+    Test that Card.fromstring accepts Python 3 bytes.
+    Regression test for issue where Card.fromstring did not accept bytes.
+    """
+    # Test with bytes
+    card_bytes = b'SIMPLE  =                    T / conforms to FITS standard                      '
+    card = fits.Card.fromstring(card_bytes)
+    assert card.keyword == 'SIMPLE'
+    assert card.value is True
+    assert card.comment == 'conforms to FITS standard'
+
+    # Test with different card types
+    card_bytes = b'BITPIX  =                    8 / array data type                                '
+    card = fits.Card.fromstring(card_bytes)
+    assert card.keyword == 'BITPIX'
+    assert card.value == 8
+
+    # Ensure str still works (backward compatibility)
+    card_str = 'SIMPLE  =                    T / conforms to FITS standard                      '
+    card = fits.Card.fromstring(card_str)
+    assert card.keyword == 'SIMPLE'
+    assert card.value is True
