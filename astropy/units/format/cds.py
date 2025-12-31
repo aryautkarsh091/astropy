@@ -182,7 +182,18 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | division_of_units DIVISION unit_expression
+                              | division_of_units DIVISION product_of_units
+                              | product_of_units DIVISION unit_expression
+                              | product_of_units DIVISION product_of_units
+
+            The grammar rules ensure that division operations are left-associative,
+            so that "J/m/s/kpc2" is parsed as "((J/m)/s)/kpc2" = "J/(m*s*kpc2)",
+            not as "J/(m/(s/kpc2))" = "J*kpc2/(m*s)" which would be incorrect.
+
+            This is critical for correctly parsing CDS format composite units like
+            "10+3J/m/s/kpc2" (surface brightness) which should be interpreted as
+            1000 J / (m * s * kpc^2), not 1000 J * s / (m * kpc^2).
             """
             if len(p) == 3:
                 p[0] = p[2] ** -1
