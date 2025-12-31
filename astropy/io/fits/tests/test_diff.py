@@ -923,3 +923,40 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_table_comparison(tmp_path):
+    """
+    Regression test for a bug where FITSDiff incorrectly reports differences
+    when comparing identical files containing VLA (variable-length array) columns.
+
+    The issue occurred when comparing files with VLA columns containing zeros,
+    where np.allclose would sometimes fail or return incorrect results.
+    """
+    # Test with QD format (variable-length double precision floats)
+    path1 = tmp_path / "test_vla.fits"
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "File with VLA column should be identical to itself"
+
+    # Also test with other VLA formats
+    path2 = tmp_path / "test_vla_pi.fits"
+    col2 = Column('b', format='PI()', array=np.array([[1, 2], [3]], dtype=object))
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff2 = FITSDiff(path2, path2)
+    assert diff2.identical, "File with PI format VLA should be identical to itself"
+
+    # Verify we still detect actual differences
+    path3 = tmp_path / "test_vla_diff.fits"
+    col3 = Column('a', format='QD', array=[[0], [1, 0]])  # Different data
+    hdu3 = BinTableHDU.from_columns([col3])
+    hdu3.writeto(path3, overwrite=True)
+
+    diff3 = FITSDiff(path1, path3)
+    assert not diff3.identical, "Files with different VLA data should not be identical"

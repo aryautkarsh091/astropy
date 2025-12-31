@@ -1450,15 +1450,44 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+                # Special handling for variable-length arrays (VLA)
+                # We need to compare element by element, handling cases where
+                # np.allclose might fail or return incorrect results
+                diff_indices = []
+                for idx in range(len(arra)):
+                    # Check if elements are identical first (fast path)
+                    if arra[idx] is arrb[idx]:
+                        continue
+
+                    # Check if shapes differ
+                    if np.shape(arra[idx]) != np.shape(arrb[idx]):
+                        diff_indices.append(idx)
+                        continue
+
+                    # For floating point data, use allclose with tolerance
+                    # For integer data, use array_equal
+                    try:
+                        elem_a = np.asarray(arra[idx])
+                        elem_b = np.asarray(arrb[idx])
+
+                        if np.issubdtype(elem_a.dtype, np.inexact) or np.issubdtype(elem_b.dtype, np.inexact):
+                            # Use allclose for floating point comparisons
+                            if not np.allclose(elem_a, elem_b, rtol=self.rtol, atol=self.atol):
+                                diff_indices.append(idx)
+                        else:
+                            # Use array_equal for exact comparisons (integers, etc.)
+                            if not np.array_equal(elem_a, elem_b):
+                                diff_indices.append(idx)
+                    except (TypeError, ValueError):
+                        # Fallback to direct comparison if allclose/array_equal fails
+                        try:
+                            if not np.all(arra[idx] == arrb[idx]):
+                                diff_indices.append(idx)
+                        except Exception:
+                            # Last resort: assume they're different if comparison fails
+                            diff_indices.append(idx)
+
+                diffs = (diff_indices,)
             else:
                 diffs = np.where(arra != arrb)
 
