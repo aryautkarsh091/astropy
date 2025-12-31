@@ -137,6 +137,49 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_format_minimal(self):
+        """Test that float values use minimal string representation.
+
+        Regression test for issue where floats were unnecessarily expanded
+        to 16 significant digits, causing comment truncation.
+        """
+        # Test case from the original issue report
+        value = 0.009125
+        keyword = 'HIERARCH ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create card - should not issue a warning about truncation
+        c = fits.Card(keyword, value, comment)
+
+        # The value should be represented compactly as 0.009125, not 0.009124999999999999
+        card_str = str(c)
+        assert '0.009125' in card_str, f"Expected compact float format in: {card_str}"
+
+        # The comment should not be truncated
+        assert comment in card_str, f"Comment was truncated in: {card_str}"
+
+        # Verify the card can round-trip correctly
+        assert c.value == value
+        assert c.comment == comment
+
+    def test_float_format_various_values(self):
+        """Test that various float values are formatted appropriately."""
+        # Test various values that should use compact representation
+        test_cases = [
+            (0.009125, '0.009125'),  # Original issue
+            (1.5, '1.5'),
+            (0.1, '0.1'),
+            (-0.009125, '-0.009125'),
+        ]
+
+        for value, expected_str in test_cases:
+            from astropy.io.fits.card import _format_float
+            result = _format_float(value)
+            assert expected_str in result or result == expected_str, \
+                f"Expected {expected_str} in {result} for value {value}"
+            # Ensure the result is not unnecessarily long
+            assert len(result) <= 20, f"Result too long: {result}"
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
