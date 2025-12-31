@@ -712,9 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These should emit FutureWarning for structured arrays
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t['c'] = c
+    # d is already an NdarrayMixin, so no warning expected
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +762,31 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_column_as_column():
+    """
+    Test that wrapping a structured array in Column does not emit FutureWarning
+    and works correctly. This is the recommended way to add structured arrays
+    to tables going forward.
+    """
+    import warnings
+
+    # Create a structured array
+    a = np.array([(1, 'a'), (2, 'b'), (3, 'c')],
+                 dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Wrapping in Column should NOT emit FutureWarning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        # This should not raise a FutureWarning
+        t = Table([Column(a)], names=['col'])
+        assert isinstance(t['col'], Column)
+
+        # Also test adding as a column
+        t2 = Table()
+        t2['col'] = Column(a)
+        assert isinstance(t2['col'], Column)
 
 
 def test_possible_string_format_functions():
