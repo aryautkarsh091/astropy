@@ -1002,3 +1002,39 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Test that identify_format does not raise IndexError for non-FITS files.
+
+    Regression test for https://github.com/astropy/astropy/issues/14508
+    This was caused by a refactoring in commit 2a0c5c6 that simplified the
+    is_fits() function but didn't account for empty args tuple.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The result should not include 'fits' since the file doesn't have a FITS extension
+    assert "fits" not in formats
+
+    # Also test with other non-FITS extensions
+    formats = identify_format("write", Table, "test.csv", None, [], {})
+    assert "fits" not in formats
+
+    formats = identify_format("write", Table, "test.hdf5", None, [], {})
+    assert "fits" not in formats
+
+
+def test_identify_format_with_fits_extension():
+    """
+    Test that identify_format correctly identifies FITS files by extension.
+    """
+    from astropy.io.registry import identify_format
+
+    # Test various FITS extensions
+    for ext in [".fits", ".fit", ".fts", ".fits.gz", ".fit.gz", ".fts.gz"]:
+        formats = identify_format("write", Table, f"test{ext}", None, [], {})
+        assert "fits" in formats
