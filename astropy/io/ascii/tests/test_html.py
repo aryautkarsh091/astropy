@@ -728,3 +728,64 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is properly applied when writing HTML tables.
+
+    This is a regression test for the issue where the formats parameter was being
+    ignored by the HTML writer while it worked correctly for other formats like CSV and RST.
+    """
+    from io import StringIO
+
+    # Create table with float values that need formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in output, "Expected formatted value '3.23e-15' not found in HTML output"
+
+    # Check that unformatted values do NOT appear
+    assert '1.23875234858e-24' not in output, "Unformatted value should not appear in output"
+    assert '3.2348748432e-15' not in output, "Unformatted value should not appear in output"
+
+    # Test with string format specifier
+    buffer_output2 = StringIO()
+    t.write(buffer_output2, format='html', formats={'a': '%.2e'})
+    output2 = buffer_output2.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in output2, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in output2, "Expected formatted value '3.23e-15' not found in HTML output"
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that the formats parameter works correctly with multi-dimensional columns in HTML.
+    """
+    from io import StringIO
+
+    # Create table with multi-dimensional column
+    col1 = [1, 2, 3]
+    col2 = [(1.23456789, 9.87654321), (2.3456789, 8.7654321), (3.456789, 7.654321)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Test with format for the multi-dimensional column
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.23' in output, "Expected formatted value '1.23' not found"
+    assert '9.88' in output, "Expected formatted value '9.88' not found"
+    assert '2.35' in output, "Expected formatted value '2.35' not found"
+
+    # Check that unformatted values do NOT appear
+    assert '1.23456789' not in output, "Unformatted value should not appear"
+    assert '9.87654321' not in output, "Unformatted value should not appear"
