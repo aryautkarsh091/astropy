@@ -148,3 +148,41 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that separability matrix is computed correctly for nested compound models.
+
+    Regression test for issue where nested compound models would incorrectly
+    show outputs as coupled when they should be independent.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Verify the simple compound model is separable
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create a compound model with direct composition (no nesting)
+    direct = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_direct = np.array([[True, True, False, False],
+                                [True, True, False, False],
+                                [False, False, True, False],
+                                [False, False, False, True]])
+    assert_allclose(separability_matrix(direct), expected_direct)
+
+    # Create a nested compound model - this should give the same result as direct
+    nested = models.Pix2Sky_TAN() & cm
+    expected_nested = expected_direct  # Should be identical to direct composition
+    assert_allclose(separability_matrix(nested), expected_nested,
+                    err_msg="Nested compound model should have same separability as direct composition")
+
+    # Test another case with three levels of nesting
+    cm2 = models.Scale(2) & models.Scale(3)
+    nested2 = models.Rotation2D(45) & cm2
+    direct2 = models.Rotation2D(45) & models.Scale(2) & models.Scale(3)
+
+    assert_allclose(separability_matrix(nested2), separability_matrix(direct2),
+                    err_msg="Multi-level nested compound model separability should match direct composition")
