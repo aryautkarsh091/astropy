@@ -50,6 +50,27 @@ class RST(FixedWidth):
     or for ones which define column spans through the use of an additional
     line of dashes in the header.
 
+    Parameters
+    ----------
+    header_rows : list, optional
+        List of header row attributes to include in the output table.
+        Each attribute corresponds to a column attribute like 'name', 'unit',
+        'dtype', 'format', 'description', etc. Default is ['name'].
+
+        Example::
+
+            >>> from astropy.table import QTable
+            >>> import astropy.units as u
+            >>> tbl = QTable({'wave': [350, 950]*u.nm, 'response': [0.7, 1.2]*u.count})
+            >>> tbl.write(sys.stdout, format='ascii.rst', header_rows=['name', 'unit'])
+            ===== ========
+             wave response
+               nm       ct
+            ===== ========
+            350.0      0.7
+            950.0      1.2
+            ===== ========
+
     """
 
     _format_name = "rst"
@@ -57,10 +78,15 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # Find the position line (separator line with "===")
+        # The position line is added after all header rows by FixedWidthData.write()
+        header_rows = getattr(self.data, "header_rows", ["name"])
+        position_line_index = len(header_rows)
+        # Add separator line at top and bottom
+        lines = [lines[position_line_index]] + lines + [lines[position_line_index]]
         return lines

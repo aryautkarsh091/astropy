@@ -185,3 +185,57 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as a SimpleRST Table with multiple header rows"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a table with units
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, Writer=ascii.RST, header_rows=["name", "unit"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+""",
+    )
+
+
+def test_write_multidimensional_header_rows():
+    """Write a table as a SimpleRST Table with multiple header row attributes"""
+    from astropy.table import Table
+
+    # Create a table and manually set attributes
+    tbl = Table([[1, 2, 3], [4.0, 5.0, 6.0], ["a", "b", "c"]], names=["a", "b", "c"])
+    tbl["a"].info.format = "03d"
+    tbl["b"].info.format = ".2f"
+    tbl["a"].description = "A column"
+    tbl["b"].description = "B column"
+    tbl["c"].description = "C column"
+
+    out = StringIO()
+    ascii.write(tbl, out, Writer=ascii.RST, header_rows=["name", "format", "description"])
+    # Note: Line 3 (format row) has trailing spaces because 'c' column has no format
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+======== ======== ========
+       a        b        c
+     03d      .2f         \n\
+A column B column C column
+======== ======== ========
+     001     4.00        a
+     002     5.00        b
+     003     6.00        c
+======== ======== ========
+""",
+    )
