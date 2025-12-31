@@ -89,6 +89,121 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_with_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """Base property docstring"""
+            return 42
+
+        def some_method(self):
+            """Base method docstring"""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def some_property(self):
+            # No docstring - should inherit from Base
+            return 43
+
+        def some_method(self):
+            # No docstring - should inherit from Base
+            return 43
+
+    # Check that property docstring is inherited
+    assert Subclass.some_property.__doc__ == "Base property docstring"
+    # Check that method docstring is inherited (regression test)
+    assert Subclass.some_method.__doc__ == "Base method docstring"
+
+
+def test_inherit_docstrings_with_property_setter():
+    """Test that InheritDocstrings works with properties that have setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def read_write_prop(self):
+            """Read-write property docstring"""
+            return self._val
+
+        @read_write_prop.setter
+        def read_write_prop(self, value):
+            self._val = value
+
+    class Subclass(Base):
+        @property
+        def read_write_prop(self):
+            # No docstring - should inherit
+            return self._val * 2
+
+        @read_write_prop.setter
+        def read_write_prop(self, value):
+            self._val = value * 2
+
+    # Check that property docstring is inherited
+    assert Subclass.read_write_prop.__doc__ == "Read-write property docstring"
+
+    # Verify the property still works correctly
+    obj = Subclass()
+    obj._val = 5
+    assert obj.read_write_prop == 10
+    obj.read_write_prop = 10
+    assert obj._val == 20
+
+
+def test_inherit_docstrings_property_not_override_explicit():
+    """Test that InheritDocstrings doesn't override explicit property docstrings."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def some_property(self):
+            """Base property docstring"""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def some_property(self):
+            """Subclass explicit docstring"""
+            return 43
+
+    # Should NOT inherit - explicit docstring should be preserved
+    assert Subclass.some_property.__doc__ == "Subclass explicit docstring"
+
+
+def test_inherit_docstrings_with_classmethod():
+    """Test that InheritDocstrings works with classmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def some_classmethod(cls):
+            """Base classmethod docstring"""
+            return 'base'
+
+    class Subclass(Base):
+        @classmethod
+        def some_classmethod(cls):
+            # No docstring - should inherit
+            return 'subclass'
+
+    # Check that classmethod docstring is inherited
+    assert Subclass.some_classmethod.__doc__ == "Base classmethod docstring"
+
+
+def test_inherit_docstrings_with_staticmethod():
+    """Test that InheritDocstrings works with staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def some_staticmethod():
+            """Base staticmethod docstring"""
+            return 'base'
+
+    class Subclass(Base):
+        @staticmethod
+        def some_staticmethod():
+            # No docstring - should inherit
+            return 'subclass'
+
+    # Check that staticmethod docstring is inherited
+    assert Subclass.some_staticmethod.__doc__ == "Base staticmethod docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
