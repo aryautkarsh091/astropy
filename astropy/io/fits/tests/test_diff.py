@@ -419,6 +419,59 @@ class TestDiff(FitsTestCase):
         assert diff.diff_ratio == 0
         assert diff.diff_total == 0
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for VLA comparison bug where FITSDiff would incorrectly
+        report differences between identical files containing variable-length arrays.
+
+        This test ensures that VLAs with different row lengths are correctly
+        compared when the file is compared to itself.
+        """
+        # Create a VLA column with rows of different lengths
+        # Row 0: single element, Row 1: two elements
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+
+        # Write and read the file to ensure proper VLA handling
+        hdu.writeto(self.temp("vla_test.fits"), overwrite=True)
+
+        # Compare the file to itself - should be identical
+        diff = FITSDiff(self.temp("vla_test.fits"), self.temp("vla_test.fits"))
+        assert diff.identical, "File should be identical to itself"
+
+        # Also test direct comparison of the data
+        diff_data = TableDataDiff(hdu.data, hdu.data)
+        assert diff_data.identical
+        assert diff_data.diff_total == 0
+
+    def test_different_vla_tables(self):
+        """
+        Test that VLA columns with actual differences are correctly detected.
+
+        This complements test_identical_vla_tables by ensuring that the fix
+        doesn't prevent detection of real differences.
+        """
+        # Create two VLA columns with different data
+        col_a = Column("a", format="QD", array=[[0], [0, 0]])
+        col_b = Column("a", format="QD", array=[[1], [0, 0]])  # Different value in row 0
+
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_b = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(hdu_a.data, hdu_b.data)
+        assert not diff.identical
+        assert diff.diff_total == 1  # Only row 0 is different
+        assert ("a", 0) in [d[0] for d in diff.diff_values]
+
+        # Test with different lengths in VLA
+        col_c = Column("a", format="QD", array=[[0], [0, 0, 0]])  # Different length in row 1
+        hdu_c = BinTableHDU.from_columns([col_c])
+
+        diff2 = TableDataDiff(hdu_a.data, hdu_c.data)
+        assert not diff2.identical
+        assert diff2.diff_total == 1  # Only row 1 is different
+        assert ("a", 1) in [d[0] for d in diff2.diff_values]
+
     def test_diff_empty_tables(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/178
