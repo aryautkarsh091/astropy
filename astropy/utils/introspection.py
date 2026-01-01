@@ -139,10 +139,40 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Try to use packaging.version.Version if available (handles pre-release
+    # versions correctly). Fall back to distutils.version.LooseVersion with
+    # error handling for known bugs.
+    try:
+        from packaging.version import Version
+        if inclusive:
+            return Version(have_version) >= Version(version)
+        else:
+            return Version(have_version) > Version(version)
+    except ImportError:
+        # packaging not available, use LooseVersion with try/except for TypeError
+        try:
+            if inclusive:
+                return LooseVersion(have_version) >= LooseVersion(version)
+            else:
+                return LooseVersion(have_version) > LooseVersion(version)
+        except TypeError:
+            # LooseVersion comparison failed due to mixing int and str
+            # (e.g., comparing '1.14.3' with '1.14dev'). This is a known bug
+            # in LooseVersion: https://bugs.python.org/issue30272
+            # Normalize both versions by stripping pre-release suffixes.
+            import re
+            expr = r'^([1-9]\d*!)?(0|[1-9]\d*)(\.(0|[1-9]\d*))*'
+            m_have = re.match(expr, have_version)
+            m_version = re.match(expr, version)
+
+            # Extract numeric parts
+            norm_have = m_have.group(0) if m_have else have_version
+            norm_version = m_version.group(0) if m_version else version
+
+            if inclusive:
+                return LooseVersion(norm_have) >= LooseVersion(norm_version)
+            else:
+                return LooseVersion(norm_have) > LooseVersion(norm_version)
 
 
 def find_current_module(depth=1, finddiff=False):
