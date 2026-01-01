@@ -34,8 +34,8 @@ def test_empty_initialization_invalid():
     ts = TimeSeries()
     with pytest.raises(ValueError) as exc:
         ts['flux'] = [1, 2, 3]
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'flux'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['flux']")
 
 
 def test_initialize_only_time():
@@ -366,34 +366,51 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().add_column(Column([3, 4, 5], name='c'), index=0)
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'c'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['c']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().add_columns([Column([3, 4, 5], name='d'),
                                Column([3, 4, 5], name='e')], indexes=[0, 1])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'd'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['d']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().keep_columns(['a', 'b'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['a']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['a']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['b']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'banana'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 1 required column: ['time'] "
+                                 "but found: ['banana']")
+
+
+def test_required_columns_with_additional_columns():
+    # Regression test for GitHub issue - when additional required columns are
+    # specified and then removed, the error message should be clear about which
+    # required columns are missing.
+
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Remove a required column that is not the first one
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    # The error should clearly show that both 'time' and 'flux' are required,
+    # but only 'time' was found
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected 2 required columns: ['time', 'flux'] "
+                                 "but found: ['time']")
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
