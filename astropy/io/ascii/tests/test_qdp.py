@@ -245,3 +245,54 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    example_qdp = """
+read serr 1
+1 0.5 2
+"""
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    # This should not raise an error
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+
+    # Check that table was read correctly
+    assert len(table) == 1
+    assert len(table.colnames) == 3
+    assert table.colnames == ["col1", "col1_err", "col2"]
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 2
+
+
+def test_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    example_qdp = """
+Read Terr 1
+ReAd SeRr 2
+53000.5 0.25 -0.5 1 0.5
+"""
+    test_file = tmp_path / "test_mixedcase.qdp"
+    with open(test_file, "w") as fp:
+        fp.write(example_qdp)
+
+    # This should not raise an error
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+
+    # Check that table was read correctly
+    assert len(table) == 1
+    # Read Terr 1 means col1 has +/- errors (3 cols total: col1, col1_perr, col1_nerr)
+    # Read Serr 2 means col2 has symmetric error (2 cols total: col2, col2_err)
+    # Total: 5 columns
+    assert len(table.colnames) == 5
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
