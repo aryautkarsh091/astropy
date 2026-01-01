@@ -500,6 +500,9 @@ class InheritDocstrings(type):
     docstrings filled in from the methods they override in the base
     class.
 
+    This works for regular methods, classmethods, staticmethods, and
+    properties.
+
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
@@ -513,11 +516,20 @@ class InheritDocstrings(type):
         ...     def wiggle(self):
         ...         "Wiggle the thingamajig"
         ...         pass
+        ...     @property
+        ...     def wibble(self):
+        ...         "Wibble the doohickey"
+        ...         return None
         >>> class B(A):
         ...     def wiggle(self):
         ...         pass
+        ...     @property
+        ...     def wibble(self):
+        ...         return 'bar'
         >>> B.wiggle.__doc__
         u'Wiggle the thingamajig'
+        >>> B.wibble.__doc__
+        u'Wibble the doohickey'
     """
 
     def __init__(cls, name, bases, dct):
@@ -528,13 +540,28 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Determine the object to check/modify for docstring
+            doc_object = None
+
+            if inspect.isfunction(val):
+                # Regular function/method
+                doc_object = val
+            elif isinstance(val, (classmethod, staticmethod)):
+                # classmethod or staticmethod - use __func__
+                doc_object = val.__func__
+            elif isinstance(val, property):
+                # property object
+                doc_object = val
+
+            # If we found an object and it has no docstring, inherit it
+            if doc_object is not None and doc_object.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
-                        val.__doc__ = super_method.__doc__
+                        doc_object.__doc__ = super_method.__doc__
                         break
 
         super().__init__(name, bases, dct)
