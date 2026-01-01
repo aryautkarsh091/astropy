@@ -894,6 +894,16 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
+        # Check if this is a member of the class (e.g., a property or method)
+        # but it raised an AttributeError during access. If so, we should let
+        # that original AttributeError propagate rather than masking it with
+        # a generic "no attribute" message.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # Attribute exists in the class, so access it normally to get
+                # the real error (if any)
+                return object.__getattribute__(self, attr)
+
         # Fail
         raise AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
