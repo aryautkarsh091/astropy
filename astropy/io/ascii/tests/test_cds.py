@@ -509,6 +509,50 @@ def test_write_extra_skycoord_cols():
         )
 
 
+def test_cds_composite_units():
+    """
+    Test that composite units with multiple divisions are parsed correctly.
+    Regression test for issue where J/m/s was parsed as J/(m/s) instead of (J/m)/s.
+    """
+    # MRT table with composite units
+    mrt_table = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+"""
+    # Read the table
+    dat = ascii.read(mrt_table, format='cds')
+
+    # Check that units are parsed correctly
+    # SBCONT should be 10^3 * J / m / s / kpc^2 = 1000 J / (m s kpc^2)
+    # Not 10^3 * J * s / (m * kpc^2) which would be the wrong parsing
+    # The correct parsing should have J in numerator and m, s, kpc2 in denominator
+    sbcont_unit = dat['SBCONT'].unit
+    assert sbcont_unit.scale == 1000
+    # Check the physical type by converting to SI
+    assert sbcont_unit.is_equivalent(u.J / u.m / u.s / u.kpc**2)
+    # Verify it's not the wrong parsing (which would have s in numerator)
+    assert not sbcont_unit.is_equivalent(u.J * u.s / u.m / u.kpc**2)
+
+    # SBLINE should be 10^-7 * J / s / kpc^2 = 1e-7 J / (s kpc^2)
+    # Not 10^-7 * J * kpc^2 / s which would be wrong
+    sbline_unit = dat['SBLINE'].unit
+    assert sbline_unit.scale == 1e-7
+    assert sbline_unit.is_equivalent(u.J / u.s / u.kpc**2)
+    # Verify it's not the wrong parsing (which would have kpc2 in numerator)
+    assert not sbline_unit.is_equivalent(u.J * u.kpc**2 / u.s)
+
+
 def test_write_skycoord_with_format():
     """
     Tests output with custom setting for ``SkyCoord`` (second) columns.
