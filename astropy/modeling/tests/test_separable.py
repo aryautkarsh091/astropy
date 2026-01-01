@@ -148,3 +148,32 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models produce the same separability matrix
+    as their expanded equivalents.
+
+    This is a regression test for a bug where nested CompoundModels would
+    produce incorrect separability matrices in the '&' (parallel) operation.
+    """
+    # Create a simple nested compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Create the same model structure but expanded
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create a nested version
+    nested = models.Pix2Sky_TAN() & cm
+
+    # The nested and expanded versions should have the same separability matrix
+    expected = np.array([
+        [True,  True, False, False],
+        [True,  True, False, False],
+        [False, False, True,  False],
+        [False, False, False, True]
+    ])
+
+    assert_allclose(separability_matrix(expanded), expected)
+    assert_allclose(separability_matrix(nested), expected)
