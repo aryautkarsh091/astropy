@@ -582,6 +582,38 @@ class TestHeaderFunctions(FitsTestCase):
                 "CONTINUE  '' / comments in line 1 comments with ''.                             "
             )
 
+    def test_double_single_quote_handling_in_long_strings(self):
+        """
+        Regression test for issue with double single-quotes ('') in long strings.
+
+        When a string value contains double single-quotes (which represent a
+        literal single quote in FITS), and the string is long enough to require
+        CONTINUE cards, the _words_group function must not split in the middle
+        of the double quote pair. If it does, the parsing will incorrectly
+        interpret the quotes.
+
+        See: https://github.com/astropy/astropy/issues/XXXXX
+        """
+        # Test case 1: Double single-quotes at the end of string
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={card1.value!r}, "
+                f"parsed={card2.value!r}"
+            )
+
+        # Test case 2: Double single-quotes in the middle of string
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={card1.value!r}, "
+                f"parsed={card2.value!r}"
+            )
+
     def test_continue_card_with_equals_in_value(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/117
