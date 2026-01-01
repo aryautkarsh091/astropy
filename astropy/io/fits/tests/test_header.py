@@ -2794,3 +2794,77 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts bytes on Python 3."""
+        # Test with a simple card
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+        card_bytes = card_str.encode('ascii')
+
+        c_str = fits.Card.fromstring(card_str)
+        c_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_str.keyword == c_bytes.keyword == 'SIMPLE'
+        assert c_str.value == c_bytes.value is True
+        assert c_str.comment == c_bytes.comment == 'file does conform to FITS standard'
+
+        # Test with a string value card
+        card_str2 = "AUTHOR  = 'John Doe'           / Name of the author"
+        card_bytes2 = card_str2.encode('ascii')
+
+        c_str2 = fits.Card.fromstring(card_str2)
+        c_bytes2 = fits.Card.fromstring(card_bytes2)
+
+        assert c_str2.keyword == c_bytes2.keyword == 'AUTHOR'
+        assert c_str2.value == c_bytes2.value == 'John Doe'
+        assert c_str2.comment == c_bytes2.comment == 'Name of the author'
+
+        # Test with a numeric card
+        card_str3 = "NAXIS   =                    2 / number of data axes"
+        card_bytes3 = card_str3.encode('ascii')
+
+        c_str3 = fits.Card.fromstring(card_str3)
+        c_bytes3 = fits.Card.fromstring(card_bytes3)
+
+        assert c_str3.keyword == c_bytes3.keyword == 'NAXIS'
+        assert c_str3.value == c_bytes3.value == 2
+        assert c_str3.comment == c_bytes3.comment == 'number of data axes'
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts bytes on Python 3."""
+        # Create a simple header string
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    0 / number of data axes                            "
+            "EXTEND  =                    T / FITS dataset may contain extensions            "
+            "END                                                                             "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        h_str = fits.Header.fromstring(header_str)
+        h_bytes = fits.Header.fromstring(header_bytes)
+
+        # Check that both headers have the same content
+        assert len(h_str) == len(h_bytes)
+        assert h_str['SIMPLE'] == h_bytes['SIMPLE'] is True
+        assert h_str['BITPIX'] == h_bytes['BITPIX'] == 8
+        assert h_str['NAXIS'] == h_bytes['NAXIS'] == 0
+        assert h_str['EXTEND'] == h_bytes['EXTEND'] is True
+
+        # Check string representations are the same
+        assert str(h_str) == str(h_bytes)
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """Test that Header.fromstring accepts bytes with a newline separator."""
+        # Create a header string with newlines
+        header_str = "SIMPLE  =                    T\nBITPIX  =                    8\nNAXIS   =                    0\nEND\n"
+        header_bytes = header_str.encode('ascii')
+
+        h_str = fits.Header.fromstring(header_str, sep='\n')
+        h_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert len(h_str) == len(h_bytes)
+        assert h_str['SIMPLE'] == h_bytes['SIMPLE'] is True
+        assert h_str['BITPIX'] == h_bytes['BITPIX'] == 8
+        assert h_str['NAXIS'] == h_bytes['NAXIS'] == 0
