@@ -1,0 +1,6 @@
+Adding a structured ``numpy`` array directly to a ``Table`` without wrapping
+it in a ``Column`` now raises a ``FutureWarning``. In version 5.2, structured
+arrays will be added as ``Column`` objects instead of being automatically
+converted to ``NdarrayMixin``. To avoid this warning and maintain the current
+behavior, explicitly wrap structured arrays with ``NdarrayMixin``. To prepare
+for the future behavior, wrap them with ``Column``.
