@@ -162,6 +162,54 @@ class TestHeaderFunctions(FitsTestCase):
         with pytest.warns(fits.verify.VerifyWarning):
             assert str(c) == f"ABC     = '{'a' * 68}'"
 
+    def test_hierarch_card_with_compact_float(self):
+        """
+        Test that HIERARCH cards use compact float representations when possible.
+
+        This addresses an issue where floats like 0.009125 were being expanded
+        to 0.009124999999999999, causing comments to be truncated unnecessarily.
+        See https://github.com/astropy/astropy/issues/14766
+        """
+        # Test case from the issue: a HIERARCH card with a float value and comment
+        # that should fit without truncation when using compact representation
+        keyword = 'ESO IFM CL RADIUS'
+        value = 0.009125
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create the card without warning - comment should not be truncated
+        c = fits.Card(f'HIERARCH {keyword}', value, comment)
+
+        # Check that the card was created without truncation
+        card_str = str(c)
+        assert comment in card_str, f"Comment was truncated in: {card_str}"
+
+        # The value should be represented compactly (8 chars) not expanded (20 chars)
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # Verify the card attributes are correct
+        assert c.keyword == keyword
+        assert c.value == value
+        assert c.comment == comment
+
+    def test_float_formatting_compact_representations(self):
+        """Test that various float values use compact representations when possible."""
+        test_cases = [
+            # (value, expected_in_output, should_not_be_in_output)
+            (0.009125, '0.009125', '0.009124999999999999'),
+            (1.23, '1.23', None),
+            (-0.009125, '-0.009125', '-0.00912499999999999'),
+        ]
+
+        for value, expected, not_expected in test_cases:
+            c = fits.Card('TEST', value)
+            card_str = str(c)
+            assert expected in card_str, f"Expected '{expected}' in card: {card_str}"
+            if not_expected:
+                assert not_expected not in card_str, (
+                    f"Did not expect '{not_expected}' in card: {card_str}"
+                )
+
     def test_constructor_filter_illegal_data_structures(self):
         """Test that Card constructor raises exceptions on bad arguments"""
 
