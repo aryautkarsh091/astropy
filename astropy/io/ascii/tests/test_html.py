@@ -728,3 +728,58 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    Regression test for issue where formats were ignored in HTML output.
+    """
+    from io import StringIO
+
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values are present
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the unformatted values are NOT present
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format specifier
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '%.2e'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values are present
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that the formats parameter works with multidimensional columns.
+    """
+    from io import StringIO
+
+    # Test with 2-d column
+    col1 = [1, 2]
+    col2 = [(1.23456789, 9.87654321), (2.3456789, 8.7654321)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': '%.2f'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values are present
+    assert '1.23' in html_output
+    assert '9.88' in html_output
+    assert '2.35' in html_output
+    assert '8.77' in html_output
+    # Make sure the unformatted values are NOT present
+    assert '1.23456789' not in html_output
+    assert '9.87654321' not in html_output
