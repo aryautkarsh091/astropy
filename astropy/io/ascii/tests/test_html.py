@@ -728,3 +728,56 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that passing formats option correctly formats the output columns.
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test with lambda function formatter
+    buffer_output = StringIO()
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html', formats={"a": lambda x: f"{x:.2e}"})
+    output = buffer_output.getvalue()
+
+    # Check that the values are formatted with 2 decimal places
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Check that the full precision values are NOT present
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    buffer_output = StringIO()
+    t = Table([(1.234, 5.678), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html', formats={"a": "%.1f"})
+    output = buffer_output.getvalue()
+
+    # Check that the values are formatted with 1 decimal place
+    assert '>1.2<' in output
+    assert '>5.7<' in output
+    # Check that the full precision values are NOT present
+    assert '1.234' not in output
+    assert '5.678' not in output
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that formats work correctly with multi-dimensional columns.
+    """
+    buffer_output = StringIO()
+    col1 = [1, 2, 3]
+    col2 = [(1.23456, 7.89012), (2.34567, 8.90123), (3.45678, 9.01234)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Format the multicolumn to 1 decimal place
+    ascii.write(t, buffer_output, format='html', formats={"C2": "%.1f"})
+    output = buffer_output.getvalue()
+
+    # Check that the values are formatted with 1 decimal place
+    assert '>1.2<' in output or '>1.2 <' in output  # Allow for whitespace variations
+    assert '>7.9<' in output or '>7.9 <' in output
+    # Check that the full precision values are NOT present
+    assert '1.23456' not in output
+    assert '7.89012' not in output
