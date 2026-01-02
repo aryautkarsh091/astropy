@@ -2329,6 +2329,85 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_with_bytes(self):
+        """
+        Test that Card.fromstring accepts both str and bytes input.
+
+        Regression test for issue where Card.fromstring did not accept
+        Python 3 bytes.
+        """
+        # Test with string
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+        card = fits.Card.fromstring(card_str)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+
+        # Test with bytes - should produce same result
+        card_bytes = b"SIMPLE  =                    T / file does conform to FITS standard"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+
+        # Test various value types with bytes
+        card = fits.Card.fromstring(b"BITPIX  =                    8 / number of bits")
+        assert card.keyword == 'BITPIX'
+        assert card.value == 8
+
+        card = fits.Card.fromstring(b"CRVAL1  =        1.234567E+02 / Coordinate value")
+        assert card.keyword == 'CRVAL1'
+        assert abs(card.value - 123.4567) < 0.0001
+
+        card = fits.Card.fromstring(b"OBJECT  = 'NGC 1234'           / Object name")
+        assert card.keyword == 'OBJECT'
+        assert card.value == 'NGC 1234'
+
+    def test_header_fromstring_with_bytes(self):
+        """
+        Test that Header.fromstring accepts both str and bytes input.
+
+        Regression test for issue where Header.fromstring did not accept
+        Python 3 bytes.
+        """
+        # Test with string
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    0 / number of data axes                            "
+        )
+        header = fits.Header.fromstring(header_str)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+        # Test with bytes - should produce same result
+        header_bytes = (
+            b"SIMPLE  =                    T / file does conform to FITS standard             "
+            b"BITPIX  =                    8 / number of bits per data pixel                  "
+            b"NAXIS   =                    0 / number of data axes                            "
+        )
+        header = fits.Header.fromstring(header_bytes)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_header_fromstring_with_separator_bytes(self):
+        """
+        Test that Header.fromstring works with newline separator and bytes.
+        """
+        # Test with string and separator
+        header_str = "SIMPLE  =                    T\nBITPIX  =                    8\nNAXIS   =                    0"
+        header = fits.Header.fromstring(header_str, sep='\n')
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+        # Test with bytes and separator
+        header_bytes = b"SIMPLE  =                    T\nBITPIX  =                    8\nNAXIS   =                    0"
+        header = fits.Header.fromstring(header_bytes, sep='\n')
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """

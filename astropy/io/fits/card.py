@@ -551,7 +551,27 @@ class Card(_Verify):
         if it is not the length of a card image (80 columns).  If the card
         image is longer than 80 columns, assume it contains ``CONTINUE``
         card(s).
+
+        Parameters
+        ----------
+        image : str or bytes
+            The card image as a string or bytes. If bytes are provided, they
+            will be decoded as ASCII.
         """
+
+        # Convert bytes to string if necessary
+        if isinstance(image, bytes):
+            try:
+                image = image.decode('ascii')
+            except UnicodeDecodeError:
+                # If we can't decode as ASCII, try with error handling
+                import warnings
+                from astropy.utils.exceptions import AstropyUserWarning
+                warnings.warn('non-ASCII characters are present in the card '
+                              'image and have been replaced by "?" characters',
+                              AstropyUserWarning)
+                image = image.decode('ascii', errors='replace')
+                image = image.replace('\ufffd', '?')
 
         card = cls()
         card._image = _pad(image)
