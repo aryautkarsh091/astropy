@@ -235,6 +235,11 @@ astropy.uncertainty
 astropy.units
 ^^^^^^^^^^^^^
 
+- Fixed a bug where ``Quantity`` instances created from ``np.float16`` values
+  were incorrectly upgraded to ``float64`` dtype. Now ``float16`` dtype is
+  preserved, consistent with the behavior for other floating-point types
+  (``float32``, ``float64``, ``float128``).
+
 astropy.utils
 ^^^^^^^^^^^^^
 
