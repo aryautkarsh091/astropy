@@ -1724,3 +1724,90 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckTypedArrays:
+    """Test interoperability with duck-typed arrays using NDArrayOperatorsMixin."""
+
+    @classmethod
+    def setup_class(cls):
+        """Create a simple duck-typed array class for testing."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck-typed array wrapper around Quantity."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their wrapped ndarrays
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to delegate to the first ndarray input
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        cls.DuckArray = DuckArray
+
+    def test_duck_array_right_operand_same_units(self):
+        """Test DuckArray as right operand with same units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = (1 * u.mm) + duck
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+    def test_duck_array_right_operand_convertible_units(self):
+        """Test DuckArray as right operand with convertible units.
+
+        This is the key test case: when Quantity.__array_ufunc__ cannot
+        handle the DuckArray input (because it fails _condition_arg check),
+        it should return NotImplemented to allow DuckArray.__radd__ to be called.
+        """
+        duck = self.DuckArray(1 * u.mm)
+        result = (1 * u.m) + duck
+        assert isinstance(result, self.DuckArray)
+        # The DuckArray's __radd__ should handle this by converting units
+        assert result.ndarray == 1.001 * u.m
+
+    def test_duck_array_left_operand(self):
+        """Test DuckArray as left operand."""
+        duck = self.DuckArray(1 * u.mm)
+        result = duck + (1 * u.m)
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 1001 * u.mm
+
+    def test_duck_array_both_operands(self):
+        """Test DuckArray on both sides."""
+        duck1 = self.DuckArray(1 * u.mm)
+        duck2 = self.DuckArray(1 * u.m)
+        result = duck1 + duck2
+        assert isinstance(result, self.DuckArray)
+        # Result should have units from left operand
+        assert result.ndarray == 1001 * u.mm
+
+    def test_duck_array_multiplication(self):
+        """Test that multiplication also works with duck-typed arrays."""
+        duck = self.DuckArray(2 * u.m)
+        result = (3 * u.s) * duck
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 6 * u.m * u.s
+
+    def test_duck_array_subtraction(self):
+        """Test subtraction with duck-typed arrays."""
+        duck = self.DuckArray(1 * u.mm)
+        result = (1 * u.m) - duck
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray.value == pytest.approx(0.999)
+        assert result.ndarray.unit == u.m
