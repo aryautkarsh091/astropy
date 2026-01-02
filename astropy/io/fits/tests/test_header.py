@@ -137,6 +137,47 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_representation_efficiency(self):
+        """Test that float values use compact representations when possible.
+
+        This test addresses issue where Card._format_float() would use
+        unnecessarily long representations (e.g., 0.009124999999999999
+        instead of 0.009125), causing comments to be truncated even when
+        a shorter representation is possible.
+        """
+        # Test case from the original bug report: value 0.009125 should not
+        # be expanded to the longer 0.009124999999999999
+        c = fits.Card(
+            'HIERARCH ESO IFM CL RADIUS',
+            0.009125,
+            '[m] radius arround actuator to avoid'
+        )
+        # The card should not warn about truncation
+        card_str = str(c)
+        # Value should be compact (0.009125 is 8 chars)
+        assert '0.009125' in card_str
+        # Comment should not be truncated
+        assert '[m] radius arround actuator to avoid' in card_str
+
+        # Test various float values to ensure compact representation
+        test_cases = [
+            (0.5, '0.5'),
+            (1.0, '1.0'),
+            (3.14159, '3.14159'),
+            (0.009125, '0.009125'),
+            # Very small/large values should use scientific notation
+            (1e-100, 'E-100'),  # Should contain E-100
+            (1e100, 'E+100'),   # Should contain E+100
+        ]
+
+        for value, expected_substr in test_cases:
+            c = fits.Card('TEST', value, 'Comment')
+            card_str = str(c)
+            assert expected_substr in card_str, (
+                f"Expected '{expected_substr}' in card for value {value}, "
+                f"got: {card_str}"
+            )
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 

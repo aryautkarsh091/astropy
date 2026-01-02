@@ -1299,6 +1299,44 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try using Python's default str() representation which is often
+    # shorter and more readable than the .16G format. This helps prevent
+    # unnecessarily long value strings that can force comment truncation.
+    value_str = str(value)
+
+    # Check if the string representation can be parsed back to the same value
+    # and fits within the 20 character limit
+    if len(value_str) <= 20:
+        try:
+            # Verify round-trip conversion preserves the value
+            if float(value_str) == value:
+                # Ensure the string has a decimal point or E for FITS compliance
+                if "." in value_str or "E" in value_str or "e" in value_str:
+                    # Normalize to uppercase E for exponent if present
+                    if "e" in value_str:
+                        value_str = value_str.replace("e", "E")
+                else:
+                    # Add .0 if there's no decimal point or exponent
+                    value_str += ".0"
+
+                # Normalize exponent padding if present
+                if "E" in value_str:
+                    significand, exponent = value_str.split("E")
+                    if exponent[0] in ("+", "-"):
+                        sign = exponent[0]
+                        exponent = exponent[1:]
+                    else:
+                        sign = ""
+                    value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+                # If still within 20 chars, use this representation
+                if len(value_str) <= 20:
+                    return value_str
+        except (ValueError, OverflowError):
+            # Fall through to use .16G format
+            pass
+
+    # Fall back to the original .16G format for cases where str() doesn't work
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
