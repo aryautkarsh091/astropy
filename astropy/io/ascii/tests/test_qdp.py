@@ -245,3 +245,65 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_qdp_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase 'read serr'
+    example_qdp_lower_serr = """
+    read serr 1 2
+    1 0.5 1 0.5
+    2 1.0 2 1.0
+    """
+    test_file = tmp_path / "test_lower_serr.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp_lower_serr, file=fp)
+
+    table = Table.read(test_file, format="ascii.qdp")
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_err"], [0.5, 1.0])
+
+    # Test lowercase 'read terr'
+    example_qdp_lower_terr = """
+    read terr 1
+    1 0.5 0.3 2
+    2 1.0 0.8 4
+    """
+    test_file = tmp_path / "test_lower_terr.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp_lower_terr, file=fp)
+
+    table = Table.read(test_file, format="ascii.qdp")
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert "col2" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_perr"], [0.5, 1.0])
+    assert np.allclose(table["col1_nerr"], [0.3, 0.8])
+
+    # Test mixed case
+    example_qdp_mixed = """
+    ReAd SeRr 1
+    Read TerR 2
+    1 0.5 2 1.0 0.8 3
+    2 1.0 4 2.0 1.5 6
+    """
+    test_file = tmp_path / "test_mixed.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table = Table.read(test_file, format="ascii.qdp")
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_perr" in table.colnames
+    assert "col2_nerr" in table.colnames
+    assert "col3" in table.colnames
