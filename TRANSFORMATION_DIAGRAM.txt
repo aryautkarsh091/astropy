@@ -1,0 +1,159 @@
+================================================================================
+ITRS to Observed Coordinate Transformations
+================================================================================
+
+NEW DIRECT PATHS (This Implementation)
+=======================================
+
+    ITRS ←──────────→ AltAz
+         direct path
+         (time-invariant,
+          Earth-fixed)
+
+    ITRS ←──────────→ HADec
+         direct path
+         (time-invariant,
+          Earth-fixed)
+
+
+PREVIOUS PATHS (Still Available)
+=================================
+
+Path 1: Via CIRS
+    ITRS ←→ CIRS ←→ AltAz
+             ↑
+             └─→ HADec
+
+Path 2: Via ICRS
+    ITRS ←→ CIRS ←→ ICRS ←→ AltAz
+                           ↑
+                           └─→ HADec
+
+Path 3: Via GCRS
+    ITRS ←→ CIRS ←→ GCRS ←→ ICRS ←→ AltAz
+                                   ↑
+                                   └─→ HADec
+
+
+KEY DIFFERENCES
+===============
+
+Direct ITRS Path (NEW):
+- No intermediate frames
+- ITRS positions treated as Earth-fixed
+- No aberration corrections
+- Simple rotation matrices
+- Best for: Satellites, airplanes, buildings, near-Earth objects
+
+Existing Paths (ICRS/GCRS/CIRS):
+- Multiple intermediate frames
+- Includes aberration corrections
+- Time-dependent transformations
+- Best for: Stars, planets, distant objects
+
+
+FRAME CHARACTERISTICS
+=====================
+
+ITRS (International Terrestrial Reference System):
+  - Earth-fixed (rotates with Earth)
+  - Origin: Earth's center of mass
+  - Best for: Positions on or near Earth
+
+AltAz (Altitude-Azimuth):
+  - Local horizontal coordinates
+  - Origin: Observer location
+  - Az: Angle from North (0°) through East (90°)
+  - Alt: Angle above horizon (0°) to zenith (90°)
+  - Left-handed coordinate system
+
+HADec (Hour Angle-Declination):
+  - Local equatorial coordinates
+  - Origin: Observer location
+  - HA: Hour angle (time since meridian transit)
+  - Dec: Declination (angle from celestial equator)
+  - Left-handed coordinate system
+
+
+TRANSFORMATION ALGORITHM
+=========================
+
+ITRS → AltAz:
+  1. topocentric = itrs_object - itrs_observer
+  2. R = [-1,0,0; 0,1,0; 0,0,1] @ Ry(90° - lat) @ Rz(lon)
+  3. altaz = R @ topocentric
+
+AltAz → ITRS:
+  1. topocentric = R^T @ altaz
+  2. itrs = topocentric + itrs_observer
+
+ITRS → HADec:
+  1. topocentric = itrs_object - itrs_observer
+  2. R = [1,0,0; 0,-1,0; 0,0,1] @ Rz(lon)
+  3. hadec = R @ topocentric
+
+HADec → ITRS:
+  1. topocentric = R^T @ hadec
+  2. itrs = topocentric + itrs_observer
+
+
+LOOPBACK TRANSFORMATIONS
+=========================
+
+Also enabled by this implementation:
+
+    AltAz ──→ ITRS ──→ AltAz
+    (different obstime or location)
+
+    HADec ──→ ITRS ──→ HADec
+    (different obstime or location)
+
+These allow changing observer location or time while keeping
+positions Earth-fixed (appropriate for terrestrial objects).
+
+
+EXAMPLE: SATELLITE TRACKING
+============================
+
+Input:
+  - Satellite ITRS position: (6500, 1000, 2000) km
+  - Observer: lat=52°, lon=-1°, height=0
+  - Time: 2010-01-01T00:00:00
+
+Step 1: Get observer ITRS position
+  observer_itrs = location.get_itrs(obstime)
+
+Step 2: Compute topocentric vector
+  topo = satellite_itrs - observer_itrs
+
+Step 3: Apply rotation matrix
+  R = [-1,0,0; 0,1,0; 0,0,1] @ Ry(38°) @ Rz(-1°)
+  altaz = R @ topo
+
+Output:
+  - Azimuth: angle from North
+  - Altitude: angle above horizon
+  - Distance: slant range to satellite
+
+Result is directly usable for antenna pointing!
+
+
+COMPARISON WITH test_straight_overhead()
+=========================================
+
+Old approach (required CIRS):
+  1. obj_itrs = EarthLocation(...).get_itrs(t)
+  2. obs_itrs = EarthLocation(...).get_itrs(t)
+  3. obj_cirs = obj_itrs.transform_to(CIRS(obstime=t))
+  4. obs_cirs = obs_itrs.transform_to(CIRS(obstime=t))
+  5. topo_cirs = obj_cirs.cartesian - obs_cirs.cartesian
+  6. cirs_topo = CIRS(topo_cirs, obstime=t, location=obs_loc)
+  7. altaz = cirs_topo.transform_to(AltAz(obstime=t, location=obs_loc))
+
+New approach (direct):
+  1. obj_itrs = EarthLocation(...).get_itrs(t)
+  2. altaz = obj_itrs.transform_to(AltAz(obstime=t, location=obs_loc))
+
+Much simpler and more intuitive!
+
+================================================================================

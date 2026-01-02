@@ -1,0 +1,6 @@
+Added direct ITRS to AltAz and HADec transformations that stay entirely within
+the ITRS frame. This provides a more intuitive and accurate way to transform
+Earth-fixed positions (such as satellites, airplanes, or buildings) to observed
+coordinates. The new transformations treat ITRS coordinates as time-invariant,
+avoiding the problematic ITRS->ITRS transform that references positions to the
+Solar System Barycenter. [#13319]
