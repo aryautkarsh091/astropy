@@ -396,6 +396,35 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_error_message():
+    """
+    Test that the error message when removing required columns is clear.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    When a TimeSeries has multiple required columns and one is removed,
+    the error message should clearly indicate which columns are required
+    and which are present, not just the first column.
+    """
+    import numpy as np
+
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Test that removing a required column produces a clear error message
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+
+    # The error message should mention all required columns, not just the first one
+    error_msg = str(exc.value)
+    assert "required" in error_msg.lower() or "expected" in error_msg.lower()
+    # Should mention both required columns or at least be clear about what's missing
+    assert "time" in error_msg
+    assert "flux" in error_msg
+    # Should not produce the confusing message like:
+    # "expected 'time' as the first columns but found 'time'"
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

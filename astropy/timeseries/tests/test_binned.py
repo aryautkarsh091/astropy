@@ -31,6 +31,33 @@ def test_empty_initialization_invalid():
                                  "'time_bin_start' as the first column but found 'flux'")
 
 
+def test_required_columns_error_message():
+    """
+    Test that the error message when removing required columns is clear.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    When a BinnedTimeSeries has multiple required columns (time_bin_start,
+    time_bin_size) and one is removed, the error message should clearly
+    indicate which columns are required and which are present.
+    """
+    import numpy as np
+
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = BinnedTimeSeries(time_bin_start=time, time_bin_size=1*u.day,
+                          data={"flux": [99.9, 99.8, 99.7]})
+
+    # Test that removing a required column produces a clear error message
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_size")
+
+    # The error message should mention all required columns
+    error_msg = str(exc.value)
+    assert "required" in error_msg.lower() or "expected" in error_msg.lower()
+    # Should mention both required columns
+    assert "time_bin_start" in error_msg
+    assert "time_bin_size" in error_msg
+
+
 def test_initialization_time_bin_invalid():
 
     # Make sure things crash when time_bin_* is passed incorrectly.
