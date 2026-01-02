@@ -506,6 +506,8 @@ class InheritDocstrings(type):
     selecting the wrong docstring, the docstring will need to be
     explicitly included on the method.
 
+    This metaclass also supports properties, classmethods, and staticmethods.
+
     For example::
 
         >>> from astropy.utils.misc import InheritDocstrings
@@ -528,13 +530,40 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Determine the type and whether it needs docstring inheritance
+            target_doc = None
+            needs_inheritance = False
+
+            if inspect.isfunction(val):
+                # Regular function/method
+                if val.__doc__ is None:
+                    needs_inheritance = True
+                    target_doc = val
+            elif isinstance(val, property):
+                # Property - check if it has no docstring
+                if val.__doc__ is None:
+                    needs_inheritance = True
+                    target_doc = val
+            elif isinstance(val, classmethod):
+                # Classmethod - need to access the wrapped function
+                if val.__func__.__doc__ is None:
+                    needs_inheritance = True
+                    target_doc = val.__func__
+            elif isinstance(val, staticmethod):
+                # Staticmethod - need to access the wrapped function
+                if val.__func__.__doc__ is None:
+                    needs_inheritance = True
+                    target_doc = val.__func__
+
+            if needs_inheritance:
+                # Search for the docstring in base classes
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
-                    if super_method is not None:
-                        val.__doc__ = super_method.__doc__
+                    if super_method is not None and super_method.__doc__ is not None:
+                        target_doc.__doc__ = super_method.__doc__
                         break
 
         super().__init__(name, bases, dct)
