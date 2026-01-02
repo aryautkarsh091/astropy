@@ -230,6 +230,18 @@ def test_unrecognized_equivalency():
     assert u.m.is_equivalent('pc') is True
 
 
+def test_unrecognized_unit_equality_with_none():
+    """
+    Test that comparing an UnrecognizedUnit with None returns False
+    instead of raising a TypeError.
+    """
+    x = u.Unit('asdf', parse_strict='silent')
+    assert (x == None) is False
+    assert (x != None) is True
+    assert (None == x) is False
+    assert (None != x) is True
+
+
 @raises(TypeError)
 def test_unit_noarg():
     u.Unit()
