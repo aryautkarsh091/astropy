@@ -185,3 +185,81 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with multiple header rows including units"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+    expected = """\
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    assert_equal_splitlines(result, expected)
+
+
+def test_rst_header_rows_read_write():
+    """Test reading and writing RST tables with multiple header rows"""
+    tbl_lines = [
+        "===== ======= ====== =====",
+        " Col1    Col2   Col3  Col4",
+        "    m                m / s",
+        "===== ======= ====== =====",
+        "    1     2.0      c     4",
+        "    2     3.0      d     5",
+        "===== ======= ====== =====",
+    ]
+    tbl = "\n".join(tbl_lines)
+    header_rows = ["name", "unit"]
+    dat = ascii.read(tbl, format="rst", header_rows=header_rows)
+
+    # Check that units were read correctly
+    assert dat["Col1"].unit.to_string() == "m"
+    assert dat["Col4"].unit.to_string() == "m / s"
+
+    # Write it back and verify
+    out = StringIO()
+    ascii.write(dat, out, format="rst", header_rows=header_rows)
+    assert_equal_splitlines(out.getvalue(), tbl)
+
+
+def test_rst_header_rows_full():
+    """Test RST with all standard header row attributes"""
+    tbl_lines = [
+        "===== ======= ====== =====",
+        "int32 float32   <U10 int64",
+        " Col1    Col2   Col3  Col4",
+        "    m                m / s",
+        "  .0f     .1f              ",
+        "===== ======= ====== =====",
+        "    1     2.0      c     4",
+        "    2     3.0      d     5",
+        "===== ======= ====== =====",
+    ]
+    tbl = "\n".join(tbl_lines)
+    header_rows = ["dtype", "name", "unit", "format"]
+    dat = ascii.read(tbl, format="rst", header_rows=header_rows)
+
+    # Check column names
+    assert dat.colnames == ["Col1", "Col2", "Col3", "Col4"]
+
+    # Check units
+    assert dat["Col1"].unit.to_string() == "m"
+    assert dat["Col4"].unit.to_string() == "m / s"
+
+    # Write it back
+    out = StringIO()
+    ascii.write(dat, out, format="rst", header_rows=header_rows)
+    assert_equal_splitlines(out.getvalue(), tbl)
