@@ -4,6 +4,7 @@
 
 import copy
 import pickle
+import warnings
 from io import StringIO
 
 import pytest
@@ -712,10 +713,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
-    t['d'] = d
+    # These should trigger FutureWarning for auto-conversion to NdarrayMixin
+    with pytest.warns(FutureWarning, match='Automatically converting structured numpy arrays'):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match='Automatically converting structured numpy arrays'):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match='Automatically converting structured numpy arrays'):
+        t['c'] = c
+    t['d'] = d  # Already a NdarrayMixin, no warning
 
     assert isinstance(t['a'], NdarrayMixin)
 
@@ -757,6 +762,43 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured array without explicit wrapping raises a
+    FutureWarning. This behavior is deprecated and will change in astropy 5.2
+    when structured arrays will be added as Column objects instead.
+    """
+    # Create a structured array with multiple fields
+    data = np.array([(1, 2), (3, 4), (5, 6)], dtype=[('x', 'i4'), ('y', 'i4')])
+
+    # Test that adding as a column triggers FutureWarning
+    with pytest.warns(FutureWarning,
+                     match='Automatically converting structured numpy arrays to NdarrayMixin'):
+        t = Table()
+        t['struct_col'] = data
+
+    # Verify it was converted to NdarrayMixin
+    assert isinstance(t['struct_col'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column avoids the warning
+    t2 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        # This should not raise a warning
+        t2['struct_col'] = Column(data)
+
+    # Test that explicitly wrapping in NdarrayMixin avoids the warning
+    t3 = Table()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        # This should not raise a warning
+        t3['struct_col'] = NdarrayMixin(data)
+
+    # Verify both methods produce NdarrayMixin
+    assert isinstance(t2['struct_col'], NdarrayMixin)
+    assert isinstance(t3['struct_col'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
