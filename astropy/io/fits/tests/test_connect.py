@@ -1002,3 +1002,45 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_filename():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14305
+
+    Ensure that identify_format doesn't raise IndexError when called
+    with a non-FITS filename and empty args.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The file should not be identified as FITS
+    assert "fits" not in formats
+
+    # Test with various non-FITS extensions
+    for filename in ["test.csv", "test.hdf5", "test.txt", "test"]:
+        formats = identify_format("write", Table, filename, None, [], {})
+        assert "fits" not in formats
+
+
+def test_identify_format_with_fits_hdu_object():
+    """
+    Ensure that identify_format correctly identifies FITS when passed
+    a FITS HDU object in args.
+    """
+    from astropy.io.registry import identify_format
+
+    # Create a simple FITS HDU
+    hdulist = HDUList([PrimaryHDU()])
+
+    # Test with HDUList object
+    formats = identify_format("write", Table, None, None, [hdulist], {})
+    assert "fits" in formats
+
+    # Test with BinTableHDU object
+    data = np.array([(1, 2.0), (3, 4.0)], dtype=[("a", int), ("b", float)])
+    bintable = BinTableHDU(data)
+    formats = identify_format("write", Table, None, None, [bintable], {})
+    assert "fits" in formats

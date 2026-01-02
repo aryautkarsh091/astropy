@@ -888,3 +888,25 @@ def test_read_write_tilde_path(home_is_tmpdir):
 
     # Ensure the data wasn't written to the literal tilde-prefixed path
     assert not os.path.exists(test_file)
+
+
+@pytest.mark.skipif(not HAS_H5PY, reason="requires h5py")
+def test_identify_format_with_non_hdf5_filename():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14305
+
+    Ensure that identify_format doesn't raise IndexError when called
+    with a non-HDF5 filename and empty args.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+
+    # The file should not be identified as HDF5
+    assert "hdf5" not in formats
+
+    # Test with various non-HDF5 extensions
+    for filename in ["test.csv", "test.fits", "test.txt", "test"]:
+        formats = identify_format("write", Table, filename, None, [], {})
+        assert "hdf5" not in formats
