@@ -73,3 +73,40 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_versions():
+    """
+    Test minversion with dev versions to ensure it handles the LooseVersion
+    bug with mixed integer and string components (see issue #7647).
+
+    This specifically tests that the function doesn't raise TypeError when
+    comparing versions that trigger the LooseVersion bug.
+    """
+    from types import ModuleType
+
+    # Test case from the bug report: '1.14.3' >= '1.14dev'
+    # This triggers the LooseVersion bug and should fall back to pkg_resources
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Test case that doesn't trigger the bug: '1.14' >= '1.14dev'
+    test_module.__version__ = '1.14'
+    assert not minversion(test_module, '1.14dev')
+
+    # Additional test cases with dev/alpha/beta versions
+    test_module.__version__ = '1.15.0'
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.15dev')
+
+    test_module.__version__ = '2.0a1'
+    assert minversion(test_module, '1.99')
+
+    # Test non-inclusive comparisons
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev', inclusive=False)
+
+    test_module.__version__ = '1.14'
+    assert not minversion(test_module, '1.14', inclusive=False)
+    assert not minversion(test_module, '1.14dev', inclusive=False)
