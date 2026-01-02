@@ -851,6 +851,60 @@ class TestDiff(FitsTestCase):
             assert f"Data differs at byte {i}:" in report
         assert "2 different bytes found (2.00% different)." in report
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+        Ensure that comparing identical files with VLA (variable-length array)
+        columns using Q format doesn't report false differences.
+        """
+        # Test with Q format VLA (64-bit descriptor) - the original bug report
+        c1 = Column("a", format="QD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([c1])
+        tb = BinTableHDU.from_columns([c1.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical
+        assert diff.diff_total == 0
+
+        # Also test with P format VLA (32-bit descriptor) to ensure it still works
+        c2 = Column("b", format="PJ", array=[[1, 2], [3, 4, 5]])
+        ta2 = BinTableHDU.from_columns([c2])
+        tb2 = BinTableHDU.from_columns([c2.copy()])
+
+        diff2 = TableDataDiff(ta2.data, tb2.data)
+        assert diff2.identical
+        assert diff2.diff_total == 0
+
+    def test_vla_tables_with_diffs(self):
+        """
+        Test that VLA columns with actual differences are properly detected.
+        """
+        # Test with Q format VLA
+        c1 = Column("a", format="QD", array=[[0], [0, 0]])
+        c2 = Column("a", format="QD", array=[[0], [1, 0]])  # Different value in second row
+
+        ta = BinTableHDU.from_columns([c1])
+        tb = BinTableHDU.from_columns([c2])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert not diff.identical
+        assert diff.diff_total > 0
+
+    def test_identical_vla_files(self):
+        """
+        Regression test for comparing a file with VLA columns to itself.
+
+        This is the exact reproducer from the bug report.
+        """
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("diffbug.fits"), overwrite=True)
+
+        # Compare the file to itself - should be identical
+        diff = FITSDiff(self.temp("diffbug.fits"), self.temp("diffbug.fits"))
+        assert diff.identical, "File should be identical to itself"
+
 
 def test_fitsdiff_hdu_name(tmp_path):
     """Make sure diff report reports HDU name and ver if same in files"""
