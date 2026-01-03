@@ -185,3 +185,41 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as RST with header_rows option for multiple header lines"""
+    # Create a test table from the example in test_fixedwidth.py
+    table_lines = [
+        "| int16 | float32 |      <U3 | int64 |",
+        "|     a |       b |        c |     d |",
+        "|     m |         |          | m / s |",
+        "|       |     .2f |          |       |",
+        "|       |         | C column |       |",
+        "|     1 |    1.00 |        c |     4 |",
+        "|     2 |    2.00 |        d |     5 |",
+        "|     3 |    3.00 |        e |     6 |",
+    ]
+    header_rows = ["dtype", "name", "unit", "format", "description"]
+    dat_test = ascii.read(
+        table_lines, format="fixed_width", delimiter="|", header_rows=header_rows
+    )
+
+    # Write with RST format using header_rows
+    out = StringIO()
+    ascii.write(dat_test, out, Writer=ascii.RST, header_rows=header_rows)
+    lines = out.getvalue().splitlines()
+
+    # The RST format should have:
+    # 1. Top border line with ===
+    # 2. Header rows (dtype, name, unit, format, description)
+    # 3. Middle border line with ===
+    # 4. Data rows
+    # 5. Bottom border line with ===
+    assert len(lines) == 10  # 3 borders + 5 header rows + 3 data rows (but it's actually 2 + 5 + 3 + 1)
+    # Check that first and last lines are the border
+    assert "=" in lines[0]
+    assert "=" in lines[-1]
+    # Check that header rows are present
+    assert "int16" in lines[1]
+    assert "a" in lines[2]
