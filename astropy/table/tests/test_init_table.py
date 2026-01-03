@@ -2,6 +2,7 @@
 
 from collections import OrderedDict, UserDict
 from collections.abc import Mapping
+import warnings
 
 import pytest
 import numpy as np
@@ -524,7 +525,12 @@ def test_init_and_ref_from_multidim_ndarray(table_type):
         nd = np.array([(1, [10, 20]),
                        (3, [30, 40])],
                       dtype=[('a', 'i8'), ('b', 'i8', (2,))])
-        t = table_type(nd, copy=copy)
+        # Suppress FutureWarning about auto-conversion to NdarrayMixin
+        # when passing structured array directly to Table
+        with warnings.catch_warnings():
+            warnings.filterwarnings('ignore', category=FutureWarning,
+                                  message='Automatically converting structured ndarray')
+            t = table_type(nd, copy=copy)
         assert t.colnames == ['a', 'b']
         assert t['a'].shape == (2,)
         assert t['b'].shape == (2, 2)
