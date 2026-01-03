@@ -728,3 +728,58 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is properly applied when writing HTML tables.
+    This is a regression test for the issue where formats were ignored in HTML output.
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Check that the full precision values don't appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format specifier
+    t2 = Table([(1.234567, 2.345678), (10, 20)], names=('x', 'y'))
+
+    buffer_output = StringIO()
+    t2.write(buffer_output, format='html', formats={'x': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    # Check that the full precision values don't appear
+    assert '1.234567' not in output
+    assert '2.345678' not in output
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the formats parameter works with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.234567, 2.345678), (3.456789, 4.567890), (5.678901, 6.789012)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C2': '%.2f'})
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    assert '3.46' in output
+    # Check that the full precision values don't appear
+    assert '1.234567' not in output
+    assert '2.345678' not in output
