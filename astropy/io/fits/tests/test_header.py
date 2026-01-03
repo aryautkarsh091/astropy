@@ -137,6 +137,39 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_with_short_representation(self):
+        """Test that floats use shorter string representation when possible.
+
+        This tests the fix for issue where floats with compact representations
+        like 0.009125 were unnecessarily expanded to full precision like
+        0.009124999999999999, causing comments to be truncated.
+        """
+        # Test the specific case from the issue
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125, "[m] radius arround actuator to avoid")
+        # The card should not have a truncation warning and should preserve the comment
+        card_str = str(c)
+        assert "[m] radius arround actuator to avoid" in card_str
+        # The value should use the shorter representation
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # Test other common cases that should use shorter representation
+        c2 = fits.Card("TEST", 1.5, "simple float")
+        assert "1.5" in str(c2)
+
+        c3 = fits.Card("TEST", 0.123456, "six decimals")
+        assert "0.123456" in str(c3)
+
+        # Test that very large/small numbers still work
+        c4 = fits.Card("TEST", 1.23e20, "scientific")
+        card_str = str(c4)
+        assert "E+20" in card_str or "E+020" in card_str
+
+        # Test that integers still get decimal point
+        c5 = fits.Card("TEST", 1.0, "integer float")
+        card_str = str(c5)
+        assert "1.0" in card_str or "1." in card_str
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
