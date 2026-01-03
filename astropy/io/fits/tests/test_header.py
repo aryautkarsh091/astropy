@@ -2329,6 +2329,69 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_header_fromstring_bytes(self):
+        """
+        Test that Header.fromstring accepts bytes in addition to str.
+        This addresses the issue where Python 3 bytes were not accepted.
+        """
+        # Test with bytes (standard FITS format without separator)
+        header_bytes = (
+            b"SIMPLE  =                    T / file does conform to FITS standard             "
+            b"BITPIX  =                   16 / number of bits per data pixel                  "
+            b"NAXIS   =                    2 / number of data axes                            "
+            b"END                                                                             "
+        )
+        header = fits.Header.fromstring(header_bytes)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+        assert header['NAXIS'] == 2
+
+        # Test with bytes and separator
+        header_bytes_sep = b"SIMPLE  = T\nBITPIX  = 16\nNAXIS   = 2\nEND"
+        header = fits.Header.fromstring(header_bytes_sep, sep='\n')
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+        assert header['NAXIS'] == 2
+
+        # Verify that str still works (backward compatibility)
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   16 / number of bits per data pixel                  "
+            "END                                                                             "
+        )
+        header = fits.Header.fromstring(header_str)
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 16
+
+    def test_card_fromstring_bytes(self):
+        """
+        Test that Card.fromstring accepts bytes in addition to str.
+        This addresses the issue where Python 3 bytes were not accepted.
+        """
+        # Test with bytes
+        card_bytes = b"SIMPLE  =                    T / file does conform to FITS standard"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+        assert 'file does conform to FITS standard' in card.comment
+
+        # Test with different value types
+        card_bytes = b"BITPIX  =                   16 / number of bits per data pixel"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'BITPIX'
+        assert card.value == 16
+
+        card_bytes = b"OBJECT  = 'NGC 1234'           / object name"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'OBJECT'
+        assert card.value == 'NGC 1234'
+
+        # Verify that str still works (backward compatibility)
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+        card = fits.Card.fromstring(card_str)
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
