@@ -552,3 +552,61 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multi_division_units():
+    """
+    Test that composite units with multiple divisions are parsed correctly.
+    This is a regression test for issue where units like 10+3J/m/s/kpc2
+    were incorrectly parsed with wrong operator associativity.
+
+    The CDS standard requires divisions to be left-associative, so
+    J/m/s/kpc2 should be parsed as ((J/m)/s)/kpc2, not J/(m/(s/kpc2)).
+    """
+    from io import StringIO
+
+    # Create a simple test table with composite units
+    test_input = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+
+    # Read the table
+    t = ascii.read(test_input, format="cds")
+
+    # Check that SBCONT has correct units: 10^3 J / m / s / kpc^2
+    # NOT: 10^3 J s / (m kpc^2) which was the buggy behavior
+    sbcont_unit = t["SBCONT"].unit
+    assert sbcont_unit == u.Unit("1e3 J / m / s / kpc2")
+
+    # Verify the unit string representation
+    # The unit should have J in numerator and m, s, kpc^2 in denominator
+    unit_str = str(sbcont_unit)
+    assert "J" in unit_str
+    # When formatted, the order may vary but the overall structure should be correct
+    # Check the bases and powers
+    assert sbcont_unit.bases == (u.J.bases[0], u.m, u.s, u.kpc**2)
+    assert sbcont_unit.powers == (1, -1, -1, -1)
+
+    # Check that SBLINE has correct units: 10^-7 J / s / kpc^2
+    # NOT: 10^-7 J kpc^2 / s which was the buggy behavior
+    sbline_unit = t["SBLINE"].unit
+    assert sbline_unit == u.Unit("1e-7 J / s / kpc2")
+
+    # Verify the bases and powers
+    assert sbline_unit.bases == (u.J.bases[0], u.s, u.kpc**2)
+    assert sbline_unit.powers == (1, -1, -1)
