@@ -923,3 +923,50 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables_with_different_lengths(tmp_path):
+    """
+    Regression test for issue where FITSDiff reported false differences
+    when comparing identical FITS files containing VLA (variable-length array)
+    columns with the Q format, especially when the VLA elements have different
+    lengths.
+
+    The bug occurred because the comparison code only checked for 'P' format
+    VLAs but not 'Q' format VLAs (which use 64-bit descriptors). This caused
+    Q format VLAs to be compared using np.where(arra != arrb), which compares
+    object identity instead of array equality for object-dtype arrays.
+    """
+    # Test with Q format (64-bit VLA descriptor) containing variable-length arrays
+    col_q = Column("A", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+
+    path = tmp_path / "vla_test.fits"
+    hdu_q.writeto(path, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "FITSDiff should report Q format VLA file as identical to itself"
+
+    # Also test with P format for completeness
+    col_p = Column("B", format="PD", array=[[1.0], [2.0, 3.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+
+    path_p = tmp_path / "vla_test_p.fits"
+    hdu_p.writeto(path_p, overwrite=True)
+
+    diff_p = FITSDiff(path_p, path_p)
+    assert diff_p.identical, "FITSDiff should report P format VLA file as identical to itself"
+
+    # Test with both P and Q formats in the same table
+    col_mixed1 = Column("C", format="PI", array=[[1, 2], [3, 4, 5]])
+    col_mixed2 = Column("D", format="QJ", array=[[10], [20, 30]])
+    hdu_mixed = BinTableHDU.from_columns([col_mixed1, col_mixed2])
+
+    path_mixed = tmp_path / "vla_test_mixed.fits"
+    hdu_mixed.writeto(path_mixed, overwrite=True)
+
+    diff_mixed = FITSDiff(path_mixed, path_mixed)
+    assert (
+        diff_mixed.identical
+    ), "FITSDiff should report mixed P/Q format VLA file as identical to itself"
