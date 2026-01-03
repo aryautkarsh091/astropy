@@ -1299,6 +1299,53 @@ def test_psf_warning():
         ndd1.add(ndd1)
 
 
+def test_bitwise_or_mask_with_scalar():
+    """Test mask propagation with np.bitwise_or when one operand has no mask.
+
+    Regression test for issue where NDDataRef mask propagation fails when
+    one operand does not have a mask and handle_mask=np.bitwise_or is used.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: multiply no mask by constant (no mask * no mask)
+    result1 = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result1.mask is None
+
+    # Test 2: multiply no mask by itself (no mask * no mask)
+    result2 = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result2.mask is None
+
+    # Test 3: multiply mask by constant (mask * no mask)
+    result3 = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result3.mask, mask)
+
+    # Test 4: multiply mask by itself (mask * mask)
+    result4 = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result4.mask, mask | mask)
+
+    # Test 5: multiply mask by no mask (mask * no mask)
+    result5 = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result5.mask, mask)
+
+    # Test 6: multiply no mask by mask (no mask * mask)
+    result6 = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result6.mask, mask)
+
+    # Test 7: Test with other arithmetic operations
+    result7 = nref_mask.add(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result7.mask, mask)
+
+    result8 = nref_mask.subtract(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result8.mask, mask)
+
+    result9 = nref_mask.divide(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result9.mask, mask)
+
+
 def test_raise_method_not_supported():
     ndd1 = NDDataArithmetic(np.zeros(3), uncertainty=StdDevUncertainty(np.zeros(3)))
     ndd2 = NDDataArithmetic(np.ones(3), uncertainty=StdDevUncertainty(np.ones(3)))
