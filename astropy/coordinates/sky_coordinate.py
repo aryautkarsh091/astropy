@@ -871,6 +871,15 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # If the attribute exists as a class attribute (e.g., a property or method),
+        # use object.__getattribute__ to access it. This ensures that if a property
+        # raises an AttributeError for a missing attribute, the error message will
+        # correctly identify the missing attribute rather than the property name.
+        # See https://github.com/astropy/astropy/issues/XXXXX
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                return object.__getattribute__(self, attr)
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
