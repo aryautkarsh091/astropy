@@ -245,3 +245,55 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_qdp_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase 'read serr'
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    path = tmp_path / "test_lower.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        table = Table.read(path, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+    assert "col1_err" in table.colnames
+    assert "col2_err" in table.colnames
+    assert np.allclose(table["col1"], [1])
+    assert np.allclose(table["col1_err"], [0.5])
+    assert np.allclose(table["col2"], [1])
+    assert np.allclose(table["col2_err"], [0.5])
+
+
+def test_read_qdp_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    # Test mixed case 'Read Terr' and 'READ serr'
+    example_qdp_mixed = """
+    Read Terr 1
+    READ serr 2
+    53000.5 0.25 -0.5 1.5 0.5
+    54000.5 1.25 -1.5 2.5 0.8
+    """
+    path = tmp_path / "test_mixed.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table = Table.read(path, format="ascii.qdp", table_id=0, names=["MJD", "Rate"])
+    assert "MJD_perr" in table.colnames
+    assert "MJD_nerr" in table.colnames
+    assert "Rate_err" in table.colnames
+    assert np.allclose(table["MJD"], [53000.5, 54000.5])
+    assert np.allclose(table["MJD_perr"], [0.25, 1.25])
+    assert np.allclose(table["MJD_nerr"], [-0.5, -1.5])
+    assert np.allclose(table["Rate"], [1.5, 2.5])
+    assert np.allclose(table["Rate_err"], [0.5, 0.8])
