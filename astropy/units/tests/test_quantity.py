@@ -1724,3 +1724,102 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckTyping:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck types.
+
+    This ensures that when Quantity cannot handle an operation with a duck-typed
+    array (e.g., due to incompatible unit conversions), it returns NotImplemented
+    to allow the other operand to handle the operation via its reflected method.
+    """
+
+    def test_duck_array_incompatible_units(self):
+        """Test that Quantity returns NotImplemented for incompatible duck arrays.
+
+        This is the minimal case from the issue: when a Quantity on the left has
+        different units than a duck-typed array on the right, and the duck array
+        cannot be converted to the right unit type, Quantity should return
+        NotImplemented so the duck array's __radd__ can be tried.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying ndarrays
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to delegate to the first ndarray input
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test 1: DuckArray on right, Quantity on left with same units
+        # This should work as it did before
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+        # Test 2: DuckArray on right, Quantity on left with compatible units
+        # This is the key test case - should return NotImplemented from Quantity
+        # and let DuckArray handle it
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        # DuckArray's __radd__ will be called, which delegates to Quantity
+        assert result.ndarray.value == 1.001
+        assert result.ndarray.unit == u.m
+
+        # Test 3: DuckArray on left should also work
+        result = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.value == 1001.0
+        assert result.ndarray.unit == u.mm
+
+    def test_duck_array_with_subtraction(self):
+        """Test that other operations also return NotImplemented correctly."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test subtraction with different units
+        result = (1 * u.m) - DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert_allclose(result.ndarray.value, 0.999)
+        assert result.ndarray.unit == u.m
+
+        result = DuckArray(1 * u.m) - (1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert_allclose(result.ndarray.value, 0.999)
+        assert result.ndarray.unit == u.m

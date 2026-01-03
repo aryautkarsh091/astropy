@@ -665,9 +665,19 @@ class Quantity(np.ndarray):
 
         # Same for inputs, but here also convert if necessary.
         arrays = []
-        for input_, converter in zip(inputs, converters):
-            input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+        try:
+            for input_, converter in zip(inputs, converters):
+                input_ = getattr(input_, "value", input_)
+                arrays.append(converter(input_) if converter else input_)
+        except (ValueError, TypeError) as exc:
+            # If we cannot convert the inputs (e.g., a duck-typed array that
+            # cannot be converted to the right units), return NotImplemented
+            # to give the other operand a chance to handle the operation.
+            # However, we re-raise TypeError that was explicitly raised by
+            # converters_and_unit with a specific "Unsupported operand type" message.
+            if isinstance(exc, TypeError) and "Unsupported operand type" in str(exc):
+                raise
+            return NotImplemented
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
