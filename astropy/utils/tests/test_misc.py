@@ -89,6 +89,50 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings metaclass works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_prop(self):
+            "Property docstring"
+            return 42
+
+        @property
+        def prop_with_setter(self):
+            "Property with setter"
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    class Subclass(Base):
+        @property
+        def my_prop(self):
+            return 43
+
+        @property
+        def prop_with_setter(self):
+            return self._value * 2
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value * 2
+
+    # Test basic property docstring inheritance
+    if Base.my_prop.__doc__ is not None:
+        assert Subclass.my_prop.__doc__ == "Property docstring"
+
+    # Test that properties with setters still work correctly
+    if Base.prop_with_setter.__doc__ is not None:
+        assert Subclass.prop_with_setter.__doc__ == "Property with setter"
+        # Verify setter is preserved
+        assert Subclass.prop_with_setter.fset is not None
+        obj = Subclass()
+        obj.prop_with_setter = 10
+        assert obj.prop_with_setter == 40
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

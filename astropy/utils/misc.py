@@ -496,9 +496,9 @@ def did_you_mean(s, candidates, n=3, cutoff=0.8, fix=None):
 
 class InheritDocstrings(type):
     """
-    This metaclass makes methods of a class automatically have their
-    docstrings filled in from the methods they override in the base
-    class.
+    This metaclass makes methods and properties of a class automatically have
+    their docstrings filled in from the methods/properties they override in the
+    base class.
 
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
@@ -528,13 +528,26 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            if inspect.isfunction(val) and val.__doc__ is None:
+                # Handle regular functions/methods
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
                         val.__doc__ = super_method.__doc__
+                        break
+            elif isinstance(val, property) and val.__doc__ is None:
+                # Handle properties
+                for base in cls.__mro__[1:]:
+                    super_prop = getattr(base, key, None)
+                    if super_prop is not None and hasattr(super_prop, '__doc__'):
+                        # Create a new property with the inherited docstring
+                        # while preserving getter, setter, and deleter
+                        new_prop = property(val.fget, val.fset, val.fdel,
+                                          super_prop.__doc__)
+                        setattr(cls, key, new_prop)
                         break
 
         super().__init__(name, bases, dct)
