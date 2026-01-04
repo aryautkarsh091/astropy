@@ -137,6 +137,48 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_compact_float_representation(self):
+        """Test that float values use compact str() representation when possible.
+
+        This addresses the issue where Card._format_float() would use unnecessarily
+        long representations like '0.009124999999999999' instead of '0.009125',
+        causing comments to be truncated when shorter representations would work.
+        See https://github.com/astropy/astropy/issues/14957
+        """
+        # Test the specific case from the issue report
+        value = 0.009125
+        c = fits.Card('HIERARCH ESO IFM CL RADIUS', value,
+                      '[m] radius arround actuator to avoid')
+
+        # The card should not issue a warning about truncation
+        card_str = str(c)
+
+        # Check that the value is represented compactly
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # Check that the full comment is preserved (not truncated)
+        assert '[m] radius arround actuator to avoid' in card_str
+
+        # Verify round-trip accuracy
+        assert c.value == value
+
+        # Test other values that should use compact representation
+        test_cases = [
+            (0.009125, '0.009125'),
+            (1.5, '1.5'),
+            (3.14159, '3.14159'),
+            (0.1, '0.1'),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card('TEST', val)
+            card_str = str(c)
+            assert expected_str in card_str, \
+                f"Expected '{expected_str}' in card but got: {card_str}"
+            # Verify round-trip
+            assert c.value == val
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
