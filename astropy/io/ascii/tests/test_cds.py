@@ -552,3 +552,77 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_composite_units_with_multiple_divisions():
+    """
+    Test that composite units with multiple divisions are parsed correctly.
+    This is a regression test for GitHub issue where units like
+    '10+3J/m/s/kpc2' were incorrectly parsed as '1e+3 J s / (kpc2 m)'
+    instead of the correct '1e+3 J / (m s kpc2)'.
+
+    The issue was that the parser was using right-associativity for divisions
+    (treating 'a/b/c/d' as 'a/(b/(c/d))') instead of left-associativity
+    (treating 'a/b/c/d' as '((a/b)/c)/d').
+    """
+    # Test data from the issue report
+    test_mrt = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+    dat = ascii.read(test_mrt, format="cds")
+
+    # Check that the table was read successfully
+    assert len(dat) == 5
+    assert dat.colnames == ["ID", "SBCONT", "SBLINE"]
+
+    # Check SBCONT unit: should be 10^3 J / (m s kpc^2)
+    # which is equivalent to 1000 * J / m / s / kpc^2
+    sbcont_unit = dat["SBCONT"].unit
+    expected_sbcont = 1000 * u.J / u.m / u.s / u.kpc**2
+    assert sbcont_unit == expected_sbcont, (
+        f"SBCONT unit mismatch: got {sbcont_unit}, expected {expected_sbcont}"
+    )
+
+    # Check SBLINE unit: should be 10^-7 J / (s kpc^2)
+    sbline_unit = dat["SBLINE"].unit
+    expected_sbline = 1e-7 * u.J / u.s / u.kpc**2
+    assert sbline_unit == expected_sbline, (
+        f"SBLINE unit mismatch: got {sbline_unit}, expected {expected_sbline}"
+    )
+
+    # Verify data values are correct
+    assert_almost_equal(dat["SBCONT"][0], 70.99200)
+    assert_almost_equal(dat["SBLINE"][0], 38.51040)
+
+
+def test_cds_units_multiple_divisions_no_scale():
+    """
+    Test parsing of CDS units with multiple divisions but no scale factor.
+    This ensures the fix works for units without a leading scale factor.
+    """
+    # Test direct unit parsing
+    unit_str = "J/m/s/kpc2"
+    unit = u.Unit(unit_str, format="cds")
+    expected = u.J / u.m / u.s / u.kpc**2
+    assert unit == expected, f"Unit mismatch: got {unit}, expected {expected}"
+
+    # Test with more divisions
+    unit_str2 = "erg/cm/s/Hz/sr"
+    unit2 = u.Unit(unit_str2, format="cds")
+    expected2 = u.erg / u.cm / u.s / u.Hz / u.sr
+    assert unit2 == expected2, f"Unit mismatch: got {unit2}, expected {expected2}"
