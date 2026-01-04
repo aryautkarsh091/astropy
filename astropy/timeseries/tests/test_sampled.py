@@ -396,6 +396,42 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_multiple():
+    """Test that error messages are clear when multiple required columns are present."""
+
+    # Create a TimeSeries with multiple required columns
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Test removing a required column (not the first one)
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert exc.value.args[0] == (
+        "TimeSeries object is invalid - expected ['time', 'flux'] "
+        "as the first columns but found ['time']")
+
+    # Test removing the first required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time')
+    assert exc.value.args[0] == (
+        "TimeSeries object is invalid - expected ['time', 'flux'] "
+        "as the first columns but found ['flux']")
+
+    # Test removing all required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time', 'flux'])
+    assert exc.value.args[0] == (
+        "TimeSeries object is invalid - expected ['time', 'flux'] "
+        "as the first columns but time series has no columns")
+
+    # Test with keep_columns that excludes a required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().keep_columns(['time'])
+    assert exc.value.args[0] == (
+        "TimeSeries object is invalid - expected ['time', 'flux'] "
+        "as the first columns but found ['time']")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
