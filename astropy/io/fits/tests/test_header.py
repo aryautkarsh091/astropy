@@ -626,6 +626,51 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_continue_cards(self):
+        """
+        Regression test for issue with double single-quote ('') handling
+        when splitting strings across CONTINUE cards.
+
+        When a string value containing escaped single quotes ('') is split
+        across CONTINUE cards, the split should not occur in the middle of
+        the escape sequence, which would corrupt the value on round-trip.
+        """
+        # Test with double single-quote at the end of string
+        # Various lengths to test different split positions
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for length {n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test with double single-quote in the middle of string
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for length {n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test with multiple double single-quotes
+        test_values = [
+            "x" * 30 + "''" + "y" * 30 + "''",
+            "x" * 20 + "''" + "y" * 20 + "''" + "z" * 20,
+            "''" + "x" * 60 + "''",
+            "a" * 65 + "''",
+        ]
+        for value in test_values:
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for value {value!r}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
