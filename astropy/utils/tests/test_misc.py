@@ -89,6 +89,63 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring from base"
+            return 42
+
+        @property
+        def another_property(self):
+            "Another property docstring"
+            return 100
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            return 43
+
+        @property
+        def another_property(self):
+            # This one should inherit the docstring
+            return 101
+
+    # Check that property docstrings are inherited
+    assert Subclass.my_property.__doc__ == "Property docstring from base"
+    assert Subclass.another_property.__doc__ == "Another property docstring"
+
+
+def test_inherit_docstrings_for_staticmethod_and_classmethod():
+    """Test that InheritDocstrings works with staticmethod and classmethod."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def my_staticmethod():
+            "Staticmethod docstring from base"
+            return 42
+
+        @classmethod
+        def my_classmethod(cls):
+            "Classmethod docstring from base"
+            return 100
+
+    class Subclass(Base):
+        @staticmethod
+        def my_staticmethod():
+            # No docstring - should inherit
+            return 43
+
+        @classmethod
+        def my_classmethod(cls):
+            # No docstring - should inherit
+            return 101
+
+    # Check that staticmethod and classmethod docstrings are inherited
+    assert Subclass.my_staticmethod.__doc__ == "Staticmethod docstring from base"
+    assert Subclass.my_classmethod.__doc__ == "Classmethod docstring from base"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
