@@ -185,3 +185,55 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST format with header_rows parameter (name and unit)"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create test table with units
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.ct})
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Expected output with name and unit rows
+    expected = """\
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    assert_equal_splitlines(result, expected)
+
+
+def test_rst_roundtrip_with_header_rows():
+    """Test that RST tables with header_rows can be written and read back"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create test table with units
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.ct})
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Read it back
+    out.seek(0)
+    tbl_read = ascii.read(out, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Check that column names match
+    assert_equal(tbl_read.colnames, tbl.colnames)
+    # Check that units are preserved
+    assert str(tbl_read["wave"].unit) == "nm"
+    assert str(tbl_read["response"].unit) == "ct"
+    # Check data values
+    assert_equal(tbl_read["wave"].value.tolist(), [350, 950])
+    assert_equal(tbl_read["response"].value.tolist(), [0.7, 1.2])
