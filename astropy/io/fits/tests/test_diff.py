@@ -436,6 +436,35 @@ class TestDiff(FitsTestCase):
         diff = FITSDiff(hdula, hdulb)
         assert diff.identical
 
+    def test_identical_files_with_Q_format_VLA(self, tmp_path):
+        """
+        Regression test for issue where FITSDiff incorrectly reported
+        differences when comparing identical files containing Q format
+        variable-length array (VLA) columns.
+
+        The Q format is the 64-bit variant of the P format for VLAs.
+        """
+        # Create a file with Q format VLA column (64-bit descriptor)
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+
+        # Test 1: Compare in-memory HDUs
+        diff = TableDataDiff(hdu.data, hdu.data)
+        assert diff.identical, "Q format VLA column should be identical to itself"
+
+        # Test 2: Write to file and compare file to itself
+        filepath = tmp_path / "qformat_vla.fits"
+        hdu.writeto(filepath, overwrite=True)
+
+        diff = FITSDiff(filepath, filepath)
+        assert diff.identical, "File with Q format VLA should be identical to itself"
+
+        # Test 3: Compare two separate loads of the same file
+        with fits.open(filepath) as hdul1:
+            with fits.open(filepath) as hdul2:
+                diff = TableDataDiff(hdul1[1].data, hdul2[1].data)
+                assert diff.identical, "Two loads of same Q format VLA file should be identical"
+
     def test_ignore_table_fields(self):
         c1 = Column("A", format="L", array=[True, False])
         c2 = Column("B", format="X", array=[[0], [1]])
