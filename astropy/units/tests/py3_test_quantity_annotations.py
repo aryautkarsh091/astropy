@@ -285,3 +285,27 @@ def test_return_annotation():
     assert solarx.unit is u.deg
     """
     return src
+
+
+@py3only
+def test_none_return_annotation():
+    """Test that None return annotation works, particularly for constructors."""
+    src = """
+    class PoC(object):
+        @u.quantity_input
+        def __init__(self, voltage: u.V) -> None:
+            self.voltage = voltage
+
+    # Test with constructor
+    poc = PoC(1.*u.V)
+    assert poc.voltage == 1.*u.V
+
+    # Test with regular function returning None
+    @u.quantity_input
+    def func_returns_none(voltage: u.V) -> None:
+        pass
+
+    result = func_returns_none(1.*u.V)
+    assert result is None
+    """
+    return src

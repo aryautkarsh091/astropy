@@ -134,6 +134,16 @@ class QuantityInput:
             def myfunction(myangle: u.arcsec) -> u.deg**2:
                 return myangle**2
 
+        Constructors and functions that return None can use ``-> None`` annotation:
+
+        .. code-block:: python
+
+            import astropy.units as u
+            class MyClass(object):
+                @u.quantity_input
+                def __init__(self, voltage: u.V) -> None:
+                    self.voltage = voltage
+
         Using equivalencies::
 
             import astropy.units as u
@@ -221,6 +231,10 @@ class QuantityInput:
             with add_enabled_equivalencies(self.equivalencies):
                 return_ = wrapped_function(*func_args, **func_kwargs)
             if wrapped_signature.return_annotation is not inspect.Signature.empty:
+                # If the return annotation is None (as for __init__), just return the value
+                # without conversion. Also handle the case where the return value is None.
+                if wrapped_signature.return_annotation is None or return_ is None:
+                    return return_
                 return return_.to(wrapped_signature.return_annotation)
             else:
                 return return_
