@@ -504,9 +504,14 @@ class TestInitFromRows():
 @pytest.mark.parametrize('has_data', [True, False])
 def test_init_table_with_names_and_structured_dtype(has_data):
     """Test fix for #10393"""
+    import warnings
+
     arr = np.ones(2, dtype=np.dtype([('a', 'i4'), ('b', 'f4')]))
     data_args = [arr] if has_data else []
-    t = Table(*data_args, names=['x', 'y'], dtype=arr.dtype)
+    # Suppress FutureWarning about structured array auto-conversion
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        t = Table(*data_args, names=['x', 'y'], dtype=arr.dtype)
     assert t.colnames == ['x', 'y']
     assert str(t['x'].dtype) == 'int32'
     assert str(t['y'].dtype) == 'float32'
@@ -520,11 +525,16 @@ def test_init_and_ref_from_multidim_ndarray(table_type):
     a multi-dim column works for both copy=False and True and that
     the referencing is as expected.
     """
+    import warnings
+
     for copy in (False, True):
         nd = np.array([(1, [10, 20]),
                        (3, [30, 40])],
                       dtype=[('a', 'i8'), ('b', 'i8', (2,))])
-        t = table_type(nd, copy=copy)
+        # Suppress FutureWarning about structured array auto-conversion
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            t = table_type(nd, copy=copy)
         assert t.colnames == ['a', 'b']
         assert t['a'].shape == (2,)
         assert t['b'].shape == (2, 2)
