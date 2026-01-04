@@ -245,3 +245,59 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_qdp_lowercase_commands(tmp_path):
+    """Test that QDP files with lowercase commands are read correctly."""
+    # Test with lowercase 'read serr'
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    test_file = tmp_path / "test_lower.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp")
+    assert np.any(
+        [
+            "table_id not specified. Reading the first available table"
+            in r.message.args[0]
+            for r in record
+        ]
+    )
+
+    # Check that the table was read correctly
+    assert len(table) == 1
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 1
+    assert table["col2_err"][0] == 0.5
+
+
+def test_read_qdp_mixed_case_commands(tmp_path):
+    """Test that QDP files with mixed-case commands are read correctly."""
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    ReAd TeRr 1
+    ReAd SeRr 2
+    53000.5   0.25  -0.5   1  1.5
+    54000.5   1.25  -1.5   2  2.5
+    """
+    test_file = tmp_path / "test_mixed.qdp"
+    with open(test_file, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    with pytest.warns(AstropyUserWarning) as record:
+        table = Table.read(test_file, format="ascii.qdp", names=["a", "b"])
+
+    # Check that the table was read correctly
+    assert len(table) == 2
+    assert "a_perr" in table.colnames
+    assert "a_nerr" in table.colnames
+    assert "b_err" in table.colnames
+    assert np.isclose(table["a"][0], 53000.5)
+    assert np.isclose(table["a_perr"][0], 0.25)
+    assert np.isclose(table["a_nerr"][0], -0.5)
+    assert np.isclose(table["b_err"][0], 1.5)
