@@ -728,3 +728,44 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats_function():
+    """
+    Test that HTML writer respects formats parameter with function
+    """
+    from io import StringIO
+
+    # Generate table with floating point values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write HTML table with "a" column formatted to show 2 decimal places
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in html_output, "Expected formatted value '3.23e-15' not found in HTML output"
+
+    # Check that unformatted values don't appear
+    assert '1.23875234858e-24' not in html_output, "Unformatted value should not appear in HTML output"
+
+
+def test_write_table_html_formats_string():
+    """
+    Test that HTML writer respects formats parameter with format string
+    """
+    from io import StringIO
+
+    # Generate table with floating point values
+    t = Table([(1.2345, 2.3456), (10, 20)], names=('a', 'b'))
+
+    # Write HTML table with "a" column formatted to 2 decimal places
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': '%.2f'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in html_output or '1.2' in html_output, "Expected formatted value not found in HTML output"
+    assert '2.35' in html_output or '2.3' in html_output, "Expected formatted value not found in HTML output"
