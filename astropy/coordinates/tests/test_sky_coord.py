@@ -2165,3 +2165,55 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_subclass_property_exception_message():
+    """Test that AttributeError from subclass properties shows correct attribute name.
+
+    When a property on a SkyCoord subclass raises an AttributeError while accessing
+    a non-existent attribute, the error message should mention the non-existent
+    attribute, not the property name itself.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    """
+
+    class custom_coord(SkyCoord):
+        @property
+        def prop(self):
+            # This tries to access a non-existent attribute
+            return self.random_attr
+
+    c = custom_coord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # Accessing the property should raise AttributeError about 'random_attr', not 'prop'
+    with pytest.raises(AttributeError, match="random_attr"):
+        c.prop
+
+    # Also test that accessing a truly non-existent attribute still works correctly
+    with pytest.raises(
+        AttributeError, match="'custom_coord' object has no attribute 'truly_missing'"
+    ):
+        c.truly_missing
+
+
+def test_subclass_property_with_method():
+    """Test that valid properties on SkyCoord subclasses work correctly."""
+
+    class custom_coord(SkyCoord):
+        @property
+        def my_ra_deg(self):
+            # This should work fine
+            return self.ra.deg
+
+        @property
+        def my_dec_deg(self):
+            # This should also work fine
+            return self.dec.deg
+
+    c = custom_coord("00h42m30s", "+41d12m00s", frame="icrs")
+
+    # These should work without any issues
+    assert isinstance(c.my_ra_deg, float)
+    assert isinstance(c.my_dec_deg, float)
+    assert c.my_ra_deg == c.ra.deg
+    assert c.my_dec_deg == c.dec.deg
