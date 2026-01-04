@@ -314,6 +314,41 @@ def test_arithmetics_data_masks_invalid():
         nd1.divide(nd2)
 
 
+# Test mask propagation with bitwise_or when one operand has no mask
+# Regression test for issue where bitwise_or fails with None mask
+def test_arithmetics_mask_propagation_bitwise_or():
+    """Test that mask propagation works with bitwise_or when one operand lacks a mask."""
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test: multiply no mask by constant (no mask * no mask)
+    result1 = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result1.mask is None
+
+    # Test: multiply no mask by itself (no mask * no mask)
+    result2 = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result2.mask is None
+
+    # Test: multiply mask by constant (mask * no mask)
+    result3 = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result3.mask, mask)
+
+    # Test: multiply mask by itself (mask * mask)
+    result4 = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result4.mask, mask | mask)
+
+    # Test: multiply mask by no mask (mask * no mask)
+    result5 = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result5.mask, mask)
+
+    # Test: multiply no mask by mask (no mask * mask)
+    result6 = nref_nomask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result6.mask, mask)
+
+
 # Covering:
 # both have uncertainties (data and uncertainty without unit)
 # tested against manually determined resulting uncertainties to verify the
