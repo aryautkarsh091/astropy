@@ -245,3 +245,49 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    lowercase_qdp = """
+read serr 1 2
+1 0.5 1 0.5
+2 0.3 2 0.3
+"""
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        print(lowercase_qdp, file=fp)
+
+    with pytest.warns(AstropyUserWarning):
+        t1 = Table.read(test_file, format="ascii.qdp", names=["col1", "col2"])
+
+    assert len(t1) == 2
+    assert "col1_err" in t1.colnames
+    assert "col2_err" in t1.colnames
+    assert np.allclose(t1["col1"], [1, 2])
+    assert np.allclose(t1["col1_err"], [0.5, 0.3])
+
+    # Test mixed case commands
+    mixed_case_qdp = """
+Read Terr 1
+Read Serr 2
+1 0.5 -0.5 2 0.3
+3 0.6 -0.6 4 0.4
+"""
+    test_file2 = tmp_path / "test_mixedcase.qdp"
+    with open(test_file2, "w") as fp:
+        print(mixed_case_qdp, file=fp)
+
+    with pytest.warns(AstropyUserWarning):
+        t2 = Table.read(test_file2, format="ascii.qdp", names=["col1", "col2"])
+
+    assert len(t2) == 2
+    assert "col1_perr" in t2.colnames
+    assert "col1_nerr" in t2.colnames
+    assert "col2_err" in t2.colnames
+    assert np.allclose(t2["col1"], [1, 3])
+    assert np.allclose(t2["col1_perr"], [0.5, 0.6])
+    assert np.allclose(t2["col1_nerr"], [-0.5, -0.6])
+    assert np.allclose(t2["col2"], [2, 4])
+    assert np.allclose(t2["col2_err"], [0.3, 0.4])
