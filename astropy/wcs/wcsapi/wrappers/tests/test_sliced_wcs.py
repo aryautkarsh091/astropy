@@ -899,3 +899,52 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly when slicing a WCS with coupled
+    dimensions (non-trivial PC matrix).
+
+    Regression test for issue where world_to_pixel on a sliced WCS would
+    return incorrect values when the PC matrix coupled the sliced dimension
+    with other dimensions.
+    """
+    # Create a 3D WCS with coupled spatial and spectral dimensions
+    nx, ny, nz = 100, 25, 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1) / 2,
+        'CRPIX2': (ny + 1) / 2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,  # Couples spatial (axis 2) and spectral (axis 3) dimensions
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test world_to_pixel on the full WCS
+    full_result = fits_wcs.world_to_pixel_values(0, 0, 1.05)
+
+    # Now slice at the first wavelength position
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+    sliced_result = sliced_wcs.world_to_pixel_values(0, 0)
+
+    # The sliced result should match the first two components of the full result
+    assert_allclose(sliced_result[0], full_result[0], rtol=1e-6)
+    assert_allclose(sliced_result[1], full_result[1], rtol=1e-6)
