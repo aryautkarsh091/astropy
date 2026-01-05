@@ -728,3 +728,35 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the HTML writer respects the formats parameter
+    for formatting column values.
+    """
+    # Test with lambda function format
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = buffer_output.getvalue()
+
+    # Check that formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Check that unformatted values do NOT appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format specifier
+    t2 = Table([[1.2345, 2.3456], [3, 4]], names=('x', 'y'))
+    buffer_output2 = StringIO()
+    ascii.write(t2, buffer_output2, format='html', formats={'x': '%.2f'})
+    output2 = buffer_output2.getvalue()
+
+    # Check that formatted values appear in the output
+    assert '1.23' in output2
+    assert '2.35' in output2
+    # Check that unformatted values do NOT appear
+    assert '1.2345' not in output2
+    assert '2.3456' not in output2
