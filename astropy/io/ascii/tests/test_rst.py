@@ -185,3 +185,57 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter for write"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    output = out.getvalue()
+
+    expected = """\
+==== ========
+wave response
+  nm       ct
+==== ========
+ 350      0.7
+ 950      1.2
+==== ========
+"""
+    assert_equal_splitlines(output, expected)
+
+
+def test_rst_with_header_rows_read_write():
+    """Test reading and writing RST table with multiple header rows"""
+    table = """\
+==== ======== ==== ====
+Col1     Col2 Col3 Col4
+   m                 s
+   a        b    c    d
+==== ======== ==== ====
+ 1.2  "hello"    1    a
+ 2.4       's    2    2
+==== ======== ==== ====
+"""
+    # Read with header_rows
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit", "description"])
+
+    # Check that column attributes were set correctly
+    assert_equal(dat.colnames, ["Col1", "Col2", "Col3", "Col4"])
+    assert_equal(dat["Col1"].unit.to_string(), "m")
+    assert_equal(dat["Col1"].info.description, "a")
+    assert_equal(dat["Col2"].info.description, "b")
+    assert_equal(dat["Col3"].info.description, "c")
+    assert_equal(dat["Col4"].unit.to_string(), "s")
+    assert_equal(dat["Col4"].info.description, "d")
+
+    # Write it back out
+    out = StringIO()
+    ascii.write(dat, out, format="ascii.rst", header_rows=["name", "unit", "description"])
+    assert_equal_splitlines(out.getvalue(), table)
