@@ -148,3 +148,58 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_separability():
+    """
+    Test that nested compound models preserve separability correctly.
+
+    This is a regression test for a bug where nested CompoundModels
+    would not correctly compute their separability matrix. The issue
+    was in the _cstack function which was setting all values to 1
+    instead of copying the actual matrix values when the right operand
+    was already a coord_matrix from a nested CompoundModel.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test 1: Simple compound model should be separable
+    result1 = separability_matrix(cm)
+    expected1 = np.array([[True, False],
+                          [False, True]])
+    assert_allclose(result1, expected1)
+
+    # Test 2: Non-nested complex compound model
+    result2 = separability_matrix(models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5))
+    expected2 = np.array([[True,  True, False, False],
+                          [True,  True, False, False],
+                          [False, False, True, False],
+                          [False, False, False, True]])
+    assert_allclose(result2, expected2)
+
+    # Test 3: Nested compound model (this was the bug)
+    # The result should be identical to Test 2
+    result3 = separability_matrix(models.Pix2Sky_TAN() & cm)
+    expected3 = np.array([[True,  True, False, False],
+                          [True,  True, False, False],
+                          [False, False, True, False],
+                          [False, False, False, True]])
+    assert_allclose(result3, expected3)
+
+    # Test 4: More complex nesting with multiple levels
+    cm2 = models.Shift(1) & models.Shift(2)
+    cm3 = models.Scale(1) & models.Scale(2)
+    result4 = separability_matrix(cm2 & cm3)
+    expected4 = np.array([[True, False, False, False],
+                          [False, True, False, False],
+                          [False, False, True, False],
+                          [False, False, False, True]])
+    assert_allclose(result4, expected4)
+
+    # Test 5: Nested compound with non-separable model
+    result5 = separability_matrix(models.Rotation2D(45) & cm)
+    expected5 = np.array([[True,  True, False, False],
+                          [True,  True, False, False],
+                          [False, False, True, False],
+                          [False, False, False, True]])
+    assert_allclose(result5, expected5)
