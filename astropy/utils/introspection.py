@@ -6,7 +6,11 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+try:
+    from packaging.version import parse as parse_version
+except ImportError:
+    from pkg_resources import parse_version
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +143,18 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return parse_version(have_version) >= parse_version(version)
+        else:
+            return parse_version(have_version) > parse_version(version)
+    except TypeError:
+        # In case parse_version fails, fall back to string comparison
+        # This is a safety net but shouldn't normally happen
+        if inclusive:
+            return have_version >= version
+        else:
+            return have_version > version
 
 
 def find_current_module(depth=1, finddiff=False):
