@@ -1,0 +1,1 @@
+Fixed incorrect unit parsing when reading MRT (CDS format) files with composite units containing multiple divisions. Units are now correctly parsed with left-associative division as specified by the CDS standard.

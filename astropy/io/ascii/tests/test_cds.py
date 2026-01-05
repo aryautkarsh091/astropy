@@ -552,3 +552,58 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multi_division_units():
+    """
+    Test that MRT files with composite units containing multiple divisions
+    are parsed correctly. This is a regression test for GitHub issue where
+    units like 10+3J/m/s/kpc2 were incorrectly parsed with wrong division order.
+
+    According to CDS standard, units should be SI without spaces. A unit of
+    erg/AA/s/kpc^2 should be written as 10+3J/m/s/kpc2, and multiple divisions
+    should be left-associative, i.e., J/m/s/kpc2 = J / (m * s * kpc2).
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+  34- 43 F10.5  erg/s/cm2          FLUX       Flux
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23456
+ID0001     13.05120   28.19240   2.34567
+ID0001     3.83610    10.98370   3.45678
+ID0001     1.99101    6.78822    4.56789
+ID0001     1.31142    5.01932    5.67890
+"""
+
+    # Read the table
+    dat = Table.read(StringIO(mrt_content), format='ascii.cds')
+
+    # Check the units are parsed correctly
+    # SBCONT should be 1e3 J / (m * s * kpc2)
+    expected_sbcont = 1e3 * u.J / (u.m * u.s * u.kpc**2)
+    assert dat['SBCONT'].unit == expected_sbcont, \
+        f"Expected {expected_sbcont}, got {dat['SBCONT'].unit}"
+
+    # SBLINE should be 1e-7 J / (s * kpc2)
+    expected_sbline = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert dat['SBLINE'].unit == expected_sbline, \
+        f"Expected {expected_sbline}, got {dat['SBLINE'].unit}"
+
+    # FLUX should be erg / (s * cm2)
+    expected_flux = u.erg / (u.s * u.cm**2)
+    assert dat['FLUX'].unit == expected_flux, \
+        f"Expected {expected_flux}, got {dat['FLUX'].unit}"
+
+    # Check that data values are read correctly
+    assert dat['SBCONT'][0] == 70.99200
+    assert dat['SBLINE'][0] == 38.51040
+    assert dat['FLUX'][0] == 1.23456

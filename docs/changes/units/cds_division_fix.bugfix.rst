@@ -1,0 +1,1 @@
+Fixed incorrect parsing of composite units with multiple divisions in CDS format. Units like ``10+3J/m/s/kpc2`` are now correctly parsed as ``1e3 * J / (m * s * kpc2)`` with left-associative division, matching the CDS standard specification.
