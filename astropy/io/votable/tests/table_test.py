@@ -474,3 +474,19 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_empty_args():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14305
+
+    Test that identify_format does not raise IndexError when args is empty
+    for VOTable files.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    result = identify_format("read", Table, "bububu.xml", None, [], {})
+    # VOTable might be in the list since .xml could be a votable file,
+    # but we're just ensuring no IndexError is raised
+    assert isinstance(result, list)
