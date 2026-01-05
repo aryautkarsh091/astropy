@@ -601,6 +601,64 @@ class TestDiff(FitsTestCase):
         assert "13 different table data element(s) found (65.00% different)" in report
         assert report.count("more indices") == 1
 
+    def test_identical_vla_tables(self):
+        """
+        Test that comparing identical variable-length array (VLA) tables
+        reports no differences. This is a regression test for a bug where
+        Q-format VLAs (using 64-bit descriptors) would incorrectly report
+        differences when comparing a file to itself.
+        """
+        # Test with Q-format VLA (64-bit descriptors)
+        col_q = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu_q = BinTableHDU.from_columns([col_q])
+        hdu_q.writeto(self.temp("test_vla_q.fits"), overwrite=True)
+
+        diff_q = FITSDiff(self.temp("test_vla_q.fits"), self.temp("test_vla_q.fits"))
+        assert diff_q.identical, "Q-format VLA file should be identical to itself"
+
+        # Test with P-format VLA (32-bit descriptors)
+        col_p = Column("b", format="PD", array=[[1.0], [2.0, 3.0]])
+        hdu_p = BinTableHDU.from_columns([col_p])
+        hdu_p.writeto(self.temp("test_vla_p.fits"), overwrite=True)
+
+        diff_p = FITSDiff(self.temp("test_vla_p.fits"), self.temp("test_vla_p.fits"))
+        assert diff_p.identical, "P-format VLA file should be identical to itself"
+
+    def test_different_vla_tables(self):
+        """
+        Test that VLA tables with actual differences are correctly detected.
+        """
+        # Create two VLA columns with different values
+        col_a = Column("a", format="QD", array=[[0.0], [0.0, 0.0]])
+        col_b = Column("a", format="QD", array=[[1.0], [0.0, 0.0]])
+
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_b = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(hdu_a.data, hdu_b.data)
+        assert not diff.identical
+        assert diff.diff_total == 1
+        assert diff.diff_values[0][0] == ("a", 0)
+
+    def test_different_vla_lengths(self):
+        """
+        Test that VLA elements with different lengths are correctly detected
+        as different, even if they would broadcast to the same values.
+        """
+        # Create two VLA columns where elements have different lengths
+        # but would broadcast to similar values
+        col_a = Column("a", format="QD", array=[[0.0], [0.0, 0.0]])
+        col_b = Column("a", format="QD", array=[[0.0, 0.0], [0.0, 0.0]])
+
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_b = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(hdu_a.data, hdu_b.data)
+        assert not diff.identical
+        # First row has different lengths: [0.0] vs [0.0, 0.0]
+        assert diff.diff_total == 1
+        assert diff.diff_values[0][0] == ("a", 0)
+
     def test_identical_files_basic(self):
         """Test identicality of two simple, extensionless files."""
 
