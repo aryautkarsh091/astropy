@@ -20,7 +20,7 @@ from astropy import coordinates
 from astropy import units as u
 from astropy.table.column import BaseColumn
 from astropy.table import table_helpers
-from astropy.utils.exceptions import AstropyUserWarning
+from astropy.utils.exceptions import AstropyUserWarning, AstropyDeprecationWarning
 from astropy.utils.metadata import MergeConflictWarning
 from astropy.coordinates.tests.test_representation import representation_equal
 from astropy.coordinates.tests.helper import skycoord_equal
@@ -712,9 +712,13 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These now emit deprecation warnings since structured arrays are auto-converted
+    with pytest.warns(AstropyDeprecationWarning, match='Automatic conversion of structured numpy arrays'):
+        t = Table([a], names=['a'])
+    with pytest.warns(AstropyDeprecationWarning, match='Automatic conversion of structured numpy arrays'):
+        t['b'] = b
+    with pytest.warns(AstropyDeprecationWarning, match='Automatic conversion of structured numpy arrays'):
+        t['c'] = c
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +761,36 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_auto_conversion_deprecation():
+    """
+    Test that automatic conversion of structured arrays to NdarrayMixin
+    emits a deprecation warning and verify the suggested workarounds.
+    """
+    # Create a structured array
+    arr = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test that adding a structured array triggers deprecation warning
+    with pytest.warns(AstropyDeprecationWarning,
+                      match='Automatic conversion of structured numpy arrays to NdarrayMixin'):
+        t = Table([arr], names=['col'])
+
+    # Verify it was converted to NdarrayMixin
+    assert isinstance(t['col'], NdarrayMixin)
+
+    # Test workaround 1: Explicitly wrap in Column to silence warning
+    # and use future behavior
+    t2 = Table([Column(arr)], names=['col'])
+    assert isinstance(t2['col'], Column)
+
+    # Test workaround 2: Explicitly wrap in NdarrayMixin to keep current behavior
+    t3 = Table([NdarrayMixin(arr)], names=['col'])
+    assert isinstance(t3['col'], NdarrayMixin)
+
+    # Test workaround 3: Use view to keep current behavior
+    t4 = Table([arr.view(NdarrayMixin)], names=['col'])
+    assert isinstance(t4['col'], NdarrayMixin)
 
 
 def test_possible_string_format_functions():
