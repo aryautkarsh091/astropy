@@ -396,6 +396,21 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    # Test that when required columns are missing, the error message is clear
+    # This is a regression test for a bug where the error message was misleading
+    # when a required column (other than the first one) was removed
+
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Test removing a required column that is not the first one
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['time']")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

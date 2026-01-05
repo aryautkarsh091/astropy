@@ -31,6 +31,22 @@ def test_empty_initialization_invalid():
                                  "'time_bin_start' as the first column but found 'flux'")
 
 
+def test_required_columns_missing():
+    # Test that when required columns are missing, the error message is clear
+    # This is a regression test for a bug where the error message was misleading
+    # when a required column (other than the first one) was removed
+
+    ts = BinnedTimeSeries(time_bin_start=Time([1, 2, 3], format='mjd'),
+                          time_bin_size=1*u.s,
+                          data={'flux': [99.9, 99.8, 99.7]})
+
+    # Test removing a required column that is not the first one
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("time_bin_size")
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['time_bin_start', 'flux']")
+
+
 def test_initialization_time_bin_invalid():
 
     # Make sure things crash when time_bin_* is passed incorrectly.
