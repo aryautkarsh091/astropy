@@ -89,6 +89,59 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings metaclass works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """This is a property docstring"""
+            return "base"
+
+        @property
+        def my_property_with_setter(self):
+            """Property with setter docstring"""
+            return getattr(self, '_value', "default")
+
+        @my_property_with_setter.setter
+        def my_property_with_setter(self, value):
+            self._value = value
+
+        def my_method(self):
+            """This is a method docstring"""
+            return "method"
+
+    class Derived(Base):
+        @property
+        def my_property(self):
+            # No docstring - should inherit from Base
+            return "derived"
+
+        @property
+        def my_property_with_setter(self):
+            # No docstring - should inherit from Base
+            return getattr(self, '_value', "derived_default")
+
+        @my_property_with_setter.setter
+        def my_property_with_setter(self, value):
+            self._value = value + "_modified"
+
+        def my_method(self):
+            # No docstring - should inherit from Base
+            return "derived_method"
+
+    # Test that docstrings are inherited
+    assert Derived.my_property.__doc__ == "This is a property docstring"
+    assert Derived.my_property_with_setter.__doc__ == "Property with setter docstring"
+    assert Derived.my_method.__doc__ == "This is a method docstring"
+
+    # Test that properties still function correctly
+    obj = Derived()
+    assert obj.my_property == "derived"
+    assert obj.my_property_with_setter == "derived_default"
+    obj.my_property_with_setter = "test"
+    assert obj.my_property_with_setter == "test_modified"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

@@ -506,6 +506,8 @@ class InheritDocstrings(type):
     selecting the wrong docstring, the docstring will need to be
     explicitly included on the method.
 
+    This also works with properties in addition to regular methods.
+
     For example::
 
         >>> from astropy.utils.misc import InheritDocstrings
@@ -513,11 +515,20 @@ class InheritDocstrings(type):
         ...     def wiggle(self):
         ...         "Wiggle the thingamajig"
         ...         pass
+        ...     @property
+        ...     def color(self):
+        ...         "The color of the thingamajig"
+        ...         return "red"
         >>> class B(A):
         ...     def wiggle(self):
         ...         pass
+        ...     @property
+        ...     def color(self):
+        ...         return "blue"
         >>> B.wiggle.__doc__
         u'Wiggle the thingamajig'
+        >>> B.color.__doc__
+        u'The color of the thingamajig'
     """
 
     def __init__(cls, name, bases, dct):
@@ -528,13 +539,25 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Handle regular functions
+            if inspect.isfunction(val) and val.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
                         val.__doc__ = super_method.__doc__
+                        break
+
+            # Handle properties
+            elif isinstance(val, property) and val.fget is not None and val.fget.__doc__ is None:
+                for base in cls.__mro__[1:]:
+                    super_prop = getattr(base, key, None)
+                    if super_prop is not None and super_prop.__doc__ is not None:
+                        # Create a new property with the inherited docstring
+                        new_prop = property(val.fget, val.fset, val.fdel, super_prop.__doc__)
+                        setattr(cls, key, new_prop)
                         break
 
         super().__init__(name, bases, dct)
