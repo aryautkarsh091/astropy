@@ -294,6 +294,26 @@ def test_read():
     assert timeseries['B'].sum() == 1151.54
 
 
+def test_required_columns_error_message():
+    """
+    Test error messages for BinnedTimeSeries which has multiple required columns
+    by default ('time_bin_start' and 'time_bin_size').
+    """
+    ts = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                          time_bin_size=3 * u.s, data=[[1, 4, 3]])
+
+    # Test removing one required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_size')
+    assert "missing" in exc.value.args[0]
+    assert "time_bin_size" in exc.value.args[0]
+
+    # Test removing both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time_bin_start', 'time_bin_size'])
+    assert "missing" in exc.value.args[0] or "no columns" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

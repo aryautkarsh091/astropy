@@ -396,6 +396,38 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_custom_columns():
+    """
+    Test error messages when a TimeSeries has additional required columns
+    beyond 'time'. This tests the fix for the misleading exception message
+    reported in GitHub issue.
+    """
+    import numpy as np
+
+    # Create a TimeSeries with custom required columns
+    ts = TimeSeries(time=Time(np.arange(100000, 100003), format='jd'),
+                    data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Test removing a required column - should show clear error about missing column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert "missing" in exc.value.args[0]
+    assert "flux" in exc.value.args[0]
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=Time(np.arange(100000, 100003), format='jd'),
+                     data={'flux': [99.9, 99.8, 99.7], 'mag': [1.0, 2.0, 3.0]})
+    ts2._required_columns = ['time', 'flux', 'mag']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(['flux', 'mag'])
+    assert "missing" in exc.value.args[0]
+    # Both columns should be mentioned
+    assert "flux" in exc.value.args[0]
+    assert "mag" in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
