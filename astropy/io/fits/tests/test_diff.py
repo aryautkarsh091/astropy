@@ -923,3 +923,41 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Regression test for VLA (Variable Length Array) column comparison bug.
+    FITSDiff should not report differences when comparing a file to itself
+    if it contains VLA columns with Q format.
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Test with Q format (64-bit variable length arrays)
+    col = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "FITSDiff should report identical files as identical"
+
+    # Test with P format (32-bit variable length arrays) as well
+    path2 = tmp_path / "vla_test_p.fits"
+    col2 = Column("b", format="PD", array=[[1.0], [2.0, 3.0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff2 = FITSDiff(path2, path2)
+    assert diff2.identical, "FITSDiff should report identical P format VLA files as identical"
+
+    # Test with multiple VLA columns
+    path3 = tmp_path / "vla_test_multi.fits"
+    col3a = Column("c", format="QI", array=[[1, 2], [3, 4, 5], [6]])
+    col3b = Column("d", format="QD", array=[[1.0], [2.0, 3.0, 4.0]])
+    hdu3 = BinTableHDU.from_columns([col3a, col3b])
+    hdu3.writeto(path3, overwrite=True)
+
+    diff3 = FITSDiff(path3, path3)
+    assert diff3.identical, "FITSDiff should report identical multi-VLA files as identical"
