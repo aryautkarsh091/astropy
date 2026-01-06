@@ -1,3 +1,21 @@
+Version 5.1 (unreleased)
+========================
+
+API Changes
+-----------
+
+astropy.table
+^^^^^^^^^^^^^
+
+- Added a ``FutureWarning`` when a structured ``numpy`` array is added to a
+  ``Table`` without being explicitly wrapped in a ``Column`` or ``NdarrayMixin``.
+  Previously, structured arrays were automatically converted to ``NdarrayMixin``.
+  In a future version (5.2 or later), structured arrays will be added as
+  ``Column`` objects instead. To avoid this warning, explicitly wrap structured
+  arrays: ``Column(data)`` to create a ``Column``, or ``NdarrayMixin(data)`` to
+  preserve the current behavior. [#<issue_number>]
+
+
 Version 5.0.4 (2022-03-31)
 ==========================
 
