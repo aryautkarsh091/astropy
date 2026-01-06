@@ -552,3 +552,44 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_multi_division_units():
+    """
+    Test that multiple divisions in CDS unit strings are parsed correctly
+    (left-associatively). Regression test for issue #14181.
+    """
+    # Create a simple MRT table with composite units involving multiple divisions
+    mrt_string = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: test.dat
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         Object ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Continuum surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  J/m/s/kpc2     SB         Surface brightness (no prefix)
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   12.34500
+ID0002     13.05120   28.19240   45.67800
+"""
+    # Read the table
+    t = ascii.read(mrt_string, format="cds")
+
+    # Check that units were parsed correctly
+    # For SBCONT: 10+3J/m/s/kpc2 should be 1e3 * J / m / s / kpc^2
+    assert t["SBCONT"].unit == u.Unit(1e3 * u.J / u.m / u.s / u.kpc**2)
+
+    # For SBLINE: 10-7J/s/kpc2 should be 1e-7 * J / s / kpc^2
+    assert t["SBLINE"].unit == u.Unit(1e-7 * u.J / u.s / u.kpc**2)
+
+    # For SB: J/m/s/kpc2 should be J / m / s / kpc^2
+    assert t["SB"].unit == u.Unit(u.J / u.m / u.s / u.kpc**2)
+
+    # Verify the data was read correctly
+    assert len(t) == 2
+    assert t["ID"][0] == "ID0001"
+    assert t["SBCONT"][0] == 70.99200
