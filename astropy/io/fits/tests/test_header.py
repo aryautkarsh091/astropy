@@ -137,6 +137,58 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_compact_float_representation(self):
+        """Test that float values use compact representation when possible.
+
+        This test addresses the issue where some float values were being
+        formatted with unnecessary precision (e.g., 0.009125 -> 0.009124999999999999),
+        causing comments to be truncated when they could fit if the value used
+        a more compact representation.
+
+        Regression test for https://github.com/astropy/astropy/issues/14508
+        """
+        # Test the specific case from the issue report
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", value, comment)
+
+        # The value should be formatted as '0.009125' (8 chars) not '0.009124999999999999' (20 chars)
+        # This allows the full comment to fit
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # Verify the full comment is preserved (not truncated)
+        assert comment in c.comment
+        assert len(c.comment) == len(comment)
+
+        # Test several other values that should use compact representation
+        test_cases = [
+            (0.1, "0.1"),
+            (1.5, "1.5"),
+            (123.456, "123.456"),
+            (0.009125, "0.009125"),
+            (1.0, "1.0"),
+        ]
+
+        for test_value, expected_repr in test_cases:
+            c = fits.Card("TEST", test_value)
+            card_str = str(c)
+            # The compact representation should be in the card string
+            assert expected_repr in card_str, f"Expected {expected_repr} in card for value {test_value}, got {card_str}"
+
+        # Test that values requiring scientific notation still work correctly
+        c = fits.Card("TESTEXP", 1e-15)
+        card_str = str(c)
+        assert "E" in card_str  # Should use scientific notation
+
+        # Test that very long values still get truncated appropriately
+        c = fits.Card("TESTLONG", 1.234567890123456789012345)
+        card_str = str(c)
+        # The formatted value should not exceed 20 characters
+        value_part = card_str.split("=")[1].split("/")[0].strip()
+        assert len(value_part) <= 20
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
