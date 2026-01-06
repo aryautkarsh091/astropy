@@ -728,3 +728,57 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    Regression test for issue where formats were ignored in HTML output.
+    """
+    # Test with lambda function format
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the unformatted values don't appear
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format specification
+    t2 = Table([[1.234567, 2.345678]], names=['x'])
+    out2 = StringIO()
+    t2.write(out2, format='html', formats={'x': '%.2f'})
+    html_output2 = out2.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in html_output2
+    assert '2.35' in html_output2
+    # Make sure the unformatted values don't appear
+    assert '1.234567' not in html_output2
+    assert '2.345678' not in html_output2
+
+
+def test_write_table_html_formats_multidimensional():
+    """
+    Test that formats parameter works correctly with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.234567, 8.901234), (2.345678, 9.012345), (3.456789, 0.123456)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in html_output
+    assert '8.90' in html_output
+    assert '2.35' in html_output
+    # Make sure the unformatted values don't appear
+    assert '1.234567' not in html_output
+    assert '8.901234' not in html_output
