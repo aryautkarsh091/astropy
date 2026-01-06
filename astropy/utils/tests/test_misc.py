@@ -89,6 +89,78 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings metaclass works for properties."""
+
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def prop_with_docstring(self):
+            """Base property docstring."""
+            return 1
+
+        @property
+        def prop_without_docstring(self):
+            return 2
+
+        def method_with_docstring(self):
+            """Base method docstring."""
+            pass
+
+    class Derived(Base):
+        @property
+        def prop_with_docstring(self):
+            # No docstring - should inherit
+            return 10
+
+        @property
+        def prop_without_docstring(self):
+            """Derived property docstring."""
+            return 20
+
+        def method_with_docstring(self):
+            # No docstring - should inherit
+            pass
+
+    # Test property inheritance
+    assert Base.prop_with_docstring.__doc__ == "Base property docstring."
+    assert Derived.prop_with_docstring.__doc__ == "Base property docstring."
+
+    # Test property with explicit docstring is not overridden
+    assert Base.prop_without_docstring.__doc__ is None
+    assert Derived.prop_without_docstring.__doc__ == "Derived property docstring."
+
+    # Test regular method inheritance still works
+    assert Base.method_with_docstring.__doc__ == "Base method docstring."
+    assert Derived.method_with_docstring.__doc__ == "Base method docstring."
+
+
+def test_inherit_docstrings_for_properties_with_setters():
+    """Test that property docstring inheritance works with setters/deleters."""
+
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def prop_with_setter(self):
+            """Property with setter docstring."""
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+    class Derived(Base):
+        @property
+        def prop_with_setter(self):
+            # No docstring - should inherit
+            return self._value * 2
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value * 2
+
+    assert Base.prop_with_setter.__doc__ == "Property with setter docstring."
+    assert Derived.prop_with_setter.__doc__ == "Property with setter docstring."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
