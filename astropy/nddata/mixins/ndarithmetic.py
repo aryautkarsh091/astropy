@@ -520,7 +520,9 @@ class NDArithmeticMixin:
         elif self.mask is None and operand is not None:
             # Make a copy so there is no reference in the result.
             return deepcopy(operand.mask)
-        elif operand is None:
+        elif operand is None or operand.mask is None:
+            # Only self has a mask (operand is None for collapse operations,
+            # or operand.mask is None when operand has no mask)
             return deepcopy(self.mask)
         else:
             # Now lets calculate the resulting mask (operation enforces copy)
