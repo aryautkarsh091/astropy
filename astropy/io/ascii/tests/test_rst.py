@@ -185,3 +185,106 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_with_header_rows():
+    """Write a table as SimpleRST Table with header_rows for name and unit"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    expected = """\
+======== ========
+    wave response
+      nm       ct
+======== ========
+   350.0      0.7
+   950.0      1.2
+======== ========
+"""
+    assert_equal_splitlines(out.getvalue(), expected)
+
+
+def test_write_with_multiple_header_rows():
+    """Write a table as SimpleRST Table with multiple header rows"""
+    from astropy.table import Table
+
+    tbl = Table(
+        {"a": [1, 2, 3], "b": [4, 5, 6]},
+        dtype=["int32", "int32"],
+    )
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].format = ".1f"
+    tbl["b"].description = "Time"
+
+    out = StringIO()
+    ascii.write(
+        tbl, out, format="ascii.rst", header_rows=["name", "unit", "format", "description"]
+    )
+    lines = out.getvalue().splitlines()
+
+    # Check that we have the correct number of lines
+    # separator, name, unit, format, description, separator, 3 data rows, separator
+    assert len(lines) == 9
+
+    # Check that all lines start and end with the same separator pattern
+    assert lines[0] == lines[5] == lines[8]
+
+    # Check that the separator uses '=' characters
+    assert set(lines[0].replace(" ", "")) == {"="}
+
+    # Check that header rows contain expected values
+    assert "a" in lines[1] and "b" in lines[1]  # name row
+    assert "m" in lines[2] and "s" in lines[2]  # unit row
+    assert ".1f" in lines[3]  # format row
+    assert "Time" in lines[4]  # description row
+
+
+def test_read_with_header_rows():
+    """Read a table with multiple header rows"""
+    table = """\
+======= =======
+   Col1    Col2
+      m       s
+======= =======
+    1.2     2.4
+    3.5     4.6
+======= =======
+"""
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["Col1", "Col2"])
+    assert_almost_equal(dat[0][0], 1.2)
+    assert_almost_equal(dat[1][1], 4.6)
+    # Check that units were read
+    assert dat["Col1"].unit.to_string() == "m"
+    assert dat["Col2"].unit.to_string() == "s"
+
+
+def test_round_trip_with_header_rows():
+    """Test that we can write and read back a table with header_rows"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable(
+        {"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count}
+    )
+
+    # Write the table
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Read it back
+    dat = ascii.read(out.getvalue(), format="ascii.rst", header_rows=["name", "unit"])
+
+    # Check that data is preserved
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
+    # Check that units are preserved
+    assert dat["wave"].unit == u.nm
+    assert dat["response"].unit == u.count
