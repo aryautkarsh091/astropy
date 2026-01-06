@@ -73,3 +73,40 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_with_dev_versions():
+    """Test that minversion correctly handles dev/rc/pre-release versions.
+
+    Regression test for issue #7647 where LooseVersion failed to compare
+    versions like '1.14.3' with '1.14dev' due to a Python bug.
+    """
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+
+    # Test case from issue #7647
+    test_module.__version__ = '1.14.3'
+    assert minversion(test_module, '1.14dev')
+
+    # Additional test cases for dev versions
+    test_module.__version__ = '1.14'
+    assert minversion(test_module, '1.14dev')
+
+    test_module.__version__ = '1.14.0'
+    assert minversion(test_module, '1.14dev')
+
+    # Dev version should be less than release
+    test_module.__version__ = '1.13.9'
+    assert not minversion(test_module, '1.14dev')
+
+    # Test with rc versions
+    test_module.__version__ = '2.0.0'
+    assert minversion(test_module, '2.0rc1')
+
+    test_module.__version__ = '2.0rc2'
+    assert minversion(test_module, '2.0rc1')
+
+    # Test alpha/beta versions
+    test_module.__version__ = '1.5.0'
+    assert minversion(test_module, '1.5a1')
+    assert minversion(test_module, '1.5b1')
