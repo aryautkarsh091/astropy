@@ -1002,3 +1002,36 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Regression test for issue where identify_format raised IndexError
+    when called with a non-FITS file extension and empty args.
+    See https://github.com/astropy/astropy/issues/XXXXX
+    """
+    from astropy.io.registry import identify_format
+
+    # This used to raise: IndexError: tuple index out of range
+    # Now it should return a list (possibly empty or with other formats)
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    assert isinstance(result, list)
+    # FITS should not be in the result for .ecsv extension
+    assert "fits" not in result
+
+
+def test_identify_format_with_fits_extension():
+    """
+    Test that identify_format correctly identifies FITS files by extension.
+    """
+    from astropy.io.registry import identify_format
+
+    # FITS extension should be recognized
+    result = identify_format("write", Table, "test.fits", None, [], {})
+    assert isinstance(result, list)
+    assert "fits" in result
+
+    # Test other FITS extensions
+    for ext in [".fits.gz", ".fit", ".fit.gz", ".fts", ".fts.gz"]:
+        result = identify_format("write", Table, f"test{ext}", None, [], {})
+        assert "fits" in result, f"FITS format should be identified for {ext}"

@@ -474,3 +474,19 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_format_votable_with_empty_args():
+    """
+    Regression test for issue where identify_format raised IndexError
+    when called with a non-VOTable file and empty args.
+    Related to the same issue as the FITS IndexError bug.
+    """
+    from astropy.io.registry import identify_format
+
+    # This used to raise: IndexError: tuple index out of range
+    # when origin="read" and args is empty
+    result = identify_format("read", Table, "test.fits", None, [], {})
+    assert isinstance(result, list)
+    # VOTable should not be in the result for .fits extension when using "read" origin
+    # (votable identifier checks origin == "read")
