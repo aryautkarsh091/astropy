@@ -245,3 +245,57 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase 'read serr'
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    2 0.6 1 0.4
+    """
+    path_lower = tmp_path / "test_lower.qdp"
+    with open(path_lower, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    table_lower = _read_table_qdp(str(path_lower), table_id=0)
+    assert "col1_err" in table_lower.colnames
+    assert "col2_err" in table_lower.colnames
+    assert np.isclose(table_lower["col1"][0], 1.0)
+    assert np.isclose(table_lower["col1_err"][0], 0.5)
+
+    # Test with mixed case 'Read Terr'
+    example_qdp_mixed = """
+    Read Terr 1
+    1 0.5 0.4 2
+    3 0.6 0.3 4
+    """
+    path_mixed = tmp_path / "test_mixed.qdp"
+    with open(path_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table_mixed = _read_table_qdp(str(path_mixed), table_id=0)
+    assert "col1_perr" in table_mixed.colnames
+    assert "col1_nerr" in table_mixed.colnames
+    assert np.isclose(table_mixed["col1"][0], 1.0)
+    assert np.isclose(table_mixed["col1_perr"][0], 0.5)
+    assert np.isclose(table_mixed["col1_nerr"][0], 0.4)
+
+    # Test all lowercase
+    example_qdp_all_lower = """
+    read terr 1
+    read serr 2
+    1 0.5 0.4 2 0.3
+    3 0.6 0.3 4 0.2
+    """
+    path_all_lower = tmp_path / "test_all_lower.qdp"
+    with open(path_all_lower, "w") as fp:
+        print(example_qdp_all_lower, file=fp)
+
+    table_all_lower = _read_table_qdp(str(path_all_lower), table_id=0)
+    assert "col1_perr" in table_all_lower.colnames
+    assert "col1_nerr" in table_all_lower.colnames
+    assert "col2_err" in table_all_lower.colnames
+    assert np.isclose(table_all_lower["col1"][0], 1.0)
+    assert np.isclose(table_all_lower["col2_err"][0], 0.3)
