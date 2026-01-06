@@ -626,6 +626,61 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quotes_at_end(self):
+        """
+        Regression test for inconsistent handling of double single-quotes ('').
+
+        When a string value ends with double single-quotes and is long enough
+        to require CONTINUE cards, the quotes should be preserved correctly
+        when the card is serialized and parsed back.
+
+        This addresses an issue where _words_group would split strings in the
+        middle of escaped single quotes, resulting in an odd number of quotes
+        at the end of a segment, which would be misparsed.
+        """
+        # Test various string lengths, especially those that trigger CONTINUE cards
+        for n in range(60, 75):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quotes not preserved at n={n}: "
+                f"original={card1.value!r}, parsed={card2.value!r}"
+            )
+
+    def test_double_single_quotes_in_middle(self):
+        """
+        Test that double single-quotes in the middle of a string are preserved.
+
+        Similar to test_double_single_quotes_at_end, but with the quotes
+        appearing in the middle of the string value.
+        """
+        for n in range(50, 75):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quotes not preserved at n={n}: "
+                f"original={card1.value!r}, parsed={card2.value!r}"
+            )
+
+    def test_multiple_double_single_quotes(self):
+        """
+        Test strings with multiple pairs of double single-quotes.
+        """
+        test_cases = [
+            "x" * 30 + "''" + "x" * 30 + "''",
+            "''" + "x" * 65,
+            "x" * 60 + "''''",  # Two consecutive pairs
+            "x" * 50 + "''" + "x" * 10 + "''" + "x" * 10,  # Multiple pairs
+        ]
+
+        for test_value in test_cases:
+            card1 = fits.Card('CONFIG', test_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Double quotes not preserved: "
+                f"original={card1.value!r}, parsed={card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

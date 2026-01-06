@@ -769,6 +769,23 @@ def _words_group(s, width):
         if offset <= xoffset:
             offset = min(xoffset + width, slen)
 
+        # Ensure we don't split in the middle of escaped single quotes ('')
+        # which are used to represent single quotes in FITS strings.
+        # Count consecutive single quotes before the split point.
+        if offset < slen and offset > xoffset:
+            # Count single quotes immediately before the split point
+            quote_count = 0
+            check_pos = offset - 1
+            while check_pos >= xoffset and s[check_pos] == "'":
+                quote_count += 1
+                check_pos -= 1
+
+            # If we have an odd number of quotes before the split,
+            # we're splitting within a pair. Adjust to keep pairs together.
+            if quote_count > 0 and quote_count % 2 == 1:
+                # Move the split point back by one to keep the pair together
+                offset -= 1
+
         # collect the pieces in a list
         words.append(s[xoffset:offset])
         if offset >= slen:
