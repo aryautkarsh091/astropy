@@ -1404,3 +1404,83 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckArrayCompatibility:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for incompatible duck arrays.
+
+    This allows duck array types to implement their own unit handling through
+    reflected operators (__radd__, __rmul__, etc.) when the left operand is a
+    Quantity with incompatible units.
+
+    See: https://github.com/astropy/astropy/issues/[issue_number]
+    """
+
+    def test_quantity_ufunc_with_incompatible_duck_array(self):
+        """Test that __array_ufunc__ returns NotImplemented for incompatible duck arrays."""
+
+        # Create a simple duck array class that mimics the behavior described in the issue
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            def __init__(self, value):
+                self.value = value
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # This duck array doesn't support unit conversion
+                # If it receives incompatible types, it should get a chance
+                # to handle via reflected operators
+                return NotImplemented
+
+        duck = DuckArray(1.0)
+        q = 1.0 * u.m
+
+        # When Quantity.__array_ufunc__ is called with an incompatible duck array,
+        # it should return NotImplemented (not raise ValueError), allowing the
+        # duck array's reflected operator to be tried
+        result = q.__array_ufunc__(np.add, "__call__", q, duck)
+        assert result is NotImplemented
+
+    def test_quantity_addition_with_duck_array_returns_notimplemented(self):
+        """Test that addition with incompatible duck array returns NotImplemented."""
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            def __init__(self, quantity):
+                self.quantity = quantity
+
+            @property
+            def unit(self):
+                return self.quantity.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert any DuckArray inputs to their underlying Quantity
+                converted_inputs = []
+                for inp in inputs:
+                    if isinstance(inp, DuckArray):
+                        converted_inputs.append(inp.quantity)
+                    else:
+                        converted_inputs.append(inp)
+
+                # Try to perform the operation on Quantities
+                for inp in converted_inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *converted_inputs, **kwargs)
+                        if result is not NotImplemented:
+                            # Wrap result back in DuckArray
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test: DuckArray + Quantity (same units) - should work
+        duck1 = DuckArray(1 * u.mm)
+        result1 = duck1 + (1 * u.m)
+        assert isinstance(result1, DuckArray)
+        assert result1.quantity.unit == u.mm
+
+        # Test: Quantity + DuckArray (same units) - should work
+        result2 = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result2, DuckArray)
+
+        # Test: Quantity + DuckArray (different units) - should work via DuckArray's __radd__
+        # Previously this raised ValueError, now it should return NotImplemented from
+        # Quantity.__array_ufunc__ and allow DuckArray.__radd__ to handle it
+        result3 = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result3, DuckArray)
