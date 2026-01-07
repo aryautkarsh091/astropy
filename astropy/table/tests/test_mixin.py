@@ -712,9 +712,13 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # These will raise FutureWarning since they are structured arrays
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays"):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays"):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured numpy arrays"):
+        t['c'] = c
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +761,38 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured numpy array to a Table raises a FutureWarning.
+    This warning indicates that in astropy 5.2, structured arrays will be
+    converted to Column instead of NdarrayMixin.
+    """
+    # Create a structured array
+    data = np.array([(1, 'a'), (2, 'b'), (3, 'c')],
+                    dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test that Table initialization with structured array raises FutureWarning
+    with pytest.warns(FutureWarning,
+                     match="Automatic conversion of structured numpy arrays to NdarrayMixin"):
+        t = Table([data], names=['col'])
+
+    # Verify that it is still converted to NdarrayMixin (current behavior)
+    assert isinstance(t['col'], NdarrayMixin)
+
+    # Test that adding structured array as column raises FutureWarning
+    t2 = Table([[1, 2, 3]], names=['a'])
+    with pytest.warns(FutureWarning,
+                     match="Automatic conversion of structured numpy arrays to NdarrayMixin"):
+        t2['structured'] = data
+
+    assert isinstance(t2['structured'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column doesn't raise warning
+    t3 = Table()
+    t3['wrapped'] = Column(data)
+    assert isinstance(t3['wrapped'], Column)
 
 
 def test_possible_string_format_functions():
