@@ -1724,3 +1724,93 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckArrayCompatibility:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for incompatible inputs.
+
+    This allows duck arrays to implement proper operator reflection.
+    See https://github.com/astropy/astropy/issues/XXXXX
+    """
+
+    def setup_method(self):
+        """Create a simple duck array class for testing."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck array that wraps a Quantity."""
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their wrapped Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to the first ndarray-like input
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        self.DuckArray = DuckArray
+
+    def test_quantity_duck_array_same_unit(self):
+        """Test that DuckArray + Quantity works with same units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = duck + (1 * u.mm)
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+    def test_quantity_duck_array_reflected_same_unit(self):
+        """Test that Quantity + DuckArray works with same units."""
+        duck = self.DuckArray(1 * u.mm)
+        result = (1 * u.mm) + duck
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+    def test_quantity_duck_array_reflected_different_unit(self):
+        """Test that Quantity + DuckArray works with different but equivalent units.
+
+        This is the main test case for the issue. When the left operand (Quantity)
+        has different units than the right operand (DuckArray), Quantity.__array_ufunc__
+        should return NotImplemented to allow DuckArray.__radd__ to be called.
+        """
+        duck = self.DuckArray(1 * u.mm)
+        # This should not raise ValueError, but should return NotImplemented
+        # and allow duck.__radd__ to handle it
+        result = (1 * u.m) + duck
+        assert isinstance(result, self.DuckArray)
+        # The result should be in meters (the unit of the Quantity being added to)
+        assert result.ndarray == 1.001 * u.m
+
+    def test_quantity_duck_array_multiply(self):
+        """Test that multiplication works between Quantity and DuckArray."""
+        duck = self.DuckArray(2 * u.mm)
+        result = (3 * u.m) * duck
+        assert isinstance(result, self.DuckArray)
+        assert result.ndarray == 6 * u.mm * u.m
+
+    def test_incompatible_duck_type(self):
+        """Test that truly incompatible types still return NotImplemented."""
+
+        class IncompatibleDuck:
+            """A duck type that cannot be converted to a numeric array."""
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # This duck type doesn't know how to handle ufuncs
+                return NotImplemented
+
+        duck = IncompatibleDuck()
+        q = 1 * u.m
+
+        # Quantity.__array_ufunc__ should return NotImplemented when it
+        # encounters an incompatible input
+        result = q.__add__(duck)
+        assert result is NotImplemented
