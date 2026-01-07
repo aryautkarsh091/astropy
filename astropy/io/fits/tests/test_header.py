@@ -277,6 +277,55 @@ class TestHeaderFunctions(FitsTestCase):
         assert c.keyword == ''
         assert c.value == '       / EXPOSURE INFORMATION'
 
+    def test_fromstring_accepts_bytes(self):
+        """Test that Card.fromstring and Header.fromstring accept bytes."""
+        # Test Card.fromstring with bytes
+        card_str = 'SIMPLE  =                    T / file does conform to FITS standard'
+        card_bytes = card_str.encode('ascii')
+
+        # Card.fromstring with string (existing behavior)
+        c_str = fits.Card.fromstring(card_str)
+        assert c_str.keyword == 'SIMPLE'
+        assert c_str.value is True
+
+        # Card.fromstring with bytes (new behavior)
+        c_bytes = fits.Card.fromstring(card_bytes)
+        assert c_bytes.keyword == 'SIMPLE'
+        assert c_bytes.value is True
+        assert str(c_str) == str(c_bytes)
+
+        # Test Header.fromstring with bytes
+        header_str = (
+            'SIMPLE  =                    T / file does conform to FITS standard             '
+            'BITPIX  =                    8 / number of bits per data pixel                  '
+            'NAXIS   =                    0 / number of data axes                            '
+        )
+        header_bytes = header_str.encode('ascii')
+
+        # Header.fromstring with string (existing behavior)
+        h_str = fits.Header.fromstring(header_str)
+        assert h_str['SIMPLE'] is True
+        assert h_str['BITPIX'] == 8
+        assert h_str['NAXIS'] == 0
+
+        # Header.fromstring with bytes (new behavior)
+        h_bytes = fits.Header.fromstring(header_bytes)
+        assert h_bytes['SIMPLE'] is True
+        assert h_bytes['BITPIX'] == 8
+        assert h_bytes['NAXIS'] == 0
+        assert str(h_str) == str(h_bytes)
+
+        # Test with separator
+        header_lines_str = 'SIMPLE  =                    T\nBITPIX  =                    8\n'
+        header_lines_bytes = header_lines_str.encode('ascii')
+
+        h_sep_str = fits.Header.fromstring(header_lines_str, sep='\n')
+        h_sep_bytes = fits.Header.fromstring(header_lines_bytes, sep='\n')
+        assert h_sep_str['SIMPLE'] is True
+        assert h_sep_bytes['SIMPLE'] is True
+        assert h_sep_str['BITPIX'] == 8
+        assert h_sep_bytes['BITPIX'] == 8
+
     def test_specify_undefined_value(self):
         # this is how to specify an undefined value
         c = fits.Card("undef", fits.card.UNDEFINED)
