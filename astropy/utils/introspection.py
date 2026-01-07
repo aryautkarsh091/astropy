@@ -6,7 +6,11 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+try:
+    from packaging.version import Version
+except ImportError:
+    from distutils.version import LooseVersion as Version
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +143,15 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    try:
+        if inclusive:
+            return Version(have_version) >= Version(version)
+        else:
+            return Version(have_version) > Version(version)
+    except TypeError:
+        # Fallback for edge cases where Version comparison fails
+        # This can happen with malformed version strings
+        return False
 
 
 def find_current_module(depth=1, finddiff=False):
