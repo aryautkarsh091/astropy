@@ -1310,3 +1310,57 @@ def test_raise_method_not_supported():
     # raise error for unsupported propagation operations:
     with pytest.raises(ValueError):
         ndd1.uncertainty.propagate(np.mod, ndd2, result, correlation)
+
+
+def test_mask_propagation_with_bitwise_or_and_none_mask():
+    """
+    Test mask propagation when one operand lacks a mask and handle_mask=np.bitwise_or.
+
+    This is a regression test for issue where mask propagation failed when one of the
+    operands does not have a mask and np.bitwise_or is used as handle_mask.
+
+    The expected behavior is that when one operand does not have a mask, the mask
+    that exists should just be copied over to the output.
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 2: multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test 3: multiply mask by constant (mask * no mask)
+    # This should not raise a TypeError anymore
+    result = nref_mask.multiply(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 4: multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 5: multiply mask by no mask (mask * no mask)
+    # This should not raise a TypeError anymore
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 6: add mask by no mask (mask + no mask)
+    result = nref_mask.add(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 7: subtract mask by no mask (mask - no mask)
+    result = nref_mask.subtract(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test 8: divide mask by no mask (mask / no mask)
+    # Avoid division by zero warnings
+    nref_nomask_nonzero = NDDataArithmetic(array + 1)
+    nref_mask_nonzero = NDDataArithmetic(array + 1, mask=mask)
+    result = nref_mask_nonzero.divide(nref_nomask_nonzero, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
