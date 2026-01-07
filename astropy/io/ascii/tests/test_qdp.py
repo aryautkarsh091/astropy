@@ -245,3 +245,70 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    lowercase_qdp = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    test_file = tmp_path / "test_lowercase.qdp"
+    with open(test_file, "w") as fp:
+        print(lowercase_qdp, file=fp)
+
+    t = Table.read(test_file, format="ascii.qdp", names=["col1", "col2"])
+    assert len(t) == 1
+    assert "col1" in t.colnames
+    assert "col1_err" in t.colnames
+    assert "col2" in t.colnames
+    assert "col2_err" in t.colnames
+    assert t["col1"][0] == 1
+    assert t["col1_err"][0] == 0.5
+    assert t["col2"][0] == 1
+    assert t["col2_err"][0] == 0.5
+
+    # Test mixed case commands
+    mixedcase_qdp = """
+    ReAd TeRr 1
+    ReAd SeRr 2
+    53000.5 0.25 -0.5 1.5 0.3
+    """
+    test_file2 = tmp_path / "test_mixedcase.qdp"
+    with open(test_file2, "w") as fp:
+        print(mixedcase_qdp, file=fp)
+
+    t2 = Table.read(test_file2, format="ascii.qdp", names=["MJD", "Rate"])
+    assert len(t2) == 1
+    assert "MJD" in t2.colnames
+    assert "MJD_perr" in t2.colnames
+    assert "MJD_nerr" in t2.colnames
+    assert "Rate" in t2.colnames
+    assert "Rate_err" in t2.colnames
+    assert np.isclose(t2["MJD"][0], 53000.5)
+    assert np.isclose(t2["MJD_perr"][0], 0.25)
+    assert np.isclose(t2["MJD_nerr"][0], -0.5)
+    assert np.isclose(t2["Rate"][0], 1.5)
+    assert np.isclose(t2["Rate_err"][0], 0.3)
+
+    # Test lowercase/mixed case "NO" for masked values and table separators
+    lowercase_no_qdp = """
+    READ SERR 1
+    1.0 0.1
+    no 0.2
+    2.0 no
+    no no no
+    3.0 0.3
+    No 0.4
+    """
+    test_file3 = tmp_path / "test_lowercase_no.qdp"
+    with open(test_file3, "w") as fp:
+        print(lowercase_no_qdp, file=fp)
+
+    t3 = Table.read(test_file3, format="ascii.qdp", names=["value"], table_id=1)
+    assert len(t3) == 2
+    assert np.isclose(t3["value"][0], 3.0)
+    assert np.isclose(t3["value_err"][0], 0.3)
+    assert np.ma.is_masked(t3["value"][1])
+    assert np.isclose(t3["value_err"][1], 0.4)
