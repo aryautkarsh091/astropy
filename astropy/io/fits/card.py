@@ -64,7 +64,7 @@ class Card(_Verify):
 
     # Used in cards using the CONTINUE convention which expect a string
     # followed by an optional comment
-    _strg = r"\'(?P<strg>([ -~]+?|\'\'|) *?)\'(?=$|/| )"
+    _strg = r"\'(?P<strg>(?:\'\'|[^\'])* *)\'(?=$|/| |&)"
     _comm_field = r"(?P<comm_field>(?P<sepr>/ *)(?P<comm>(.|\n)*))"
     _strg_comment_RE = re.compile(f"({_strg})? *{_comm_field}?")
 
@@ -871,7 +871,10 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                joined_value = ''.join(values)
+                # Escape single quotes in the joined value before wrapping in quotes
+                escaped_value = joined_value.replace("'", "''")
+                valuecomment = f"'{escaped_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:
@@ -1059,6 +1062,19 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Ensure that escaped quotes ('') are not split across chunks
+        # If a chunk ends with an odd number of quotes and the next chunk exists,
+        # move one quote to the next chunk to keep '' pairs together
+        for i in range(len(words) - 1):
+            if words[i]:
+                # Count trailing quotes in current chunk
+                trailing_quotes = len(words[i]) - len(words[i].rstrip("'"))
+                if trailing_quotes % 2 == 1:  # Odd number of trailing quotes
+                    # Move the last quote to the beginning of the next chunk
+                    words[i] = words[i][:-1]
+                    words[i + 1] = "'" + words[i + 1]
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
