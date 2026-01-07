@@ -923,3 +923,60 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+
+    Tests that FITSDiff correctly identifies identical files with VLA columns
+    using both P and Q formats. Previously, Q format VLAs would incorrectly
+    report differences when comparing a file to itself.
+    """
+    # Test with Q format (64-bit VLA descriptor)
+    col_q = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+
+    # Test with P format (32-bit VLA descriptor)
+    col_p = Column("b", format="PD", array=[[1.0], [1.0, 1.0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+
+    # Compare each HDU to itself
+    diff_q = TableDataDiff(hdu_q.data, hdu_q.data)
+    assert diff_q.identical, "Q format VLA should be identical to itself"
+    assert diff_q.diff_total == 0, "Q format VLA should have no differences"
+
+    diff_p = TableDataDiff(hdu_p.data, hdu_p.data)
+    assert diff_p.identical, "P format VLA should be identical to itself"
+    assert diff_p.diff_total == 0, "P format VLA should have no differences"
+
+    # Also test with different values to ensure differences are still detected
+    col_q2 = Column("a", format="QD", array=[[0], [1, 1]])  # Different values
+    hdu_q2 = BinTableHDU.from_columns([col_q2])
+
+    diff_q_different = TableDataDiff(hdu_q.data, hdu_q2.data)
+    assert not diff_q_different.identical, "Q format VLA with different values should not be identical"
+    assert diff_q_different.diff_total > 0, "Q format VLA with different values should have differences"
+
+
+def test_fitsdiff_identical_files_with_q_format_vla(tmp_path):
+    """
+    Regression test for comparing identical FITS files containing Q format VLAs.
+
+    This is the exact scenario from the bug report where FITSDiff would incorrectly
+    report differences when comparing the same file to itself.
+    """
+    path = tmp_path / "test_vla.fits"
+
+    # Create the exact scenario from the bug report
+    col = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare the file to itself
+    diff = FITSDiff(str(path), str(path))
+    assert diff.identical, "File should be identical to itself"
+
+    # Verify the report shows no differences
+    report = diff.report()
+    assert "No differences found" in report, "Report should show no differences"
