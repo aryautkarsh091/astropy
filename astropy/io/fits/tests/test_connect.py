@@ -1002,3 +1002,17 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Test that identify_format doesn't crash when called with a non-FITS filename
+    and no args. Regression test for issue where is_fits() would try to access
+    args[0] when args is empty.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise an IndexError
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The result should not contain 'fits' since the extension is .ecsv
+    assert "fits" not in result
