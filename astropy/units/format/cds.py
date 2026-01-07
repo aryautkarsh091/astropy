@@ -140,6 +140,11 @@ class CDS(Base):
         terribly precise.  The exact grammar is here is based on the
         YACC grammar in the `unity library
         <https://bitbucket.org/nxg/unity/>`_.
+
+        Key aspects of this grammar:
+        - Both product (.) and division (/) are left-associative
+        - This ensures that a/b/c is parsed as (a/b)/c = a/(b*c), not a/(b/c)
+        - Products are parsed before divisions to allow expressions like (a.b)/c
         """
         tokens = cls._tokens
 
@@ -171,8 +176,10 @@ class CDS(Base):
 
         def p_product_of_units(p):
             """
-            product_of_units : unit_expression PRODUCT combined_units
+            product_of_units : product_of_units PRODUCT unit_expression
                              | unit_expression
+
+            Left-associative product: a.b.c = (a.b).c
             """
             if len(p) == 4:
                 p[0] = p[1] * p[3]
@@ -181,13 +188,21 @@ class CDS(Base):
 
         def p_division_of_units(p):
             """
-            division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+            division_of_units : division_of_units DIVISION product_of_units
+                              | product_of_units DIVISION product_of_units
+                              | DIVISION unit_expression
+
+            Left-associative division: a/b/c = (a/b)/c = a/(b*c)
+            The first rule makes division left-associative by recursing on the left.
+            The second rule handles the base case of two products.
+            The third rule handles leading division (e.g., /s means s^-1).
             """
-            if len(p) == 3:
-                p[0] = p[2] ** -1
-            else:
+            if len(p) == 4:
+                # Left-associative division: a/b/c = (a/b)/c
                 p[0] = p[1] / p[3]
+            elif len(p) == 3:
+                # Leading division: /a = a^-1
+                p[0] = p[2] ** -1
 
         def p_unit_expression(p):
             """

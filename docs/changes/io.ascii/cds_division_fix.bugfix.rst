@@ -1,0 +1,1 @@
+Fixed incorrect unit parsing when reading MRT (CDS format) files with ``format='ascii.cds'``. Composite units with multiple divisions like ``10+3J/m/s/kpc2`` are now correctly interpreted according to the CDS standard.
