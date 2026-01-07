@@ -728,3 +728,34 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    This test addresses the issue where formats were being ignored in HTML output.
+    """
+    # Create a table with float values that need formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write to HTML with custom format for column 'a' using lambda function
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output or '1.23e-24' in html_output  # Allow minor rounding differences
+    assert '3.23e-15' in html_output or '3.24e-15' in html_output
+
+    # Also test with format string instead of lambda
+    buffer_output2 = StringIO()
+    t.write(buffer_output2, format='html', formats={'a': '%.2e'})
+    html_output2 = buffer_output2.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output2 or '1.23e-24' in html_output2
+    assert '3.23e-15' in html_output2 or '3.24e-15' in html_output2
+
+    # Ensure that unformatted columns are not affected
+    assert '<td>2</td>' in html_output
+    assert '<td>4</td>' in html_output
