@@ -148,3 +148,40 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """Test separability for nested compound models.
+
+    Regression test for bug where nested compound models would incorrectly
+    report non-separable outputs as coupled.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test that the simple compound model has correct separability
+    result_cm = separability_matrix(cm)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(result_cm, expected_cm)
+
+    # Test non-nested extended compound model
+    model_flat = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_flat = separability_matrix(model_flat)
+    expected_flat = np.array([[True, True, False, False],
+                              [True, True, False, False],
+                              [False, False, True, False],
+                              [False, False, False, True]])
+    assert_allclose(result_flat, expected_flat)
+
+    # Test nested compound model - this was the bug
+    model_nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(model_nested)
+    expected_nested = np.array([[True, True, False, False],
+                                [True, True, False, False],
+                                [False, False, True, False],
+                                [False, False, False, True]])
+    assert_allclose(result_nested, expected_nested)
+
+    # The nested and flat models should have identical separability
+    assert_allclose(result_nested, result_flat)
