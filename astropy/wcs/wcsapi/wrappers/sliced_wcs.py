@@ -244,14 +244,58 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # We need to find the world coordinates for the dropped dimensions.
+        # For coupled dimensions (via PC matrix), the world coordinate of a dropped
+        # dimension depends on the world coordinates of the kept dimensions.
+        # We use an iterative approach to solve for the correct values.
+
         world_arrays_new = []
         iworld_curr = -1
+
+        # Make initial guess for dropped world coordinates using pixel position 0
+        initial_guess = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+
         for iworld in range(self._wcs.world_n_dim):
             if iworld in self._world_keep:
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                world_arrays_new.append(initial_guess[iworld])
+
+        # Iterate to refine the dropped world coordinates for coupled dimensions
+        # Two iterations are usually sufficient for convergence
+        for iteration in range(3):
+            # Broadcast all world coordinates together
+            world_arrays_bcast = np.broadcast_arrays(*world_arrays_new)
+
+            # Compute pixel values with current world coordinate guess
+            pixel_arrays_full = list(self._wcs.world_to_pixel_values(*world_arrays_bcast))
+
+            # For sliced (integer) dimensions, override with the slice index
+            # For kept (slice) dimensions, keep the computed pixel values
+            pixel_arrays_for_world = []
+            ipix_curr = -1
+            for ipix in range(self._wcs.pixel_n_dim):
+                if isinstance(self._slices_pixel[ipix], numbers.Integral):
+                    # This dimension is sliced to a specific index
+                    pixel_arrays_for_world.append(self._slices_pixel[ipix])
+                else:
+                    # This dimension is kept - use computed pixel value
+                    ipix_curr += 1
+                    pixel_arrays_for_world.append(pixel_arrays_full[ipix])
+
+            # Compute world coordinates at these pixel positions
+            refined_world_all = self._wcs.pixel_to_world_values(*pixel_arrays_for_world)
+
+            # Handle the case where there's only one world dimension
+            if self._wcs.world_n_dim == 1:
+                refined_world_all = [refined_world_all]
+
+            # Update world coordinates for dropped dimensions only
+            for iworld in range(self._wcs.world_n_dim):
+                if iworld not in self._world_keep:
+                    world_arrays_new[iworld] = refined_world_all[iworld]
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
