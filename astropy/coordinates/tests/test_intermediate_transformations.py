@@ -806,6 +806,31 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_itrs_straight_overhead():
+    """
+    Test the direct ITRS<->AltAz transformation for satellites.
+
+    This is the simplified approach that stays within ITRS and is more
+    intuitive for nearby objects. Compare with test_straight_overhead()
+    which requires the complex workaround through CIRS.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get the ITRS position of the object - much simpler than the CIRS approach!
+    obj_itrs = obj.get_itrs(t)
+
+    # Direct transformation to AltAz
+    aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Direct transformation to HADec
+    hd = obj_itrs.transform_to(HADec(obstime=t, location=home))
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.arcsec, rtol=0)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza

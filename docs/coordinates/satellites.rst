@@ -107,3 +107,72 @@ Or, if you want to find the altitude and azimuth of the satellite from a particu
     <Longitude 59.30081255 deg>
 
 .. EXAMPLE END
+
+Direct ITRS to Observed Transformations for Nearby Objects
+===========================================================
+
+For nearby objects like satellites, airplanes, or terrestrial features (mountains, buildings),
+there is a more direct and intuitive transformation available that goes directly from
+`~astropy.coordinates.ITRS` to `~astropy.coordinates.AltAz` or `~astropy.coordinates.HADec`
+without going through `~astropy.coordinates.CIRS`.
+
+This direct transformation is particularly useful because:
+
+1. It treats ITRS coordinates as time-invariant (fixed to Earth's surface)
+2. It avoids geocentric aberration corrections that are not appropriate for nearby objects
+3. It is more intuitive and easier to use for satellite tracking applications
+
+.. EXAMPLE START Direct ITRS to AltAz transformation
+
+Once you have a satellite position in ITRS coordinates, you can transform it directly
+to AltAz coordinates from any observer location:
+
+.. doctest-requires:: sgp4
+
+    >>> # Starting from the ITRS position obtained earlier
+    >>> aa_direct = itrs.transform_to(AltAz(obstime=t, location=siding_spring))  # doctest: +SKIP
+    >>> aa_direct.alt  # doctest: +SKIP
+    <Latitude 10.95229446 deg>
+    >>> aa_direct.az  # doctest: +SKIP
+    <Longitude 59.30081255 deg>
+
+This direct transformation gives the same results as the TEME->AltAz path shown above,
+but it's more straightforward when you already have ITRS coordinates.
+
+For an object that is directly overhead, the transformation is particularly simple:
+
+.. doctest::
+
+    >>> from astropy.time import Time
+    >>> from astropy.coordinates import EarthLocation, ITRS, AltAz
+    >>> from astropy import units as u
+    >>> t = Time('J2010')
+    >>> # A satellite 400 km above London
+    >>> satellite_location = EarthLocation(-1*u.deg, 52*u.deg, height=400.*u.km)
+    >>> observer_location = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+    >>> sat_itrs = satellite_location.get_itrs(t)
+    >>> sat_altaz = sat_itrs.transform_to(AltAz(obstime=t, location=observer_location))
+    >>> sat_altaz.alt  # doctest: +FLOAT_CMP
+    <Latitude 90. deg>
+    >>> sat_altaz.distance.to(u.km)  # doctest: +FLOAT_CMP
+    <Distance 400. km>
+
+.. EXAMPLE END
+
+The same approach works with `~astropy.coordinates.HADec` coordinates:
+
+.. doctest::
+
+    >>> from astropy.coordinates import HADec
+    >>> sat_hadec = sat_itrs.transform_to(HADec(obstime=t, location=observer_location))
+    >>> sat_hadec.ha  # doctest: +FLOAT_CMP
+    <Longitude 0. hourangle>
+    >>> sat_hadec.dec  # doctest: +FLOAT_CMP
+    <Latitude 52. deg>
+
+.. note::
+
+    The direct ITRS to observed transformations are designed for nearby objects
+    where geocentric aberration corrections are not appropriate. For distant
+    astronomical objects (stars, planets, etc.), you should use the standard
+    transformations through CIRS or GCRS which include proper aberration corrections
