@@ -899,3 +899,73 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_pc_matrix():
+    """
+    Test that world_to_pixel on a sliced 3D WCS with PC matrix works correctly.
+
+    This test reproduces the issue where a 3D WCS with a PC matrix that couples
+    spatial and spectral dimensions would return incorrect pixel coordinates when
+    world_to_pixel is called on a 2D slice.
+
+    Regression test for https://github.com/astropy/astropy/issues/XXXXX
+    """
+    # Create a 3D WCS with PC matrix coupling spatial and spectral dimensions
+    # This mimics a solar data cube with spectral dimension coupled to spatial
+    header_dict = {
+        'NAXIS': 3,
+        'NAXIS1': 100,
+        'NAXIS2': 25,
+        'NAXIS3': 2,
+        'CRPIX1': 50.5,
+        'CRPIX2': 13.0,
+        'CRPIX3': 1.0,
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+        'CDELT1': 5.0,
+        'CDELT2': 5.0,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+    }
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', VerifyWarning)
+        header = Header.fromdict(header_dict)
+        wcs_3d = WCS(header)
+
+    # Test 1: Verify 3D world_to_pixel works
+    px_3d, py_3d, pz_3d = wcs_3d.world_to_pixel_values(0.0, 0.0, 1.05)
+    assert_allclose(px_3d, 49.5, atol=0.1)
+    assert_allclose(py_3d, 12.0, atol=0.1)
+    assert_allclose(pz_3d, 0.0, atol=0.1)
+
+    # Test 2: Slice at wavelength axis (axis 2, index 0)
+    sliced_wcs = SlicedLowLevelWCS(wcs_3d, 0)
+
+    # Check dimensions
+    assert sliced_wcs.pixel_n_dim == 2
+    assert sliced_wcs.world_n_dim == 2
+
+    # Test world_to_pixel on sliced WCS
+    # The critical test: px_2d should be close to px_3d (49.5), not a huge number
+    px_2d, py_2d = sliced_wcs.world_to_pixel_values(0.0, 0.0)
+    assert_allclose(px_2d, 49.5, atol=1.0)
+    assert_allclose(py_2d, 12.0, atol=1.0)
+
+    # Test 3: Verify round-trip pixel_to_world
+    world_x, world_y = sliced_wcs.pixel_to_world_values(px_2d, py_2d)
+    assert_allclose(world_x, 0.0, atol=0.01)
+    assert_allclose(world_y, 0.0, atol=0.01)
