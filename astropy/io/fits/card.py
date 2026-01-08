@@ -1059,14 +1059,45 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
-        for idx, word in enumerate(words):
+
+        # Fix for issue: ensure we don't split within escaped quote sequences.
+        # After _words_group splits, if a word ends with an odd number of quotes,
+        # we need to move quotes to the next word to maintain proper pairing.
+        # This prevents the loss of quote characters when CONTINUE cards are parsed.
+        adjusted_words = []
+        for i, word in enumerate(words):
+            if i == len(words) - 1:
+                # Last word, keep as-is
+                adjusted_words.append(word)
+            else:
+                # Check if word ends with an odd number of quotes
+                # Count trailing quotes
+                trailing_quotes = 0
+                for j in range(len(word) - 1, -1, -1):
+                    if word[j] == "'":
+                        trailing_quotes += 1
+                    else:
+                        break
+
+                # If odd number of trailing quotes, move one to the next word
+                if trailing_quotes > 0 and trailing_quotes % 2 == 1:
+                    # Move one quote from this word to the next
+                    adjusted_words.append(word[:-1])
+                    # The next word will have the quote prepended to it
+                    # (handled in next iteration)
+                    if i + 1 < len(words):
+                        words[i + 1] = "'" + words[i + 1]
+                else:
+                    adjusted_words.append(word)
+
+        for idx, word in enumerate(adjusted_words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
             else:
                 headstr = "CONTINUE  "
 
             # If this is the final CONTINUE remove the '&'
-            if not self.comment and idx == len(words) - 1:
+            if not self.comment and idx == len(adjusted_words) - 1:
                 value_format = "'{}'"
             else:
                 value_format = "'{}&'"

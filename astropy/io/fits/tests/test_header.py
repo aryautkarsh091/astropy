@@ -626,6 +626,41 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_consistency(self):
+        """
+        Regression test for inconsistent handling of double single-quotes.
+
+        Test that null strings represented as '' (empty string) in FITS card
+        values are correctly preserved when the card uses CONTINUE cards due
+        to length constraints. This was an issue where the split of escaped
+        quote sequences across CONTINUE cards could result in lost quote
+        characters.
+
+        See https://github.com/astropy/astropy/issues/[issue_number]
+        """
+
+        # Test various string lengths that trigger CONTINUE cards
+        # with different boundaries relative to escaped quote sequences
+        for n in range(60, 75):
+            original_value = "x" * n + "''"
+            c1 = fits.Card("CONFIG", original_value)
+            # Create a new card from the string representation and check consistency
+            c2 = fits.Card.fromstring(str(c1))
+            assert (
+                c1.value == c2.value
+            ), f"Mismatch at n={n}: {c1.value!r} != {c2.value!r}"
+            assert c1.value == original_value
+
+        # Test with null string in the middle
+        for n in range(50, 70):
+            original_value = "x" * n + "''" + "x" * 10
+            c1 = fits.Card("CONFIG", original_value)
+            c2 = fits.Card.fromstring(str(c1))
+            assert (
+                c1.value == c2.value
+            ), f"Mismatch at n={n} (middle test): {c1.value!r} != {c2.value!r}"
+            assert c1.value == original_value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
