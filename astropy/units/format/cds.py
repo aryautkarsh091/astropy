@@ -164,14 +164,14 @@ class CDS(Base):
 
         def p_combined_units(p):
             """
-            combined_units : product_of_units
-                           | division_of_units
+            combined_units : division_of_units
+                           | product_of_units
             """
             p[0] = p[1]
 
         def p_product_of_units(p):
             """
-            product_of_units : unit_expression PRODUCT combined_units
+            product_of_units : unit_expression PRODUCT product_of_units
                              | unit_expression
             """
             if len(p) == 4:
@@ -182,11 +182,15 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | product_of_units DIVISION product_of_units
+                              | division_of_units DIVISION product_of_units
             """
             if len(p) == 3:
+                # DIVISION unit_expression (leading division)
                 p[0] = p[2] ** -1
-            else:
+            elif len(p) == 4:
+                # product_of_units DIVISION product_of_units (left-associative)
+                # or division_of_units DIVISION product_of_units (continuing division)
                 p[0] = p[1] / p[3]
 
         def p_unit_expression(p):
