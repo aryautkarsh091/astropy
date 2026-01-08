@@ -221,9 +221,10 @@ class QuantityInput:
             with add_enabled_equivalencies(self.equivalencies):
                 return_ = wrapped_function(*func_args, **func_kwargs)
             if wrapped_signature.return_annotation is not inspect.Signature.empty:
-                return return_.to(wrapped_signature.return_annotation)
-            else:
-                return return_
+                # Do not try to apply unit conversion if return value is None
+                if return_ is not None:
+                    return return_.to(wrapped_signature.return_annotation)
+            return return_
 
         return wrapper
 
