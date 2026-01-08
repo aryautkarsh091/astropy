@@ -89,6 +89,91 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Base property docstring"""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            return 42
+
+    # Check that the property docstring was inherited
+    assert Subclass.my_property.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_properties_with_setters():
+    """Test that InheritDocstrings works with properties that have setters."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Base property docstring"""
+            return self._value
+
+        @my_property.setter
+        def my_property(self, value):
+            self._value = value
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            return self._value
+
+        @my_property.setter
+        def my_property(self, value):
+            self._value = value
+
+    # Check that the property docstring was inherited
+    assert Subclass.my_property.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_mixed():
+    """Test that InheritDocstrings works with both methods and properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        def method(self):
+            """Base method docstring"""
+            pass
+
+        @property
+        def prop(self):
+            """Base property docstring"""
+            return 42
+
+    class Subclass(Base):
+        def method(self):
+            pass
+
+        @property
+        def prop(self):
+            return 42
+
+    # Check that both method and property docstrings were inherited
+    assert Subclass.method.__doc__ == "Base method docstring"
+    assert Subclass.prop.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_explicit_doc():
+    """Test that explicit docstrings take precedence."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            """Base property docstring"""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            """Explicit subclass docstring"""
+            return 42
+
+    # Check that explicit docstring takes precedence
+    assert Subclass.my_property.__doc__ == "Explicit subclass docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
