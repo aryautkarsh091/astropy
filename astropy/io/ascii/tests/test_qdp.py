@@ -245,3 +245,55 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_qdp_commands(tmp_path):
+    """Test that QDP commands are case-insensitive.
+
+    Regression test for issue where QDP files with lowercase commands
+    (e.g., 'read serr' instead of 'READ SERR') would fail to parse.
+    """
+    # Test with all lowercase commands
+    example_qdp_lowercase = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    Read Serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test with mixed case for terr command
+    example_qdp_terr = """
+    READ terr 1
+    1 0.5 0.3 0.2
+    """
+
+    path_lowercase = str(tmp_path / "test_lowercase.qdp")
+    path_mixed = str(tmp_path / "test_mixed.qdp")
+    path_terr = str(tmp_path / "test_terr.qdp")
+
+    with open(path_lowercase, "w") as fp:
+        print(example_qdp_lowercase, file=fp)
+    with open(path_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+    with open(path_terr, "w") as fp:
+        print(example_qdp_terr, file=fp)
+
+    # Should read without errors
+    table_lowercase = _read_table_qdp(path_lowercase, table_id=0)
+    assert len(table_lowercase) == 1
+    assert "col1_err" in table_lowercase.colnames
+    assert "col2_err" in table_lowercase.colnames
+    assert table_lowercase["col1"][0] == 1
+
+    table_mixed = _read_table_qdp(path_mixed, table_id=0)
+    assert len(table_mixed) == 1
+    assert "col1_err" in table_mixed.colnames
+
+    table_terr = _read_table_qdp(path_terr, table_id=0)
+    assert len(table_terr) == 1
+    assert "col1_perr" in table_terr.colnames
+    assert "col1_nerr" in table_terr.colnames
