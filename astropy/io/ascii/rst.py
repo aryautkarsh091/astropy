@@ -57,10 +57,28 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # For RST format, the separator line comes after all header rows
+        # Store header_rows for use in write() method
+        self._header_rows = self.data.header_rows if hasattr(self.data, 'header_rows') else ["name"]
+        # Update data.start_line for reading with multiple header rows
+        # RST format has separators before and after header rows:
+        # Line 0: separator (=====)
+        # Lines 1 to 1+len(header_rows)-1: header rows
+        # Line 1+len(header_rows): separator (=====)
+        # Line 2+len(header_rows): data starts
+        self.data.start_line = len(self._header_rows) + 2
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # For RST output format:
+        # - lines[0:(num_header_rows)] are the header rows
+        # - lines[num_header_rows] is the separator line
+        # - lines[(num_header_rows+1):] are the data rows
+        #
+        # We need to add separator lines at the start and end
+        num_header_rows = len(self._header_rows)
+        sep_index = num_header_rows  # Index of the separator line after all headers
+        lines = [lines[sep_index]] + lines + [lines[sep_index]]
         return lines

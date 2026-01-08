@@ -185,3 +185,103 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_with_header_rows():
+    """Write a table as RST with multiple header rows including units"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a simple table with units
+    tbl = QTable(
+        {
+            "wave": [350, 950] * u.nm,
+            "response": [0.7, 1.2] * u.count,
+        }
+    )
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Check that the output has the expected structure
+    lines = result.splitlines()
+    assert len(lines) == 6, f"Expected 6 lines, got {len(lines)}: {lines}"
+
+    # First line should be separator
+    assert lines[0].startswith("===="), f"Line 0 should be separator: {lines[0]}"
+    # Second line should be column names
+    assert "wave" in lines[1], f"Line 1 should contain column names: {lines[1]}"
+    assert "response" in lines[1], f"Line 1 should contain column names: {lines[1]}"
+    # Third line should be units
+    assert "nm" in lines[2], f"Line 2 should contain units: {lines[2]}"
+    assert "ct" in lines[2], f"Line 2 should contain units: {lines[2]}"
+    # Fourth line should be separator
+    assert lines[3].startswith("===="), f"Line 3 should be separator: {lines[3]}"
+    # Lines 4-5 should be data
+    assert "350" in lines[4], f"Line 4 should contain data: {lines[4]}"
+    assert "950" in lines[5], f"Line 5 should contain data: {lines[5]}"
+
+
+def test_write_with_multiple_header_rows():
+    """Write a table as RST with multiple metadata header rows"""
+    from astropy.table import Table
+
+    # Create a simple table
+    tbl = Table({"col1": [1, 2, 3], "col2": [4.0, 5.0, 6.0]})
+
+    # Set metadata on columns
+    tbl["col1"].info.dtype = "int32"
+    tbl["col1"].info.format = "d"
+    tbl["col2"].info.dtype = "float32"
+    tbl["col2"].info.format = ".1f"
+
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["dtype", "name", "format"])
+    result = out.getvalue()
+
+    # Check that the output has the expected structure
+    lines = result.splitlines()
+    assert len(lines) >= 6, f"Expected at least 6 lines, got {len(lines)}"
+
+    # First line should be separator
+    assert lines[0].startswith("===="), f"Line 0 should be separator: {lines[0]}"
+    # Dtype row
+    assert "int32" in lines[1], f"Line 1 should contain dtype: {lines[1]}"
+    # Name row
+    assert "col1" in lines[2], f"Line 2 should contain column names: {lines[2]}"
+    assert "col2" in lines[2], f"Line 2 should contain column names: {lines[2]}"
+    # Format row
+    assert "d" in lines[3], f"Line 3 should contain format: {lines[3]}"
+    # Separator
+    assert lines[4].startswith("===="), f"Line 4 should be separator: {lines[4]}"
+    # Data rows
+    assert "1" in lines[5], f"Line 5 should contain data: {lines[5]}"
+
+
+def test_read_write_with_header_rows():
+    """Test round-trip read/write with header_rows"""
+    from astropy.table import Table
+
+    # Create a table with metadata
+    tbl = Table({"col1": [1, 2], "col2": [4.0, 5.0]})
+    tbl["col1"].info.dtype = "int32"
+    tbl["col2"].info.dtype = "float32"
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["dtype", "name"])
+    written = out.getvalue()
+
+    # Read it back with the same header_rows
+    dat = ascii.read(written, format="ascii.rst", header_rows=["dtype", "name"])
+
+    # Check that the round-trip preserves the data
+    assert_equal(dat.colnames, ["col1", "col2"])
+    assert_equal(dat["col1"][0], 1)
+    assert_equal(dat["col1"][1], 2)
+    assert_equal(dat["col2"][0], 4.0)
+    assert_equal(dat["col2"][1], 5.0)
+
+    # Check that metadata is preserved
+    assert_equal(dat["col1"].info.dtype, "int32")
+    assert_equal(dat["col2"].info.dtype, "float32")
