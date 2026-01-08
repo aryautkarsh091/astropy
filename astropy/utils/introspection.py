@@ -6,7 +6,14 @@
 import inspect
 import types
 import importlib
+import re
 from distutils.version import LooseVersion
+
+try:
+    from packaging.version import Version as PackagingVersion
+    HAS_PACKAGING = True
+except ImportError:
+    HAS_PACKAGING = False
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -139,10 +146,32 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+    if HAS_PACKAGING:
+        # Use packaging.version.Version which correctly handles dev/rc versions
+        try:
+            have_ver_obj = PackagingVersion(have_version)
+            req_ver_obj = PackagingVersion(version)
+        except Exception:
+            # If packaging fails to parse, fall back to LooseVersion
+            have_ver_obj = LooseVersion(have_version)
+            req_ver_obj = LooseVersion(version)
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        # Fallback to LooseVersion with a workaround for dev/rc versions
+        # LooseVersion raises a TypeError when comparing versions with
+        # strings like 'dev' or 'rc1' due to a bug in distutils.
+        # We extract only the numeric part for the requirement version.
+        # Regex taken from PEP440, https://www.python.org/dev/peps/pep-0440/
+        expr = '^([1-9]\\d*!)?(0|[1-9]\\d*)(\\.(0|[1-9]\\d*))*'
+        m = re.match(expr, version)
+        if m:
+            version = m.group(0)
+        have_ver_obj = LooseVersion(have_version)
+        req_ver_obj = LooseVersion(version)
+
+    if inclusive:
+        return have_ver_obj >= req_ver_obj
+    else:
+        return have_ver_obj > req_ver_obj
 
 
 def find_current_module(depth=1, finddiff=False):

@@ -73,3 +73,12 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+    # Test the specific case from PR #7647 - comparison with dev versions
+    # that previously caused TypeError in LooseVersion
+    test_module2 = ModuleType(str("numpy"))
+    test_module2.__version__ = '1.14.3'
+    assert minversion(test_module2, '1.14dev')
+    assert minversion(test_module2, '1.14.dev0')
+    assert minversion(test_module2, '1.14.0dev')
+    assert not minversion(test_module2, '1.15dev')
