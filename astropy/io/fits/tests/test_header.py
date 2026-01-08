@@ -2068,6 +2068,56 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(c) == _pad("APERTURE= 017")
         assert c.value == 17
 
+    def test_compact_float_representation(self):
+        """
+        Test for issue https://github.com/astropy/astropy/issues/11496
+
+        Tests that floating point values use compact string representations
+        instead of unnecessarily expanded representations. For example,
+        0.009125 should be represented as '0.009125' instead of
+        '0.009124999999999999', allowing more space for comments in HIERARCH
+        cards.
+        """
+
+        # Test the primary issue case: 0.009125
+        c = fits.Card("TEST", 0.009125, "test comment")
+        assert c.value == 0.009125
+        card_str = str(c)
+        # The value should use the compact representation
+        assert "0.009125" in card_str
+        assert "0.009124999" not in card_str
+
+        # Test with HIERARCH keywords where comment space is limited
+        c = fits.Card(
+            "HIERARCH ESO IFM CL RADIUS",
+            0.009125,
+            "[m] radius arround actuator to avoid",
+        )
+        assert c.value == 0.009125
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999" not in card_str
+        # The comment should not be truncated due to unnecessary value expansion
+        assert "[m] radius arround actuator to avoid" in card_str
+
+        # Test various other float values that should use compact representation
+        test_cases = [
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (0.5, "0.5"),
+            (-0.009125, "-0.009125"),
+            (0.0, "0.0"),
+            (1e-10, "1E-10"),  # Should use uppercase E for FITS
+        ]
+
+        for value, expected_substring in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            assert expected_substring in card_str, (
+                f"Expected '{expected_substring}' in card string for value {value}, "
+                f"got: {card_str}"
+            )
+
     def test_assign_boolean(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/123

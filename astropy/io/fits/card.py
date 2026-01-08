@@ -1299,6 +1299,22 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try Python's default string representation.  This often produces
+    # a more compact representation than the .16G format specification. For
+    # example, str(0.009125) gives '0.009125' while f"{0.009125:.16G}" gives
+    # '0.009124999999999999'.
+    value_str = str(value)
+
+    # Check if the string representation fits within 20 characters and
+    # contains a decimal point or exponent (to ensure it's recognized as a float)
+    if len(value_str) <= 20 and ("." in value_str or "e" in value_str.lower()):
+        # For FITS compatibility, normalize 'e' to 'E' for exponents
+        if "e" in value_str:
+            value_str = value_str.replace("e", "E")
+        return value_str
+
+    # Fall back to the .16G format for cases where str() doesn't work well
+    # (e.g., very long strings or strings without a decimal/exponent)
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
