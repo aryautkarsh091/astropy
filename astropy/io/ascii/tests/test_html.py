@@ -728,3 +728,47 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_html_with_formats():
+    """
+    Test that HTML writer respects the formats parameter
+    """
+    # Create a table with float values
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write with formats specified
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html', formats={"a": lambda x: f"{x:.2e}"})
+
+    # Check that the formatted values are present in the output
+    output = buffer_output.getvalue()
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Check that the full precision values are NOT in the output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+
+def test_write_html_with_formats_multiple_columns():
+    """
+    Test that HTML writer respects formats for multiple columns
+    """
+    t = Table([[1.5, 2.5, 3.5], [4.123456, 5.654321, 6.789]], names=('x', 'y'))
+
+    buffer_output = StringIO()
+    ascii.write(t, buffer_output, format='html',
+                formats={"x": lambda x: f"{x:.1f}", "y": lambda x: f"{x:.2f}"})
+
+    output = buffer_output.getvalue()
+    # Check for formatted values
+    assert '1.5' in output
+    assert '2.5' in output
+    assert '3.5' in output
+    assert '4.12' in output
+    assert '5.65' in output
+    assert '6.79' in output
+    # Check that unformatted values are not present
+    assert '1.5000' not in output
+    assert '4.123456' not in output
+    assert '5.654321' not in output
