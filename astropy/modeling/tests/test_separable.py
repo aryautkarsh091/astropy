@@ -135,6 +135,53 @@ def test_separable(compound_model, result):
     assert_allclose(separability_matrix(compound_model), result[1])
 
 
+def test_nested_compound_models_separability():
+    """
+    Test for issue with nested CompoundModels.
+
+    Previously, separability_matrix would incorrectly compute the separability
+    of nested CompoundModels, merging outputs that should be independent.
+
+    See: https://github.com/astropy/astropy/issues/...
+    """
+    # Create two Linear1D models
+    lin1 = models.Linear1D(10, name='lin1')
+    lin2 = models.Linear1D(5, name='lin2')
+
+    # Create a CompoundModel from them
+    cm = lin1 & lin2
+
+    # Test 1: Non-nested version should be diagonal
+    non_nested = models.Pix2Sky_TAN() & lin1 & lin2
+    result_non_nested = separability_matrix(non_nested)
+
+    # Test 2: Nested version should be the same
+    nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested)
+
+    # Both should have the same structure
+    # Outputs 0,1 are from Pix2Sky_TAN and depend on inputs 0,1
+    # Output 2 is from lin1 and depends on input 2
+    # Output 3 is from lin2 and depends on input 3
+    expected = np.array([[ True,  True, False, False],
+                        [ True,  True, False, False],
+                        [False, False,  True, False],
+                        [False, False, False,  True]])
+
+    assert_allclose(result_non_nested, expected)
+    assert_allclose(result_nested, expected)
+
+    # Test 3: Deeply nested version
+    deep_nested = models.Pix2Sky_TAN() & (lin1 & (lin2 & models.Linear1D(3)))
+    result_deep_nested = separability_matrix(deep_nested)
+    expected_deep = np.array([[ True,  True, False, False, False],
+                             [ True,  True, False, False, False],
+                             [False, False,  True, False, False],
+                             [False, False, False,  True, False],
+                             [False, False, False, False,  True]])
+    assert_allclose(result_deep_nested, expected_deep)
+
+
 def test_custom_model_separable():
     @custom_model
     def model_a(x):
