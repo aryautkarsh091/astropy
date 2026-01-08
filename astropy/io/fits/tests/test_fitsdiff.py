@@ -345,3 +345,36 @@ class Test_FITSDiff(FitsTestCase):
 
         with open(os.path.expanduser(self.temp("diff_report.txt"))) as f:
             assert "Extra keyword 'TESTKEY' in b: 'testval'" in f.read()
+
+    def test_FITSDiff_VLA_Q_format(self):
+        """Test that FITSDiff correctly handles Q format VLA columns.
+
+        Regression test for issue where comparing a file to itself would
+        report differences when the file contained Q format (64-bit variable-
+        length array) columns.
+        """
+        # Create a FITS file with a Q format VLA column
+        col = fits.Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("vla_q_format.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare the file to itself - should report no differences
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "Comparing a file to itself should show no differences"
+
+    def test_FITSDiff_VLA_P_format(self):
+        """Test that FITSDiff correctly handles P format VLA columns.
+
+        Regression test to ensure P format VLA columns still work correctly
+        after the fix for Q format columns.
+        """
+        # Create a FITS file with a P format VLA column (32-bit)
+        col = fits.Column("a", format="PD", array=[[1.0], [2.0, 3.0]])
+        hdu = fits.BinTableHDU.from_columns([col])
+        tmp_file = self.temp("vla_p_format.fits")
+        hdu.writeto(tmp_file, overwrite=True)
+
+        # Compare the file to itself - should report no differences
+        diff = FITSDiff(tmp_file, tmp_file)
+        assert diff.identical, "Comparing a file to itself should show no differences"
