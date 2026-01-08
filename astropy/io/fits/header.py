@@ -334,10 +334,10 @@ class Header:
 
         Parameters
         ----------
-        data : str
-           String containing the entire header.
+        data : str or bytes
+           String or bytes containing the entire header.
 
-        sep : str, optional
+        sep : str or bytes, optional
             The string separating cards from each other, such as a newline.  By
             default there is no card separator (as is the case in a raw FITS
             file).
@@ -347,6 +347,12 @@ class Header:
         header
             A new `Header` instance.
         """
+
+        # Convert bytes to str for uniform handling
+        if isinstance(data, bytes):
+            data = decode_ascii(data)
+        if isinstance(sep, bytes):
+            sep = decode_ascii(sep)
 
         cards = []
 

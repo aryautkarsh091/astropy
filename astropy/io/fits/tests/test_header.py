@@ -2329,6 +2329,106 @@ class TestHeaderFunctions(FitsTestCase):
             else:
                 c.verify('exception')
 
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts bytes input (issue #XXXX)."""
+        # Test with simple bytes card image
+        card_bytes = b'SIMPLE  =                    T / comment'
+        c = fits.Card.fromstring(card_bytes)
+        assert c.keyword == 'SIMPLE'
+        assert c.value is True
+        assert c.comment == 'comment'
+
+        # Test with bytes that need padding
+        card_bytes_short = b'KEY     = 42'
+        c = fits.Card.fromstring(card_bytes_short)
+        assert c.keyword == 'KEY'
+        assert c.value == 42
+
+    def test_card_fromstring_unicode_string(self):
+        """Test that Card.fromstring accepts unicode strings as before."""
+        # This should continue to work as it did before
+        card_str = 'SIMPLE  =                    T / comment'
+        c = fits.Card.fromstring(card_str)
+        assert c.keyword == 'SIMPLE'
+        assert c.value is True
+        assert c.comment == 'comment'
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts bytes input (issue #XXXX)."""
+        # Create a minimal valid FITS header in bytes
+        header_bytes = (
+            b'SIMPLE  =                    T / file conforms to FITS standard             '
+            b'BITPIX  =                    8 / number of bits per data pixel               '
+            b'NAXIS   =                    0 / number of data axes                         '
+            b'END                                                                         ' +
+            b' ' * 1152  # Pad to 2880 bytes (FITS block size)
+        )
+
+        h = fits.Header.fromstring(header_bytes)
+        assert h['SIMPLE'] is True
+        assert h['BITPIX'] == 8
+        assert h['NAXIS'] == 0
+        assert len(h) == 3
+
+    def test_header_fromstring_unicode_string(self):
+        """Test that Header.fromstring accepts unicode strings as before."""
+        header_str = (
+            'SIMPLE  =                    T / file conforms to FITS standard             '
+            'BITPIX  =                    8 / number of bits per data pixel               '
+            'NAXIS   =                    0 / number of data axes                         '
+            'END                                                                         ' +
+            ' ' * 1152
+        )
+
+        h = fits.Header.fromstring(header_str)
+        assert h['SIMPLE'] is True
+        assert h['BITPIX'] == 8
+        assert h['NAXIS'] == 0
+        assert len(h) == 3
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """Test that Header.fromstring accepts bytes with separators."""
+        # Test with newline separator
+        header_bytes = (
+            b'SIMPLE  =                    T / file conforms to FITS standard\n'
+            b'BITPIX  =                    8 / number of bits per data pixel\n'
+            b'NAXIS   =                    0 / number of data axes\n'
+            b'END'
+        )
+
+        h = fits.Header.fromstring(header_bytes, sep=b'\n')
+        assert h['SIMPLE'] is True
+        assert h['BITPIX'] == 8
+        assert h['NAXIS'] == 0
+
+    def test_header_fromstring_bytes_separator_mixed_types(self):
+        """Test that Header.fromstring handles bytes data with string separator."""
+        header_bytes = (
+            b'SIMPLE  =                    T\n'
+            b'NAXIS   =                    0\n'
+            b'END'
+        )
+
+        # Should handle bytes data with string separator
+        h = fits.Header.fromstring(header_bytes, sep='\n')
+        assert h['SIMPLE'] is True
+        assert h['NAXIS'] == 0
+
+    def test_header_fromstring_continue_card_bytes(self):
+        """Test that Header.fromstring handles CONTINUE cards in bytes."""
+        # Create a header with a CONTINUE card
+        header_bytes = (
+            b'SIMPLE  =                    T'
+            b'HISTORY This is a long history card that will be split'
+            b'CONTINUE with more text'
+            b'END' + b' ' * 77 +
+            b' ' * 2800
+        )
+
+        # This should not raise an error even if CONTINUE card handling is exercised
+        h = fits.Header.fromstring(header_bytes)
+        assert h['SIMPLE'] is True
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
