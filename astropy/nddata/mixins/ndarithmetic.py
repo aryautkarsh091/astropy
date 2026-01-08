@@ -522,8 +522,13 @@ class NDArithmeticMixin:
             return deepcopy(operand.mask)
         elif operand is None:
             return deepcopy(self.mask)
+        elif operand.mask is None:
+            # operand is not None and operand.mask is None, self.mask is not None
+            # (because NOT (self.mask is None and operand is not None) from above)
+            return deepcopy(self.mask)
         else:
             # Now lets calculate the resulting mask (operation enforces copy)
+            # Both self.mask and operand.mask are not None
             return handle_mask(self.mask, operand.mask, **kwds)
 
     def _arithmetic_wcs(self, operation, operand, compare_wcs, **kwds):
