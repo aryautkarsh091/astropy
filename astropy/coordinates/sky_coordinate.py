@@ -894,10 +894,39 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
-        raise AttributeError(
+        # Check if this attribute is a descriptor (e.g., a property from a subclass)
+        # If it is, and we've previously raised an error for a non-descriptor attribute,
+        # re-raise that error instead of complaining about the descriptor itself.
+        # This fixes the issue where subclass properties that access missing attributes
+        # show a misleading error message about the property instead of the missing attribute.
+        is_descriptor = False
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                desc = cls.__dict__[attr]
+                if hasattr(desc, '__get__'):
+                    is_descriptor = True
+                    break
+
+        # Check if we have a previously stored error from a non-descriptor attribute
+        if is_descriptor and "_getattr_error" in self.__dict__:
+            # Re-raise the previously stored error
+            raise self.__dict__["_getattr_error"]
+
+        # Create the error message for this attribute
+        error = AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
+
+        # If this is not a descriptor, store the error for potential re-raising later
+        if not is_descriptor:
+            try:
+                object.__setattr__(self, "_getattr_error", error)
+            except (AttributeError, TypeError):
+                # In case we can't set the attribute, just proceed without storing
+                pass
+
+        # Fail
+        raise error
 
     def __setattr__(self, attr, val):
         # This is to make anything available through __getattr__ immutable
