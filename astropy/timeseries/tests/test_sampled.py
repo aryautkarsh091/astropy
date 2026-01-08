@@ -34,8 +34,8 @@ def test_empty_initialization_invalid():
     ts = TimeSeries()
     with pytest.raises(ValueError) as exc:
         ts['flux'] = [1, 2, 3]
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'flux'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['flux']")
 
 
 def test_initialize_only_time():
@@ -366,34 +366,34 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().add_column(Column([3, 4, 5], name='c'), index=0)
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'c'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['c', 'a', 'b', 'c']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().add_columns([Column([3, 4, 5], name='d'),
                                Column([3, 4, 5], name='e')], indexes=[0, 1])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'd'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['d', 'e', 'a', 'b', 'c']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().keep_columns(['a', 'b'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['a', 'b']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['a', 'b', 'c']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['b', 'c']")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'banana'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected the following required "
+                                 "columns ['time'] but found ['banana', 'a', 'b', 'c']")
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
@@ -418,3 +418,22 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_error_message():
+    # Test that error message is informative when required columns are missing
+    # This is a regression test for GitHub issue about misleading exception
+    # when required column check fails.
+
+    ts = TimeSeries(time=INPUT_TIME, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Test that removing a required column raises a clear error
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+
+    # The error message should clearly indicate what was expected and what was found
+    error_msg = str(exc.value)
+    assert "expected" in error_msg.lower()
+    assert "required" in error_msg.lower()
+    assert "'time'" in error_msg or "'flux'" in error_msg
