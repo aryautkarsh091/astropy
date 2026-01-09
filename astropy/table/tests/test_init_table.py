@@ -620,3 +620,37 @@ def test_init_Table_from_list_of_quantity():
     assert np.all(t['x'] == [5, 10])
     assert t['y'][0] == 1 * u.m
     assert t['y'][1] == 3
+
+
+def test_structured_array_auto_conversion_warning():
+    """Test that adding a structured array to a table emits FutureWarning."""
+    from astropy.table import NdarrayMixin
+
+    # Create a structured array
+    arr = np.array([(1, 2.0), (3, 4.0)], dtype=[('a', 'i4'), ('b', 'f4')])
+
+    # Test that adding the structured array as a column emits FutureWarning
+    t = Table()
+    with pytest.warns(FutureWarning, match='Automatic conversion of structured numpy arrays'):
+        t['test'] = arr
+
+    # Verify it was converted to NdarrayMixin
+    assert isinstance(t['test'], NdarrayMixin)
+
+    # Test that explicitly wrapping in Column does not emit warning
+    t2 = Table()
+    with pytest.warns() as record:
+        t2['test'] = Column(arr)
+    # Filter out any non-FutureWarning related to our change
+    future_warnings = [w for w in record if issubclass(w.category, FutureWarning)
+                       and 'structured numpy arrays' in str(w.message)]
+    assert len(future_warnings) == 0
+
+    # Test that explicitly wrapping in NdarrayMixin does not emit warning
+    t3 = Table()
+    with pytest.warns() as record:
+        t3['test'] = NdarrayMixin(arr)
+    # Filter out any non-FutureWarning related to our change
+    future_warnings = [w for w in record if issubclass(w.category, FutureWarning)
+                       and 'structured numpy arrays' in str(w.message)]
+    assert len(future_warnings) == 0
