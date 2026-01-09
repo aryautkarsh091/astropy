@@ -73,3 +73,18 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+    # Test the specific case from issue with PR #7647 - comparison with dev versions
+    # that previously caused TypeError in LooseVersion
+    test_module2 = ModuleType(str("numpy"))
+    test_module2.__version__ = '1.14.3'
+    assert minversion(test_module2, '1.14dev')
+    assert minversion(test_module2, '1.14.dev0')
+    assert minversion(test_module2, '1.14.0dev')
+    assert not minversion(test_module2, '1.15dev')
+
+    # Additional test case without the ".3" that doesn't fail in LooseVersion
+    # Note: In PEP440, 1.14 (i.e., 1.14.0 final) > 1.14dev (i.e., 1.14.0.dev0)
+    test_module3 = ModuleType(str("test"))
+    test_module3.__version__ = '1.14'
+    assert minversion(test_module3, '1.14dev')  # 1.14 >= 1.14dev
