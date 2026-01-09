@@ -1002,3 +1002,31 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_empty_args():
+    """
+    Test that identify_format works with empty args tuple.
+
+    Regression test for issue where calling identify_format with empty args
+    (e.g., for write operations with just a filename) caused an IndexError
+    when trying to access args[0] in is_fits().
+    """
+    from astropy.io.registry import identify_format
+
+    # Test case from the issue - should not raise IndexError
+    # Write operation with non-FITS extension and empty args
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    assert "fits" not in result
+
+    # Test with FITS extension - should identify as FITS
+    result = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in result
+
+    # Test read operation with FITS extension
+    result = identify_format("read", Table, "test.fits", None, [], {})
+    assert "fits" in result
+
+    # Test read operation with non-FITS extension
+    result = identify_format("read", Table, "bububu.ecsv", None, [], {})
+    assert "fits" not in result
