@@ -859,7 +859,7 @@ class Card(_Verify):
                     return kw, vc
 
                 value = m.group("strg") or ""
-                value = value.rstrip().replace("''", "'")
+                value = value.rstrip()
                 if value and value[-1] == "&":
                     value = value[:-1]
                 values.append(value)
@@ -871,7 +871,12 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Join the values first (they are still escaped), then unescape
+                joined_value = ''.join(values)
+                unescaped_value = joined_value.replace("''", "'")
+                # Re-escape for the value/comment string format
+                escaped_value = unescaped_value.replace("'", "''")
+                valuecomment = f"'{escaped_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:

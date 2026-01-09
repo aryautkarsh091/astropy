@@ -626,6 +626,42 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_quote_handling_in_continue_cards(self):
+        """
+        Regression test for double single-quote ('') handling in CONTINUE cards.
+
+        When a string value contains double single-quotes ('') that get split
+        across CONTINUE card boundaries, they should be handled correctly.
+        The issue was that escaped quotes were being unescaped before joining
+        the CONTINUE card values, which caused incorrect handling when the
+        escape sequence was split across card boundaries.
+        """
+        # Test case 1: Double quotes at the end of a long string
+        for n in [60, 65, 66, 67, 68, 69]:
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"Original={repr(card1.value)}, Parsed={repr(card2.value)}"
+            )
+
+        # Test case 2: Double quotes embedded in a long string
+        for n in [55, 60, 65, 66, 67]:
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"Original={repr(card1.value)}, Parsed={repr(card2.value)}"
+            )
+
+        # Test case 3: Multiple double quotes
+        value = "a" * 30 + "''" + "b" * 30 + "''"
+        card1 = fits.Card('TEST', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
