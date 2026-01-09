@@ -928,3 +928,177 @@ class TestGetLocationGCRS:
         loc_gcrs_frame = get_location_gcrs(self.loc, self.obstime,
                                            cirs_to_itrs_mat(cirs_frame.obstime), pmat)
         self.check_obsgeo(loc_gcrs_frame.obsgeoloc, loc_gcrs_frame.obsgeovel)
+
+
+def test_itrs_to_altaz_straight_overhead():
+    """
+    Test that the direct ITRS->AltAz transformation gives Alt=90 for an object
+    straight overhead in the ITRS frame.
+
+    This is similar to test_straight_overhead but uses the direct ITRS<->AltAz path
+    instead of going through CIRS.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get ITRS positions
+    obj_itrs = obj.get_itrs(t)
+    home_itrs = home.get_itrs(t)
+
+    # Transform directly to AltAz
+    aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+
+    # Should be straight overhead (Alt=90)
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Check round-trip
+    obj_itrs_roundtrip = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(obj_itrs.cartesian.xyz, obj_itrs_roundtrip.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_to_hadec_straight_overhead():
+    """
+    Test that the direct ITRS->HADec transformation gives HA=0 and Dec=lat
+    for an object straight overhead in the ITRS frame.
+
+    This is similar to test_straight_overhead but uses the direct ITRS<->HADec path
+    instead of going through CIRS.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get ITRS positions
+    obj_itrs = obj.get_itrs(t)
+    home_itrs = home.get_itrs(t)
+
+    # Transform directly to HADec
+    hd = obj_itrs.transform_to(HADec(obstime=t, location=home))
+
+    # Should be at HA=0 and Dec=latitude
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.arcsec, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.arcsec, rtol=0)
+
+    # Check round-trip
+    obj_itrs_roundtrip = hd.transform_to(ITRS(obstime=t))
+    assert_allclose(obj_itrs.cartesian.xyz, obj_itrs_roundtrip.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_satellite():
+    """
+    Test ITRS<->AltAz and ITRS<->HADec transformations for a satellite-like object.
+
+    This verifies that the direct transformations work correctly for nearby objects
+    (like satellites) where the traditional GCRS->CIRS->AltAz path can be confusing
+    due to geocentric vs topocentric aberration issues.
+    """
+    t = Time('2020-01-01 12:00:00')
+    loc = EarthLocation(lat=45*u.deg, lon=10*u.deg, height=100*u.m)
+
+    # Create a satellite at approximately 500 km altitude above the location
+    # First get the location's ITRS position
+    loc_itrs = loc.get_itrs(t)
+
+    # Create a position 500 km above (radially outward)
+    sat_distance = 500*u.km
+    direction = loc_itrs.cartesian.xyz / np.sqrt((loc_itrs.cartesian.xyz**2).sum())
+    sat_cartesian = loc_itrs.cartesian + sat_distance * direction
+    sat_itrs = ITRS(sat_cartesian, obstime=t)
+
+    # Transform to AltAz
+    sat_altaz = sat_itrs.transform_to(AltAz(obstime=t, location=loc))
+
+    # Should be at altitude ~90 degrees (directly overhead)
+    assert_allclose(sat_altaz.alt, 90*u.deg, atol=1*u.deg, rtol=0)
+    assert_allclose(sat_altaz.distance, sat_distance, atol=1*u.m, rtol=1e-6)
+
+    # Transform to HADec
+    sat_hadec = sat_itrs.transform_to(HADec(obstime=t, location=loc))
+
+    # Should be at HA~0 and Dec~45 degrees (observer's latitude)
+    assert_allclose(sat_hadec.ha, 0*u.hourangle, atol=1*u.deg, rtol=0)
+    assert_allclose(sat_hadec.dec, 45*u.deg, atol=1*u.deg, rtol=0)
+    assert_allclose(sat_hadec.distance, sat_distance, atol=1*u.m, rtol=1e-6)
+
+    # Check round-trips
+    sat_itrs_from_altaz = sat_altaz.transform_to(ITRS(obstime=t))
+    assert_allclose(sat_itrs.cartesian.xyz, sat_itrs_from_altaz.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+    sat_itrs_from_hadec = sat_hadec.transform_to(ITRS(obstime=t))
+    assert_allclose(sat_itrs.cartesian.xyz, sat_itrs_from_hadec.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_multiple_locations():
+    """
+    Test that the direct ITRS<->observed transformations work correctly for
+    multiple observer locations.
+    """
+    t = Time('2020-01-01 12:00:00')
+
+    # Create observers at different locations
+    locs = [
+        EarthLocation(lat=0*u.deg, lon=0*u.deg, height=0*u.m),      # Equator, prime meridian
+        EarthLocation(lat=45*u.deg, lon=10*u.deg, height=100*u.m),  # Mid-latitude
+        EarthLocation(lat=-30*u.deg, lon=-60*u.deg, height=500*u.m) # Southern hemisphere
+    ]
+
+    for loc in locs:
+        # Create an object 100 km above each location
+        loc_itrs = loc.get_itrs(t)
+        direction = loc_itrs.cartesian.xyz / np.sqrt((loc_itrs.cartesian.xyz**2).sum())
+        obj_cartesian = loc_itrs.cartesian + 100*u.km * direction
+        obj_itrs = ITRS(obj_cartesian, obstime=t)
+
+        # Transform to AltAz and back
+        obj_altaz = obj_itrs.transform_to(AltAz(obstime=t, location=loc))
+        obj_itrs_roundtrip = obj_altaz.transform_to(ITRS(obstime=t))
+
+        # Check round-trip accuracy
+        assert_allclose(obj_itrs.cartesian.xyz, obj_itrs_roundtrip.cartesian.xyz,
+                        atol=1*u.mm, rtol=0)
+
+        # Transform to HADec and back
+        obj_hadec = obj_itrs.transform_to(HADec(obstime=t, location=loc))
+        obj_itrs_roundtrip2 = obj_hadec.transform_to(ITRS(obstime=t))
+
+        # Check round-trip accuracy
+        assert_allclose(obj_itrs.cartesian.xyz, obj_itrs_roundtrip2.cartesian.xyz,
+                        atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_time_invariance():
+    """
+    Test that ITRS coordinates are treated as time-invariant in the direct
+    ITRS<->observed transformations.
+
+    The key feature of the direct approach is that it doesn't try to transform
+    ITRS coordinates between different obstimes (which would incorrectly reference
+    them to the SSB).
+    """
+    t1 = Time('2020-01-01 12:00:00')
+    t2 = Time('2020-01-01 18:00:00')  # 6 hours later
+
+    loc = EarthLocation(lat=45*u.deg, lon=10*u.deg, height=100*u.m)
+
+    # Create an object in ITRS at t1
+    loc_itrs = loc.get_itrs(t1)
+    direction = loc_itrs.cartesian.xyz / np.sqrt((loc_itrs.cartesian.xyz**2).sum())
+    obj_cartesian = loc_itrs.cartesian + 100*u.km * direction
+    obj_itrs = ITRS(obj_cartesian, obstime=t1)
+
+    # Transform to AltAz at two different times
+    # The ITRS position is treated as fixed to Earth, so as Earth rotates,
+    # the AltAz coordinates should change
+    obj_altaz_t1 = obj_itrs.transform_to(AltAz(obstime=t1, location=loc))
+    obj_altaz_t2 = obj_itrs.transform_to(AltAz(obstime=t2, location=loc))
+
+    # The altitude should be the same (still overhead)
+    assert_allclose(obj_altaz_t1.alt, obj_altaz_t2.alt, atol=1*u.arcsec, rtol=0)
+
+    # But the azimuth might differ due to Earth's rotation effects on the local frame
+    # (though for an overhead object, azimuth is not well-defined)
