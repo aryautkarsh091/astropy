@@ -140,6 +140,43 @@ def test_cds_log10_dimensionless():
     assert u.dex(u.dimensionless_unscaled).to_string(format="cds") == "[-]"
 
 
+def test_cds_division_associativity():
+    """
+    Test that CDS division is left-associative (not right-associative).
+    This is a regression test for issue where units like "J/m/s/kpc2" were
+    incorrectly parsed as "J / (m / (s / kpc2))" instead of "J / (m * s * kpc2)".
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test simple triple division
+    result = u.Unit("J/m/s", format="cds")
+    expected = u.J / (u.m * u.s)
+    assert result == expected
+
+    # Test quad division
+    result = u.Unit("J/m/s/kpc2", format="cds")
+    expected = u.J / (u.m * u.s * u.kpc**2)
+    assert result == expected
+
+    # Test division resulting in squared unit
+    result = u.Unit("m/s/s", format="cds")
+    expected = u.m / u.s**2
+    assert result == expected
+
+    # Test with scale factors (from the original bug report)
+    result = u.Unit("10+3J/m/s/kpc2", format="cds")
+    expected = 1000 * u.J / (u.m * u.s * u.kpc**2)
+    assert result == expected
+
+    result = u.Unit("10-7J/s/kpc2", format="cds")
+    expected = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert result == expected
+
+    # Test mixed product and division
+    result = u.Unit("kg.m2/s/K", format="cds")
+    expected = u.kg * u.m**2 / (u.s * u.K)
+    assert result == expected
+
+
 # These examples are taken from the EXAMPLES section of
 # https://heasarc.gsfc.nasa.gov/docs/heasarc/ofwg/docs/general/ogip_93_001/
 @pytest.mark.parametrize(

@@ -552,3 +552,47 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_read_mrt_with_chained_division_units():
+    """
+    Test reading MRT files with chained division units (e.g., J/m/s/kpc2).
+    This is a regression test for an issue where units with multiple divisions
+    were incorrectly parsed due to right-associative division in the grammar.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          		Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            		ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2    	SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2 		SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+"""
+
+    # Read the table
+    dat = Table.read(mrt_content, format='ascii.cds')
+
+    # Check that units are correctly parsed
+    expected_sbcont = 1000 * u.J / (u.m * u.s * u.kpc**2)
+    expected_sbline = 1e-7 * u.J / (u.s * u.kpc**2)
+
+    assert dat['SBCONT'].unit == expected_sbcont
+    assert dat['SBLINE'].unit == expected_sbline
+
+    # Verify the string representation doesn't have jumbled divisions
+    # (the bug was: "1e+3 J s / (kpc2 m)" instead of "1000 J / (kpc2 m s)")
+    sbcont_str = str(dat['SBCONT'].unit)
+    sbline_str = str(dat['SBLINE'].unit)
+
+    # The units should have the denominator in parentheses, not mixed numerator/denominator
+    assert "s / (" not in sbcont_str, f"SBCONT has jumbled divisions: {sbcont_str}"
+    assert "kpc2 /" not in sbline_str, f"SBLINE has jumbled divisions: {sbline_str}"
