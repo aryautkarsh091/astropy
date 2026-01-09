@@ -57,10 +57,19 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
+        # Adjust data start line based on number of header rows
+        # RST format: separator, header_rows, separator, data...
+        # So data starts at line: len(header_rows) + 2
+        if header_rows is None:
+            header_rows = ["name"]
+        self.data.start_line = len(header_rows) + 2
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        # The separator line (position_line) is after all header rows
+        header_rows = getattr(self.header, "header_rows", ["name"])
+        separator_line_index = len(header_rows)
+        lines = [lines[separator_line_index]] + lines + [lines[separator_line_index]]
         return lines

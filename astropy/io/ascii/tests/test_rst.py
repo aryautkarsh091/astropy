@@ -185,3 +185,84 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_header_rows():
+    """Write a table as a SimpleRST Table with header_rows"""
+    from astropy.table import Table
+
+    # Create a simple table with units
+    t = Table([[1, 2], [3.0, 4.0]], names=["a", "b"])
+    t["a"].unit = "m"
+    t["b"].unit = "s"
+
+    out = StringIO()
+    ascii.write(t, out, format="rst", header_rows=["name", "unit"])
+    output = out.getvalue()
+
+    # Check that output contains both name and unit rows
+    lines = output.splitlines()
+    assert len(lines) >= 6  # separator + name + unit + separator + 2 data + separator
+    # First line should be separator
+    assert set(lines[0]) == {"=", " "}
+    # Should have name row
+    assert "a" in lines[1] and "b" in lines[1]
+    # Should have unit row
+    assert "m" in lines[2] and "s" in lines[2]
+    # Third line should be separator
+    assert set(lines[3]) == {"=", " "}
+
+
+def test_write_header_rows_qnames_units():
+    """Test the example from the issue with QTable"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    output = out.getvalue()
+
+    # Check that output is formatted correctly
+    lines = output.splitlines()
+    # Should have structure: sep, name, unit, sep, data1, data2, sep
+    assert len(lines) == 7
+    # First and last lines should be separators
+    assert set(lines[0]) == {"=", " "}
+    assert set(lines[6]) == {"=", " "}
+    # Name row
+    assert "wave" in lines[1] and "response" in lines[1]
+    # Unit row
+    assert "nm" in lines[2] and "ct" in lines[2]
+    # Separator after headers
+    assert set(lines[3]) == {"=", " "}
+    # Data rows
+    assert "350" in lines[4] or "350.0" in lines[4]
+    assert "950" in lines[5] or "950.0" in lines[5]
+
+
+def test_read_write_roundtrip_header_rows():
+    """Test that tables with header_rows can be written and read back"""
+    from astropy.table import Table
+
+    # Create a table with units
+    t = Table([[1, 2, 3], [4.0, 5.0, 6.0]], names=["a", "b"])
+    t["a"].unit = "m"
+    t["b"].unit = "s"
+
+    # Write with header_rows
+    out = StringIO()
+    ascii.write(t, out, format="rst", header_rows=["name", "unit"])
+    output = out.getvalue()
+
+    # Read back
+    t2 = ascii.read(output, format="rst", header_rows=["name", "unit"])
+
+    # Check that column names are preserved
+    assert t2.colnames == ["a", "b"]
+    # Check that units are preserved
+    assert str(t2["a"].unit) == "m"
+    assert str(t2["b"].unit) == "s"
+    # Check data values
+    assert list(t2["a"]) == [1, 2, 3]
+    assert list(t2["b"]) == [4.0, 5.0, 6.0]
