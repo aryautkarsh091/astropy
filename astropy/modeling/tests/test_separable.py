@@ -148,3 +148,65 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested CompoundModels compute separability correctly.
+
+    This is a regression test for an issue where nested compound models
+    would incorrectly compute separability matrices because the _cstack
+    function was setting all values to 1 instead of copying from the
+    input matrix when handling ndarray inputs.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test that the compound model itself has correct separability
+    sep_cm = separability_matrix(cm)
+    expected_cm = np.array([[True, False], [False, True]])
+    assert_allclose(sep_cm, expected_cm)
+
+    # Test that nesting this compound model preserves separability
+    nested = models.Pix2Sky_TAN() & cm
+    sep_nested = separability_matrix(nested)
+
+    # Should be the same as the non-nested version
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    sep_expanded = separability_matrix(expanded)
+
+    expected = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+
+    assert_allclose(sep_nested, expected,
+                    err_msg="Nested compound model separability is incorrect")
+    assert_allclose(sep_expanded, expected,
+                    err_msg="Expanded compound model separability is incorrect")
+    assert_allclose(sep_nested, sep_expanded,
+                    err_msg="Nested and expanded models should have same separability")
+
+
+def test_deeply_nested_compound_models():
+    """Test separability with multiple levels of nesting."""
+    # Create nested compound models
+    cm1 = models.Shift(1) & models.Shift(2)
+    cm2 = models.Scale(1) & models.Scale(2)
+
+    # Nest them together
+    nested = cm1 & cm2
+
+    # Should have a 4x4 diagonal matrix
+    sep_nested = separability_matrix(nested)
+    expected = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+
+    assert_allclose(sep_nested, expected,
+                    err_msg="Deeply nested compound models have incorrect separability")
