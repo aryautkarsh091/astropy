@@ -728,3 +728,58 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the HTML writer respects the formats parameter.
+    This is a regression test for issue where formats were ignored
+    when writing HTML tables.
+    """
+    # Test with lambda function format
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    with StringIO() as sp:
+        t.write(sp, format="html", formats={"a": lambda x: f"{x:.2e}"})
+        output = sp.getvalue()
+
+        # Check that the formatting was applied
+        assert '1.24e-24' in output, "Expected formatted value '1.24e-24' not found in HTML output"
+        assert '3.23e-15' in output, "Expected formatted value '3.23e-15' not found in HTML output"
+        # Make sure the unformatted long values are NOT in the output
+        assert '1.23875234858e-24' not in output, "Unformatted value should not be in output"
+        assert '3.2348748432e-15' not in output, "Unformatted value should not be in output"
+
+    # Test with string format specifier
+    t = Table([(1.2, 3.456789), (2, 4)], names=('a', 'b'))
+
+    with StringIO() as sp:
+        t.write(sp, format="html", formats={"a": "%.1f"})
+        output = sp.getvalue()
+
+        # Check that the formatting was applied
+        assert '>1.2<' in output, "Expected formatted value '1.2' not found in HTML output"
+        assert '>3.5<' in output, "Expected formatted value '3.5' not found in HTML output"
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that the HTML writer respects the formats parameter even with
+    multidimensional columns.
+    """
+    col1 = [1.23456, 2.34567, 3.45678]
+    col2 = [(1.111111, 1.222222), (2.111111, 2.222222), (3.111111, 3.222222)]
+    table = Table([col1, col2], names=('C1', 'C2'))
+
+    with StringIO() as sp:
+        table.write(sp, format="html", formats={"C1": "%.2f", "C2": "%.1f"})
+        output = sp.getvalue()
+
+        # Check that C1 formatting was applied (2 decimal places)
+        assert '>1.23<' in output, "Expected formatted value '1.23' for C1 not found"
+        assert '>2.35<' in output, "Expected formatted value '2.35' for C1 not found"
+        assert '>3.46<' in output, "Expected formatted value '3.46' for C1 not found"
+
+        # Check that C2 formatting was applied to multicol elements (1 decimal place)
+        assert '>1.1<' in output, "Expected formatted value '1.1' for C2 not found"
+        assert '>1.2<' in output, "Expected formatted value '1.2' for C2 not found"
