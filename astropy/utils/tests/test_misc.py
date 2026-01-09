@@ -89,6 +89,70 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring from base"
+            return 42
+
+        def my_method(self):
+            "Method docstring from base"
+            return 1
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            # No docstring - should inherit from base
+            return 99
+
+        def my_method(self):
+            # No docstring - should inherit from base
+            return 2
+
+    # Test property docstring inheritance
+    if Base.my_property.__doc__ is not None:
+        assert Subclass.my_property.__doc__ == "Property docstring from base"
+
+    # Test method docstring inheritance still works
+    if Base.my_method.__doc__ is not None:
+        assert Subclass.my_method.__doc__ == "Method docstring from base"
+
+
+def test_inherit_docstrings_for_classmethods_and_staticmethods():
+    """Test that InheritDocstrings works for classmethods and staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def my_classmethod(cls):
+            "Classmethod docstring from base"
+            return 42
+
+        @staticmethod
+        def my_staticmethod():
+            "Staticmethod docstring from base"
+            return 99
+
+    class Subclass(Base):
+        @classmethod
+        def my_classmethod(cls):
+            # No docstring - should inherit from base
+            return 1
+
+        @staticmethod
+        def my_staticmethod():
+            # No docstring - should inherit from base
+            return 2
+
+    # Test classmethod docstring inheritance
+    if Base.my_classmethod.__doc__ is not None:
+        assert Subclass.my_classmethod.__doc__ == "Classmethod docstring from base"
+
+    # Test staticmethod docstring inheritance
+    if Base.my_staticmethod.__doc__ is not None:
+        assert Subclass.my_staticmethod.__doc__ == "Staticmethod docstring from base"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
