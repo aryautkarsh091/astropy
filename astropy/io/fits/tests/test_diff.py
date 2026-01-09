@@ -923,3 +923,68 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Test that comparing a file with VLA columns to itself reports no differences.
+    Regression test for GitHub issue where Q-format VLA columns would incorrectly
+    report differences when comparing identical files.
+    """
+    # Test with Q-format VLA (64-bit heap pointer)
+    col_q = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_q = BinTableHDU.from_columns([col_q])
+    path_q = tmp_path / "vla_q.fits"
+    hdu_q.writeto(path_q, overwrite=True)
+
+    # Comparing file to itself should show no differences
+    diff = FITSDiff(path_q, path_q)
+    assert diff.identical, "Q-format VLA columns should match when comparing file to itself"
+
+    # Test with P-format VLA (32-bit heap pointer) to ensure it still works
+    col_p = Column("b", format="PD", array=[[0], [0, 0]])
+    hdu_p = BinTableHDU.from_columns([col_p])
+    path_p = tmp_path / "vla_p.fits"
+    hdu_p.writeto(path_p, overwrite=True)
+
+    diff = FITSDiff(path_p, path_p)
+    assert diff.identical, "P-format VLA columns should match when comparing file to itself"
+
+    # Test with mixed VLA data (different lengths and values)
+    col_mixed = Column(
+        "c", format="QJ", array=[[1, 2], [3, 4, 5], [6, 7, 8, 9]]
+    )
+    hdu_mixed = BinTableHDU.from_columns([col_mixed])
+    path_mixed = tmp_path / "vla_mixed.fits"
+    hdu_mixed.writeto(path_mixed, overwrite=True)
+
+    diff = FITSDiff(path_mixed, path_mixed)
+    assert diff.identical, "Mixed-length VLA columns should match when comparing file to itself"
+
+
+def test_different_vla_tables(tmp_path):
+    """
+    Test that VLA columns with actual differences are properly detected.
+    """
+    # Create two files with different VLA data
+    col_a = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu_a = BinTableHDU.from_columns([col_a])
+    path_a = tmp_path / "vla_a.fits"
+    hdu_a.writeto(path_a, overwrite=True)
+
+    col_b = Column("a", format="QD", array=[[0], [1, 1]])
+    hdu_b = BinTableHDU.from_columns([col_b])
+    path_b = tmp_path / "vla_b.fits"
+    hdu_b.writeto(path_b, overwrite=True)
+
+    # Should detect difference in second row
+    diff = FITSDiff(path_a, path_b)
+    assert not diff.identical, "VLA columns with different values should be detected"
+
+    # Test difference in VLA lengths (not just values)
+    col_c = Column("a", format="QD", array=[[0], [0, 0, 0]])  # Different length
+    hdu_c = BinTableHDU.from_columns([col_c])
+    path_c = tmp_path / "vla_c.fits"
+    hdu_c.writeto(path_c, overwrite=True)
+
+    diff = FITSDiff(path_a, path_c)
+    assert not diff.identical, "VLA columns with different lengths should be detected"
