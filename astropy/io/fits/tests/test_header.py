@@ -887,6 +887,54 @@ class TestHeaderFunctions(FitsTestCase):
             assert len(header) == 1
             assert header["bla bla"], "TESTE"
 
+    def test_hierarch_float_precision(self):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/14907
+
+        Tests that float values use the shortest accurate string representation
+        rather than unnecessarily expanding to full precision, which can cause
+        comments to be truncated.
+        """
+        # Test the specific case from the bug report
+        # The value 0.009125 should be represented as "0.009125" (8 chars)
+        # not "0.009124999999999999" (20 chars)
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125, "[m] radius arround actuator to avoid")
+
+        # Verify the card does not issue a truncation warning
+        with warnings.catch_warnings(record=True) as warning_list:
+            card_str = str(c)
+
+        # Check that no warnings were issued
+        assert len(warning_list) == 0, "Card should not trigger truncation warning"
+
+        # Verify the comment is preserved
+        assert c.comment == "[m] radius arround actuator to avoid"
+
+        # Verify the value is correct
+        assert c.value == 0.009125
+
+        # Verify the string representation uses the shorter format
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # Verify full card can be created without truncation
+        assert "[m] radius arround actuator to avoid" in card_str
+
+        # Test additional cases where shorter representation is beneficial
+        test_cases = [
+            (0.5, "0.5"),
+            (1.25, "1.25"),
+            (0.125, "0.125"),
+            (0.0625, "0.0625"),
+            (3.14159, "3.14159"),
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card("TEST", value, "This is a comment")
+            card_str = str(c)
+            # Verify the shorter representation is used
+            assert expected_str in card_str, f"Expected {expected_str} for value {value}"
+
     def test_header_setitem_invalid(self):
         header = fits.Header()
 
