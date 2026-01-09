@@ -899,3 +899,58 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_world_to_pixel_with_coupling():
+    """
+    Test world_to_pixel with a WCS that has coupling between spatial and spectral dimensions.
+
+    This is a regression test for issue where world_to_pixel returns incorrect results
+    when slicing a WCS with a non-trivial PC matrix that couples dimensions.
+    """
+    # Create a 3D WCS with coupled spatial and spectral dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,
+        'CRPIX2': (ny + 1)/2,
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Get the expected result from the full WCS
+    px_full, py_full, pz_full = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05)
+
+    # Slice at the first wavelength position
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # world_to_pixel on the sliced WCS should give the same x,y as the full WCS
+    px_sliced, py_sliced = sliced_wcs.world_to_pixel_values(0.0, 0.0)
+
+    assert_allclose(px_sliced, px_full, rtol=1e-10)
+    assert_allclose(py_sliced, py_full, rtol=1e-10)
+
+    # Also test that pixel_to_world roundtrips correctly
+    wx_sliced, wy_sliced = sliced_wcs.pixel_to_world_values(px_sliced, py_sliced)
+    assert_allclose(wx_sliced, 0.0, atol=1e-10)
+    assert_allclose(wy_sliced, 0.0, atol=1e-10)
