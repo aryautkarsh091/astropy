@@ -728,3 +728,61 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    This is a regression test for issue where HTML writer ignored formats.
+    """
+    # Test with lambda function format
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in html_output
+    assert '3.23e-15' in html_output
+    # Make sure the unformatted values are NOT in the output
+    assert '1.23875234858e-24' not in html_output
+    assert '3.2348748432e-15' not in html_output
+
+    # Test with string format
+    t = Table([(1.5, 2.7), (3, 4)], names=('x', 'y'))
+    out = StringIO()
+    t.write(out, format='html', formats={'x': '%.1f'})
+    html_output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.5' in html_output
+    assert '2.7' in html_output
+    # Column y should not be affected
+    assert '>3<' in html_output
+    assert '>4<' in html_output
+
+
+def test_write_table_html_formats_multidimensional():
+    """
+    Test that the formats parameter works with multidimensional columns.
+    """
+    col1 = [1.23456, 2.34567, 3.45678]
+    col2 = [(1.111, 2.222), (3.333, 4.444), (5.555, 6.666)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C1': '%.2f', 'C2': '%.1f'})
+    html_output = out.getvalue()
+
+    # Check formatted values for C1
+    assert '1.23' in html_output
+    assert '2.35' in html_output
+    assert '3.46' in html_output
+
+    # Check formatted values for C2 (multidimensional)
+    assert '1.1' in html_output
+    assert '2.2' in html_output
+    assert '3.3' in html_output
+    assert '4.4' in html_output
+    assert '5.6' in html_output
+    assert '6.7' in html_output

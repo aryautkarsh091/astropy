@@ -355,6 +355,10 @@ class HTML(core.BaseReader):
 
         self.data._set_fill_values(cols)
 
+        # Set column formats from the formats parameter
+        self.data.cols = cols
+        self.data._set_col_formats()
+
         lines = []
 
         # Set HTML escaping to False for any column in the raw_html_cols input
@@ -429,6 +433,9 @@ class HTML(core.BaseReader):
                                 for i in range(span):
                                     # Split up multicolumns into separate columns
                                     new_col = Column([el[i] for el in col])
+                                    # Copy format from parent column to new column
+                                    if col.info.format is not None:
+                                        new_col.info.format = col.info.format
 
                                     new_col_iter_str_vals = self.fill_values(
                                         col, new_col.info.iter_str_vals())
