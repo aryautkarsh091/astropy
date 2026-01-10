@@ -528,14 +528,35 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
+            if not is_public_member(key):
+                continue
+
+            # Handle regular functions
+            if inspect.isfunction(val) and val.__doc__ is None:
                 for base in cls.__mro__[1:]:
                     super_method = getattr(base, key, None)
                     if super_method is not None:
                         val.__doc__ = super_method.__doc__
                         break
+
+            # Handle properties
+            elif isinstance(val, property) and val.__doc__ is None:
+                for base in cls.__mro__[1:]:
+                    super_prop = getattr(base, key, None)
+                    if super_prop is not None and hasattr(super_prop, '__doc__'):
+                        val.__doc__ = super_prop.__doc__
+                        break
+
+            # Handle staticmethod and classmethod
+            elif isinstance(val, (staticmethod, classmethod)):
+                # Access the underlying function
+                func = val.__func__
+                if func.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None and hasattr(super_method, '__doc__'):
+                            func.__doc__ = super_method.__doc__
+                            break
 
         super().__init__(name, bases, dct)
 
