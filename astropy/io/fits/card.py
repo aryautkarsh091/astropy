@@ -1299,6 +1299,54 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try Python's default string representation
+    # This often produces a shorter, more readable representation
+    # that still maintains full precision for most common values
+    value_str = str(value)
+
+    # Normalize the representation for FITS compatibility
+    # Python uses 'e' for exponents, FITS uses 'E'
+    if 'e' in value_str:
+        value_str = value_str.replace('e', 'E')
+
+    # Check if it needs decimal point added (for whole numbers represented as float)
+    has_decimal_or_exp = '.' in value_str or 'E' in value_str
+
+    if not has_decimal_or_exp:
+        value_str += '.0'
+
+    # Normalize exponent format if present
+    if 'E' in value_str:
+        parts = value_str.split('E')
+        if len(parts) == 2:
+            significand, exponent = parts
+            if exponent[0] in ('+', '-'):
+                sign = exponent[0]
+                exponent = exponent[1:]
+            else:
+                sign = ''
+            value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+    # If the result fits in 20 characters and round-trips correctly, use it
+    if len(value_str) <= 20:
+        try:
+            parsed = float(value_str)
+            # Check if the value round-trips correctly
+            # For zero, check exact equality
+            if value == 0.0:
+                if parsed == 0.0:
+                    return value_str
+            # For other values, allow small floating point errors
+            elif abs(value) > 0:
+                relative_error = abs((parsed - value) / value)
+                if relative_error < 1e-15 or parsed == value:
+                    return value_str
+            elif parsed == value:  # Handles inf, -inf
+                return value_str
+        except (ValueError, OverflowError):
+            pass
+
+    # Fall back to high-precision formatting
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"

@@ -2068,6 +2068,44 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(c) == _pad("APERTURE= 017")
         assert c.value == 17
 
+    def test_float_format_efficient(self):
+        """
+        Test that _format_float uses Python's str() representation when possible.
+
+        This is a regression test for GitHub issue #14507 where floats like
+        0.009125 were being unnecessarily expanded to 0.009124999999999999,
+        which forced comments to be truncated in HIERARCH cards.
+        """
+        # Test the specific case from the issue
+        value = 0.009125
+        keyword = 'HIERARCH ESO IFM CL RADIUS'
+        comment = '[m] radius arround actuator to avoid'
+
+        # Create a card with the problematic float value
+        c = fits.Card(keyword, value, comment)
+        card_str = str(c)
+
+        # The value should be represented as 0.009125, not 0.009124999999999999
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Test additional cases where str() produces shorter representations
+        test_cases = [
+            (0.009125, '0.009125'),
+            (0.0091250001, '0.0091250001'),
+            (123.456, '123.456'),
+            (1.0, '1.0'),
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card('TEST', value)
+            card_str = str(c)
+            # The expected string should appear in the card
+            assert expected_str in card_str
+
     def test_assign_boolean(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/123
