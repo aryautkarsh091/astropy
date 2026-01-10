@@ -315,3 +315,34 @@ def test_periodogram(cls):
 
     p3 = cls.from_timeseries(ts, 'a', uncertainty=0.1)
     assert_allclose(p3.dy, 0.1)
+
+
+def test_required_columns_missing():
+    """Test error messages when removing required columns."""
+    import numpy as np
+
+    # Test with a single additional required column beyond the defaults
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = BinnedTimeSeries(time_bin_start=time, time_bin_size=1*u.day,
+                         data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time_bin_start", "time_bin_size", "flux"]
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - required column 'flux' is missing")
+
+    # Test with multiple additional required columns
+    ts2 = BinnedTimeSeries(time_bin_start=time, time_bin_size=1*u.day,
+                          data={"flux": [99.9, 99.8, 99.7],
+                                "mag": [10.1, 10.2, 10.3]})
+    ts2._required_columns = ["time_bin_start", "time_bin_size", "flux", "mag"]
+
+    # Remove one required column
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_column("flux")
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - required column 'flux' is missing")
+
+    # Remove both additional required columns
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(["flux", "mag"])
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - required columns ['flux', 'mag'] are missing")

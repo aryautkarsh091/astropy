@@ -396,6 +396,45 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    """Test error messages when removing required columns."""
+    import numpy as np
+
+    # Test with a single additional required column (reproducing the issue from the bug report)
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'flux' is missing")
+
+    # Test with multiple additional required columns
+    ts2 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7],
+                                      "mag": [10.1, 10.2, 10.3]})
+    ts2._required_columns = ["time", "flux", "mag"]
+
+    # Remove one required column
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_column("flux")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'flux' is missing")
+
+    # Remove both additional required columns
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(["flux", "mag"])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required columns ['flux', 'mag'] are missing")
+
+    # Test keep_columns that misses a required column
+    ts3 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7],
+                                      "mag": [10.1, 10.2, 10.3],
+                                      "other": [1, 2, 3]})
+    ts3._required_columns = ["time", "flux", "mag"]
+
+    with pytest.raises(ValueError) as exc:
+        ts3.copy().keep_columns(["time", "flux", "other"])
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'mag' is missing")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
