@@ -142,13 +142,41 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # and we should also preserve float16
+        a4 = np.array([1., 2.], dtype=np.float16)
+        q4 = u.Quantity(a4, u.yr)
+        assert q4.dtype == a4.dtype
+
         # items stored as objects by numpy should be converted to float
         # by default
-        q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
-        assert q4.dtype == float
+        q6 = u.Quantity(decimal.Decimal('10.25'), u.m)
+        assert q6.dtype == float
 
-        q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
-        assert q5.dtype == object
+        q7 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
+        assert q7.dtype == object
+
+    def test_float16_preservation(self):
+        """Test that float16 dtype is preserved when creating quantities.
+
+        Regression test for issue where np.float16 was upgraded to float64.
+        """
+        # Test with scalar float16
+        q1 = np.float16(1) * u.km
+        assert q1.dtype == np.float16
+
+        # Test with array of float16
+        a = np.array([1., 2., 3.], dtype=np.float16)
+        q2 = u.Quantity(a, u.m)
+        assert q2.dtype == np.float16
+
+        # Test unit multiplication
+        q3 = a * u.km
+        assert q3.dtype == np.float16
+
+        # Test that float16 Quantity copies preserve dtype
+        q4 = u.Quantity(q1)
+        assert q4.dtype == np.float16
 
     def test_copy(self):
 
