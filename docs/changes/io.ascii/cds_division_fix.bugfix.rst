@@ -1,0 +1,1 @@
+Fixed incorrect parsing of units with chained divisions when reading MRT (CDS format) files with ``format='ascii.cds'`` or ``format='ascii.mrt'``. Units like ``10+3J/m/s/kpc2`` are now correctly interpreted as ``1000 * J / (m * s * kpc^2)`` instead of the incorrect ``1000 * J * s / (m * kpc^2)``.

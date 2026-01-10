@@ -182,11 +182,14 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | division_of_units DIVISION unit_expression
+                              | unit_expression DIVISION unit_expression
             """
             if len(p) == 3:
+                # Leading division: /unit -> unit^-1
                 p[0] = p[2] ** -1
             else:
+                # Left-associative division: a/b -> a * b^-1
                 p[0] = p[1] / p[3]
 
         def p_unit_expression(p):
