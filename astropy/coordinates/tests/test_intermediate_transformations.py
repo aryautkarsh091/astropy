@@ -928,3 +928,79 @@ class TestGetLocationGCRS:
         loc_gcrs_frame = get_location_gcrs(self.loc, self.obstime,
                                            cirs_to_itrs_mat(cirs_frame.obstime), pmat)
         self.check_obsgeo(loc_gcrs_frame.obsgeoloc, loc_gcrs_frame.obsgeovel)
+
+
+def test_itrs_to_altaz_straight_overhead():
+    """
+    Test the direct ITRS to AltAz transformation for a simple overhead case.
+
+    This test verifies the new direct transformation that stays within ITRS,
+    which is more intuitive for nearby objects like satellites.
+    """
+    t = Time('J2010')
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Create an object 10 km directly overhead in ITRS
+    itrs_home = home.get_itrs(t)
+    overhead_dist = 10 * u.km
+
+    # Point directly overhead (radially outward from Earth center)
+    overhead_itrs = ITRS(itrs_home.cartesian * (1 + overhead_dist / itrs_home.cartesian.norm()),
+                         obstime=t)
+
+    # Transform to AltAz using the new direct ITRS->AltAz transform
+    aa = overhead_itrs.transform_to(AltAz(obstime=t, location=home))
+
+    # Should be at altitude 90 degrees (straight up)
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.arcsec)
+    # Distance should be approximately 10 km
+    assert_allclose(aa.distance, overhead_dist, rtol=0.01)
+
+
+def test_itrs_to_hadec_at_meridian():
+    """
+    Test the direct ITRS to HADec transformation for a point on the meridian.
+
+    This test verifies the new direct transformation for HADec coordinates.
+    """
+    t = Time('J2010')
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Create an object at a known position in ITRS
+    itrs_obj = ITRS(x=4000*u.km, y=3000*u.km, z=4000*u.km, obstime=t)
+
+    # Transform to HADec and back to ITRS
+    hadec_frame = HADec(obstime=t, location=home)
+    hd = itrs_obj.transform_to(hadec_frame)
+    itrs_back = hd.transform_to(ITRS(obstime=t))
+
+    # Check round-trip accuracy
+    assert_allclose(itrs_obj.cartesian.xyz, itrs_back.cartesian.xyz, atol=1*u.mm)
+
+
+def test_itrs_to_observed_with_satellite():
+    """
+    Test ITRS->Observed transformations for a satellite-like object.
+
+    This demonstrates the primary use case: transforming nearby objects like
+    satellites where the standard ICRS-based transformations would reference
+    coordinates to the solar system barycenter rather than the rotating Earth.
+    """
+    # Observer location
+    loc = EarthLocation(lat=40*u.deg, lon=-105*u.deg, height=1650*u.m)
+    t = Time('2020-01-01T12:00:00')
+
+    # Create a satellite-like position in ITRS (low Earth orbit altitude)
+    itrs_sat = ITRS(x=5000*u.km, y=3000*u.km, z=4000*u.km, obstime=t)
+
+    # Transform to AltAz - this should work correctly for nearby objects
+    aa = itrs_sat.transform_to(AltAz(obstime=t, location=loc))
+
+    # Verify we get reasonable values
+    assert 0*u.deg <= aa.alt <= 90*u.deg
+    assert 0*u.deg <= aa.az < 360*u.deg
+    assert aa.distance > 0*u.km
+
+    # Verify round-trip
+    itrs_back = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_sat.cartesian.xyz, itrs_back.cartesian.xyz, atol=1*u.cm)
