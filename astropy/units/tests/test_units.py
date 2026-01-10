@@ -729,6 +729,10 @@ def test_compare_with_none():
     # because that doesn't trigger the bug.  See #3108.
     assert not (u.m == None)  # nopep8
     assert u.m != None  # nopep8
+    # Test UnrecognizedUnit as well
+    x = u.Unit('asdf', parse_strict='silent')
+    assert not (x == None)  # nopep8
+    assert x != None  # nopep8
 
 
 def test_validate_power_detect_fraction():
