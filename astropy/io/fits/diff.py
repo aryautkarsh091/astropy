@@ -1450,12 +1450,29 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
+                # Variable length arrays (VLAs) need special handling
+                # Each element can have different shape, so we need to check
+                # both shape and values properly
+                def compare_vla_elements(a, b, rtol, atol):
+                    """Compare two VLA elements, handling shape differences."""
+                    # Fast path: check if they're the same object
+                    if a is b:
+                        return True
+                    # Check shapes match (critical for VLAs)
+                    if a.shape != b.shape:
+                        return False
+                    # Use appropriate comparison based on dtype
+                    if np.issubdtype(a.dtype, np.floating) or np.issubdtype(b.dtype, np.floating):
+                        return np.allclose(a, b, rtol=rtol, atol=atol)
+                    else:
+                        return np.array_equal(a, b)
+
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                        if not compare_vla_elements(
+                            arra[idx], arrb[idx], self.rtol, self.atol
                         )
                     ],
                 )

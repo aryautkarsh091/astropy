@@ -923,3 +923,62 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_tables(tmp_path):
+    """
+    Test that FITSDiff correctly identifies identical files with VLA columns.
+
+    Regression test for issue where VLA (variable-length array) columns
+    could incorrectly report differences when comparing a file to itself.
+    """
+    # Create a FITS file with VLA column (format QD = 64-bit descriptor + double)
+    path1 = tmp_path / "vla_test.fits"
+
+    # VLA with different lengths per row
+    col = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path1, overwrite=True)
+
+    # Compare file to itself - should be identical
+    diff = FITSDiff(path1, path1)
+    assert diff.identical, "VLA file should be identical to itself"
+
+    # Also test with different but truly equal VLA data
+    path2 = tmp_path / "vla_test2.fits"
+    col2 = Column('a', format='QD', array=[[0], [0, 0]])
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert diff.identical, "Files with identical VLA data should be identical"
+
+
+def test_different_vla_tables(tmp_path):
+    """
+    Test that FITSDiff correctly identifies differences in VLA columns.
+    """
+    path1 = tmp_path / "vla1.fits"
+    path2 = tmp_path / "vla2.fits"
+
+    # Create two files with different VLA data
+    col1 = Column('a', format='QD', array=[[0], [0, 0]])
+    col2 = Column('a', format='QD', array=[[1], [0, 0]])  # First element different
+
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu1.writeto(path1, overwrite=True)
+
+    hdu2 = BinTableHDU.from_columns([col2])
+    hdu2.writeto(path2, overwrite=True)
+
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Files with different VLA data should not be identical"
+
+    # Test with different shapes in VLA elements
+    path3 = tmp_path / "vla3.fits"
+    col3 = Column('a', format='QD', array=[[0, 0], [0, 0]])  # First element has different shape
+    hdu3 = BinTableHDU.from_columns([col3])
+    hdu3.writeto(path3, overwrite=True)
+
+    diff = FITSDiff(path1, path3)
+    assert not diff.identical, "Files with different VLA shapes should not be identical"
