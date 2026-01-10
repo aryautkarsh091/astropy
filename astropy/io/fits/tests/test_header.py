@@ -626,6 +626,48 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_continue_card(self):
+        """
+        Regression test for inconsistent handling of double single-quotes ('')
+        in FITS cards that span multiple lines with CONTINUE cards.
+
+        The issue occurred when the _words_group function split an escaped quote
+        sequence across CONTINUE card boundaries, and the parsing code would
+        incorrectly handle the quote unescaping.
+
+        See: https://github.com/astropy/astropy/issues/XXXXX
+        """
+        # Test case 1: Double single-quotes at the end of a string
+        # that gets split across CONTINUE cards
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test case 2: Double single-quotes in the middle of a string
+        # that gets split across CONTINUE cards
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test case 3: Multiple double single-quotes
+        card1 = fits.Card('TEST', "x" * 50 + "''" + "y" * 10 + "''" + "z" * 10)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
+        # Test case 4: Empty string represented as ''
+        card1 = fits.Card('EMPTY', "x" * 65 + "''")
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+        assert card1.value.endswith("''")
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

@@ -859,9 +859,13 @@ class Card(_Verify):
                     return kw, vc
 
                 value = m.group("strg") or ""
-                value = value.rstrip().replace("''", "'")
+                value = value.rstrip()
+                # Remove continuation marker before replacing escaped quotes
+                # to avoid incorrectly converting '' to ' when '' appears
+                # right before the & marker
                 if value and value[-1] == "&":
                     value = value[:-1]
+                value = value.replace("''", "'")
                 values.append(value)
                 comment = m.group("comm")
                 if comment:
