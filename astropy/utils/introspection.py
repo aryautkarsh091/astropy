@@ -6,7 +6,13 @@
 import inspect
 import types
 import importlib
-from distutils.version import LooseVersion
+
+# Use packaging for version comparison (handles dev/rc versions correctly)
+try:
+    from packaging.version import Version
+except ImportError:
+    # Fall back to setuptools' vendored packaging
+    from setuptools.extern.packaging.version import Version
 
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
@@ -140,9 +146,9 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
         have_version = resolve_name(module.__name__, version_path)
 
     if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
+        return Version(have_version) >= Version(version)
     else:
-        return LooseVersion(have_version) > LooseVersion(version)
+        return Version(have_version) > Version(version)
 
 
 def find_current_module(depth=1, finddiff=False):
