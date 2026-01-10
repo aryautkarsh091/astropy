@@ -251,7 +251,21 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # For dropped world dimensions, we need to use the world coordinate
+                # value that corresponds to the sliced pixel position. We compute this
+                # by doing a pixel_to_world transform using pixel positions from the slice.
+                if not hasattr(self, '_dropped_world_coords'):
+                    # Compute the world coordinates for the sliced-out pixel positions
+                    pixel_arrays_for_dropped = []
+                    for ipix in range(self._wcs.pixel_n_dim):
+                        if isinstance(self._slices_pixel[ipix], numbers.Integral):
+                            pixel_arrays_for_dropped.append(self._slices_pixel[ipix])
+                        else:
+                            # For kept dimensions, use 0 as a reference point
+                            pixel_arrays_for_dropped.append(0)
+                    self._dropped_world_coords = self._wcs.pixel_to_world_values(*pixel_arrays_for_dropped)
+
+                world_arrays_new.append(self._dropped_world_coords[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
