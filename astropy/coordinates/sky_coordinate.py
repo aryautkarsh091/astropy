@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import threading
 import warnings
 
 import erfa
@@ -289,6 +290,11 @@ class SkyCoord(ShapedLikeNDArray):
     # Declare that SkyCoord can be used as a Table column by defining the
     # info property.
     info = SkyCoordInfo()
+
+    # Thread-local storage for tracking AttributeErrors that occur during
+    # attribute access, to provide better error messages for subclassed
+    # properties
+    _getattr_error_tracker = threading.local()
 
     def __init__(self, *args, copy=True, **kwargs):
         # these are frame attributes set on this SkyCoord but *not* a part of
@@ -894,10 +900,42 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
-        raise AttributeError(
+        # Check if this attribute exists in the class hierarchy (but not in
+        # the instance __dict__). If it does, it means the AttributeError came
+        # from accessing it (e.g., from within a property getter that itself
+        # raised an AttributeError). In this case, we should provide a more
+        # informative error message and chain the original exception.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # Get the previously stored error from our thread-local storage
+                stored_error = getattr(
+                    self._getattr_error_tracker, "exception", None
+                )
+                self._getattr_error_tracker.exception = None
+
+                # The attribute exists in the class. If we have a stored error
+                # from a previous __getattr__ call, that's the real cause
+                if stored_error is not None:
+                    raise AttributeError(
+                        f"'{self.__class__.__name__}' object attribute '{attr}' "
+                        f"raised an AttributeError"
+                    ) from stored_error
+                else:
+                    # No stored error, but attribute exists - this shouldn't
+                    # normally happen, but raise a descriptive error anyway
+                    raise AttributeError(
+                        f"'{self.__class__.__name__}' object attribute '{attr}' "
+                        f"raised an AttributeError"
+                    )
+
+        # The attribute truly doesn't exist - create error and store it
+        error = AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
+        # Store this error in case it triggers another __getattr__ call
+        # (e.g., if it's raised from within a property)
+        self._getattr_error_tracker.exception = error
+        raise error
 
     def __setattr__(self, attr, val):
         # This is to make anything available through __getattr__ immutable
