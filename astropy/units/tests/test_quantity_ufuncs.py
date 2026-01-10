@@ -1404,3 +1404,153 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckArrayInteroperability:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for duck arrays."""
+
+    def test_duck_array_with_incompatible_units(self):
+        """Test that Quantity returns NotImplemented for duck arrays with different units.
+
+        This allows the duck array's __radd__ (or other reflected operator) to be called,
+        which is the proper behavior according to NumPy's __array_ufunc__ protocol.
+
+        Regression test for issue where Quantity.__array_ufunc__ raised ValueError
+        instead of returning NotImplemented when encountering a duck array type that
+        _condition_arg() could not handle.
+        """
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array that implements __array_ufunc__."""
+
+            def __init__(self, value, unit):
+                self.value = np.asarray(value)
+                self.unit = unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert inputs to Quantity if they're duck arrays
+                converted_inputs = []
+                for inp in inputs:
+                    if isinstance(inp, DuckArray):
+                        converted_inputs.append(inp.value * inp.unit)
+                    elif isinstance(inp, u.Quantity):
+                        converted_inputs.append(inp)
+                    else:
+                        converted_inputs.append(inp)
+
+                # Try to call the ufunc on the Quantity inputs
+                result = function(*converted_inputs, **kwargs)
+
+                # If successful, wrap the result back in DuckArray
+                if isinstance(result, u.Quantity):
+                    return DuckArray(result.value, result.unit)
+                return result
+
+        # Create a duck array with millimeter unit
+        duck = DuckArray(1, u.mm)
+
+        # Test 1: Duck array on left, Quantity on right (works before fix)
+        result1 = duck + (1 * u.m)
+        assert isinstance(result1, DuckArray)
+        assert result1.unit == u.mm
+        assert result1.value == 1001
+
+        # Test 2: Quantity with same unit on left (works before fix)
+        result2 = (1 * u.mm) + duck
+        assert isinstance(result2, u.Quantity)
+        assert result2.unit == u.mm
+        assert result2.value == 2
+
+        # Test 3: Quantity with different unit on left (fails before fix)
+        # This is the key test - previously raised ValueError, now should
+        # return NotImplemented from Quantity.__array_ufunc__, which causes
+        # Python to try duck.__radd__()
+        result3 = (1 * u.m) + duck
+        assert isinstance(result3, DuckArray)
+        assert result3.unit == u.mm
+        assert result3.value == 1001
+
+    def test_duck_array_with_invalid_type(self):
+        """Test that TypeError is still raised for truly invalid types.
+
+        This ensures we didn't break error handling for cases where the
+        input is genuinely invalid (not just a duck array).
+        """
+
+        # A completely invalid type should still raise an error somewhere
+        # in the call chain, though it might be caught by __array_ufunc__
+        # returning NotImplemented and then failing in the reflected operation.
+        class BadType:
+            """A type that doesn't implement __array_ufunc__ at all."""
+            pass
+
+        bad = BadType()
+
+        # This should raise a TypeError because BadType doesn't implement
+        # the array protocol properly
+        with pytest.raises(TypeError):
+            (1 * u.m) + bad
+
+    def test_duck_array_with_various_operations(self):
+        """Test that NotImplemented is returned for various binary operations."""
+
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Duck array for testing various operations."""
+
+            def __init__(self, value, unit):
+                self.value = np.asarray(value)
+                self.unit = unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert inputs to Quantity
+                converted_inputs = []
+                for inp in inputs:
+                    if isinstance(inp, DuckArray):
+                        converted_inputs.append(inp.value * inp.unit)
+                    elif isinstance(inp, u.Quantity):
+                        converted_inputs.append(inp)
+                    else:
+                        converted_inputs.append(inp)
+
+                # Apply the ufunc
+                result = function(*converted_inputs, **kwargs)
+
+                # Wrap result back in DuckArray
+                if isinstance(result, u.Quantity):
+                    return DuckArray(result.value, result.unit)
+                return result
+
+        duck = DuckArray(2, u.mm)
+        q = 1 * u.m
+
+        # Test various binary operations
+        # Subtraction
+        result = q - duck
+        assert isinstance(result, DuckArray)
+        assert result.unit == u.mm
+        assert result.value == 998
+
+        # Multiplication (units should multiply)
+        result2 = q * duck
+        assert isinstance(result2, DuckArray)
+        assert result2.unit == u.mm * u.m
+
+        # Division
+        result3 = q / duck
+        assert isinstance(result3, DuckArray)
+        # m / mm = dimensionless with value 1000 / 2 = 500
+        assert result3.unit == u.m / u.mm
+
+    def test_quantity_incompatible_units_still_raises(self):
+        """Test that incompatible units between Quantities still raise UnitsError.
+
+        This ensures our fix for duck arrays doesn't break normal Quantity
+        error handling.
+        """
+        q1 = 1 * u.m
+        q2 = 1 * u.s
+
+        # This should still raise UnitsError because these are both Quantities
+        # with incompatible units
+        with pytest.raises(u.UnitsError, match="compatible dimensions"):
+            q1 + q2
