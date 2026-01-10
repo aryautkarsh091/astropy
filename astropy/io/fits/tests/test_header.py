@@ -2788,6 +2788,53 @@ class TestRecordValuedKeywordCards(FitsTestCase):
                                   keywords=['DOES_NOT_EXIST'])
         assert mytable is None
 
+    def test_fromstring_accepts_bytes(self):
+        """
+        Test that Header.fromstring and Card.fromstring accept Python 3 bytes.
+
+        Regression test for issue where Header.fromstring and Card.fromstring
+        did not accept bytes on Python 3, even though the documentation says
+        they accept "byte strings".
+        """
+        # Test Card.fromstring with bytes
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard             "
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword == 'SIMPLE'
+        assert card_from_str.value == card_from_bytes.value == True
+        assert card_from_str.comment == card_from_bytes.comment
+
+        # Test Header.fromstring with bytes
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    0 / number of data axes                            "
+            "EXTEND  =                    T / FITS dataset may contain extensions            "
+            "END                                                                             "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE'] == True
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX'] == 8
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS'] == 0
+        assert header_from_str['EXTEND'] == header_from_bytes['EXTEND'] == True
+
+        # Test with newline separator
+        header_str_nl = "SIMPLE  =                    T\nBITPIX  =                    8\nEND\n"
+        header_bytes_nl = header_str_nl.encode('ascii')
+
+        header_from_str_nl = fits.Header.fromstring(header_str_nl, sep='\n')
+        header_from_bytes_nl = fits.Header.fromstring(header_bytes_nl, sep='\n')
+
+        assert header_from_str_nl['SIMPLE'] == header_from_bytes_nl['SIMPLE'] == True
+        assert header_from_str_nl['BITPIX'] == header_from_bytes_nl['BITPIX'] == 8
+
     @pytest.mark.parametrize('mode', ['wb', 'wb+', 'ab', 'ab+'])
     def test_hdu_writeto_mode(self, mode):
 
