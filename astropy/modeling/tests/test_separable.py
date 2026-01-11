@@ -148,3 +148,49 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models maintain correct separability.
+
+    This is a regression test for a bug where nested compound models
+    would lose their separability information in the & operator.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test that the simple compound model has the expected separability
+    expected_simple = np.array([[True, False], [False, True]])
+    assert_allclose(separability_matrix(cm), expected_simple)
+
+    # Create a flat compound model (no nesting)
+    flat_model = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    expected_flat = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(separability_matrix(flat_model), expected_flat)
+
+    # Create a nested compound model (this was the bug)
+    nested_model = models.Pix2Sky_TAN() & cm
+    # The nested model should have the same separability as the flat model
+    expected_nested = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(separability_matrix(nested_model), expected_nested)
+
+    # Also test the reverse nesting
+    reverse_nested = cm & models.Pix2Sky_TAN()
+    expected_reverse = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, True],
+        [False, False, True, True]
+    ])
+    assert_allclose(separability_matrix(reverse_nested), expected_reverse)
