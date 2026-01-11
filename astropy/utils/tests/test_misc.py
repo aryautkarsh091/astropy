@@ -89,6 +89,61 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_for_properties():
+    """Test that InheritDocstrings works for properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_property(self):
+            "Property docstring"
+            return 42
+
+        def my_method(self):
+            "Method docstring"
+            return 42
+
+        @staticmethod
+        def my_static():
+            "Static method docstring"
+            return 99
+
+        @classmethod
+        def my_class_method(cls):
+            "Class method docstring"
+            return 100
+
+    class Subclass(Base):
+        @property
+        def my_property(self):
+            return 84
+
+        def my_method(self):
+            return 84
+
+        @staticmethod
+        def my_static():
+            return 199
+
+        @classmethod
+        def my_class_method(cls):
+            return 200
+
+    # Test that property docstrings are inherited
+    assert Base.my_property.__doc__ == "Property docstring"
+    assert Subclass.my_property.__doc__ == "Property docstring"
+
+    # Test that method docstrings are still inherited
+    assert Base.my_method.__doc__ == "Method docstring"
+    assert Subclass.my_method.__doc__ == "Method docstring"
+
+    # Test that static method docstrings are inherited
+    assert Base.my_static.__doc__ == "Static method docstring"
+    assert Subclass.my_static.__doc__ == "Static method docstring"
+
+    # Test that class method docstrings are inherited
+    assert Base.my_class_method.__doc__ == "Class method docstring"
+    assert Subclass.my_class_method.__doc__ == "Class method docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
