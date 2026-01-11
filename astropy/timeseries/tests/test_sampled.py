@@ -377,23 +377,54 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().keep_columns(['a', 'b'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required "
+                                 "column 'time' not found")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required "
+                                 "column 'time' not found")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required "
+                                 "column 'time' not found")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
                                  "'time' as the first column but found 'banana'")
+
+
+def test_required_columns_error_message():
+    # Test for issue where removing a required column produces a misleading error message
+    # See: https://github.com/astropy/astropy/issues/xxxxx
+
+    import numpy as np
+
+    # Create a time series with additional required columns
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7]})
+    ts._required_columns = ["time", "flux"]
+
+    # Try to remove a required column
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column("flux")
+
+    # The error message should clearly indicate which column is missing
+    assert "required column 'flux' not found" in exc.value.args[0]
+
+    # Test with multiple missing required columns
+    ts2 = TimeSeries(time=time, data={"flux": [99.9, 99.8, 99.7], "flux_err": [0.1, 0.1, 0.1]})
+    ts2._required_columns = ["time", "flux", "flux_err"]
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(["flux", "flux_err"])
+
+    # Should report both missing columns
+    assert "required columns" in exc.value.args[0]
+    assert "'flux'" in exc.value.args[0]
+    assert "'flux_err'" in exc.value.args[0]
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
