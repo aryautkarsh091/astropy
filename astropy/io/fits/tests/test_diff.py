@@ -419,6 +419,44 @@ class TestDiff(FitsTestCase):
         assert diff.diff_ratio == 0
         assert diff.diff_total == 0
 
+    def test_identical_tables_with_q_format_vla(self):
+        """
+        Regression test for issue where FITSDiff incorrectly reports differences
+        between identical files when comparing VLA columns with Q format.
+
+        The Q format is for 64-bit variable-length arrays and should be handled
+        the same way as P format (32-bit VLAs).
+        """
+        # Create a table with Q format VLA column
+        col = Column('a', format='QD', array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+
+        # Compare the table to itself - should be identical
+        diff = TableDataDiff(hdu.data, hdu.data)
+        assert diff.identical
+        assert diff.diff_total == 0
+
+        # Also test with FITSDiff on actual files
+        with self.temp('test_q_vla1.fits') as tmp1:
+            with self.temp('test_q_vla2.fits') as tmp2:
+                hdu.writeto(tmp1, overwrite=True)
+                hdu.writeto(tmp2, overwrite=True)
+
+                diff = FITSDiff(tmp1, tmp2)
+                assert diff.identical
+
+        # Test that differences ARE detected when they exist
+        col_a = Column('a', format='QD', array=[[0], [0, 0]])
+        col_b = Column('a', format='QD', array=[[0], [1, 1]])
+        hdu_a = BinTableHDU.from_columns([col_a])
+        hdu_b = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(hdu_a.data, hdu_b.data)
+        assert not diff.identical
+        assert diff.diff_total == 1  # Only row 1 differs
+        assert len(diff.diff_values) == 1
+        assert diff.diff_values[0][0] == ('a', 1)  # Column 'a', row 1
+
     def test_diff_empty_tables(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/178
