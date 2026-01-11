@@ -493,6 +493,59 @@ class TestHeaderFunctions(FitsTestCase):
                 '* 5.87359e-12 * MWAvg(Av=0.12)')
         assert c.comment == 'pysyn expression'
 
+    def test_card_fromstring_bytes(self):
+        """
+        Test that Card.fromstring accepts bytes as well as str.
+        """
+        # Test with a simple card
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard             "
+        card_bytes = card_str.encode('ascii')
+
+        card_from_str = fits.Card.fromstring(card_str)
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert card_from_str.keyword == card_from_bytes.keyword
+        assert card_from_str.value == card_from_bytes.value
+        assert card_from_str.comment == card_from_bytes.comment
+        assert str(card_from_str) == str(card_from_bytes)
+
+    def test_header_fromstring_bytes(self):
+        """
+        Test that Header.fromstring accepts bytes as well as str.
+        """
+        # Test with multiple cards
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                    8 / number of bits per data pixel                  "
+            "NAXIS   =                    0 / number of data axes                            "
+        )
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str)
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+
+        assert len(header_from_str) == len(header_from_bytes)
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+        assert str(header_from_str) == str(header_from_bytes)
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """
+        Test that Header.fromstring accepts bytes with newline separators.
+        """
+        # Test with newline separator
+        header_str = "SIMPLE  = T / comment\nBITPIX  = 8 / comment\nNAXIS   = 0 / comment\n"
+        header_bytes = header_str.encode('ascii')
+
+        header_from_str = fits.Header.fromstring(header_str, sep='\n')
+        header_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert len(header_from_str) == len(header_from_bytes)
+        assert header_from_str['SIMPLE'] == header_from_bytes['SIMPLE']
+        assert header_from_str['BITPIX'] == header_from_bytes['BITPIX']
+        assert header_from_str['NAXIS'] == header_from_bytes['NAXIS']
+
     def test_final_continue_card_lacks_ampersand(self):
         """
         Regression test for https://github.com/astropy/astropy/issues/3282
