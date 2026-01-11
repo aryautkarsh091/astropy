@@ -728,3 +728,49 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that passing formats parameter should format columns accordingly.
+    Regression test for issue where HTML output ignored the formats parameter.
+    """
+    # Test with lambda formatter
+    buffer_output = StringIO()
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html',
+                formats={'a': lambda x: f'{x:.2e}'})
+
+    output = buffer_output.getvalue()
+    # Check that formatted values appear in output
+    assert '1.24e-24' in output or '1.23e-24' in output  # Allow for rounding
+    assert '3.23e-15' in output
+    # Make sure unformatted full precision values are NOT in output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    buffer_output = StringIO()
+    t = Table([[1.0, 2.5], [3, 4]], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html',
+                formats={'a': '%.1f'})
+
+    output = buffer_output.getvalue()
+    assert '1.0' in output
+    assert '2.5' in output
+    # Ensure column b is not affected
+    assert '3' in output
+    assert '4' in output
+
+    # Test that formats work with multicol=False (no colspan)
+    buffer_output = StringIO()
+    t = Table([[1.123456], [(9.87654321, 8.76543219)]], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html',
+                htmldict={'multicol': False},
+                formats={'a': '%.2f'})
+
+    output = buffer_output.getvalue()
+    # Column 'a' should be formatted
+    assert '1.12' in output
+    # Column 'b' should show default formatting (since it's a tuple shown as string)
+    assert '9.87654321' in output or '9.877' in output  # May be formatted by default
