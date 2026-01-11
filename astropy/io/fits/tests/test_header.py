@@ -626,6 +626,34 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_continue_card_with_double_single_quotes(self):
+        """
+        Regression test for issue with double single-quotes ('') in CONTINUE cards.
+        When a string value contains escaped single quotes ('') and the value is
+        long enough to require CONTINUE cards, the splitting logic must not break
+        the escaped quote pairs.
+        """
+        # Test various lengths where the splitting occurs at different positions
+        # relative to the escaped quotes
+        for n in range(60, 70):
+            original_value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={original_value!r}, "
+                f"parsed={card2.value!r}"
+            )
+
+        # Also test with escaped quotes in the middle of the string
+        for n in range(50, 70):
+            original_value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={original_value!r}, "
+                f"parsed={card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

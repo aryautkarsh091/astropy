@@ -1059,6 +1059,27 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix split positions that break escaped quotes ('')
+        # In FITS, quotes are escaped by doubling: '' represents a single quote.
+        # If a word ends with an odd number of quotes and the next word starts with
+        # a quote, the split broke an escaped pair and we need to adjust.
+        fixed_words = []
+        for idx, word in enumerate(words):
+            if idx > 0 and fixed_words and word.startswith("'"):
+                # Count trailing quotes in the previous word
+                prev_word = fixed_words[-1]
+                trailing_quotes = len(prev_word) - len(prev_word.rstrip("'"))
+
+                if trailing_quotes % 2 == 1:
+                    # Odd number of trailing quotes means the split broke a pair
+                    # Move one quote from previous word to current word
+                    fixed_words[-1] = prev_word[:-1]
+                    word = "'" + word
+
+            fixed_words.append(word)
+        words = fixed_words
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
