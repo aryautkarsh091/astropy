@@ -142,6 +142,26 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+
+        # and float16 should also be preserved (regression test for #6934)
+        a3_16 = np.array([1., 2.], dtype=np.float16)
+        q3_16 = u.Quantity(a3_16, u.yr)
+        assert q3_16.dtype == a3_16.dtype
+
+        # test with scalar float16
+        scalar_16 = np.float16(1.5)
+        q_scalar_16 = u.Quantity(scalar_16, u.m)
+        assert q_scalar_16.dtype == np.float16
+
+        # test with multiplication operator
+        q_mult_16 = np.float16(2.5) * u.km
+        assert q_mult_16.dtype == np.float16
+
+        # complex types should also be preserved
+        a_complex = np.array([1.+2.j, 3.+4.j], dtype=np.complex64)
+        q_complex = u.Quantity(a_complex, u.m)
+        assert q_complex.dtype == np.complex64
+
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
