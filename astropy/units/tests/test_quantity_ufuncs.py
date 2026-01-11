@@ -1404,3 +1404,79 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestQuantityUfuncDuckTyping:
+    """Test that Quantity.__array_ufunc__ properly returns NotImplemented for duck types."""
+
+    def test_duck_array_returns_notimplemented(self):
+        """Test that incompatible duck arrays cause NotImplemented to be returned.
+
+        This ensures that when Quantity encounters an input it cannot convert
+        (like a duck-typed array), it returns NotImplemented rather than raising
+        an exception, allowing the duck type's reflected operations to be tried.
+        """
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck-typed Quantity for testing."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+                ]
+
+                # Try to delegate to any numpy array in inputs
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test with same units - should work in both directions
+        duck = DuckArray(1 * u.mm)
+        q = 1 * u.mm
+
+        result = duck + q
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+        result = q + duck
+        assert isinstance(result, DuckArray)
+        assert result.ndarray == 2 * u.mm
+
+        # Test with equivalent but different units - the key test case
+        # When Quantity is on the left with a different unit, it should
+        # return NotImplemented, allowing DuckArray's __radd__ to be called
+        duck = DuckArray(1 * u.mm)
+        q_meter = 1 * u.m
+
+        result = duck + q_meter
+        assert isinstance(result, DuckArray)
+
+        # This is the critical case that was previously raising ValueError
+        result = q_meter + duck
+        assert isinstance(result, DuckArray)
+        # Result should handle unit conversion properly
+        assert np.isclose(result.ndarray.to(u.m).value, 1.001)
+
+    def test_quantity_with_incompatible_object(self):
+        """Test that truly incompatible types still raise TypeError."""
+
+        # This should raise TypeError since neither Quantity nor str
+        # can handle the operation
+        with pytest.raises(TypeError):
+            (1 * u.m) + "invalid"
+
+        with pytest.raises(TypeError):
+            "invalid" + (1 * u.m)
