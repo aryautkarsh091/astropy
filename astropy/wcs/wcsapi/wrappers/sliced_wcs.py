@@ -154,11 +154,34 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                              "at least one pixel and one world dimension.")
 
     @lazyproperty
+    def _dropped_world_coords(self):
+        """
+        Compute world coordinates for dropped dimensions at the sliced pixel positions.
+
+        This computes the world coordinates by constructing a pixel array where:
+        - For kept pixel dimensions: use 0 as a reference point
+        - For dropped pixel dimensions: use the actual sliced integer position
+
+        Returns an array of world coordinates for the underlying WCS, which can be
+        indexed to get values for dropped world dimensions.
+        """
+        pixel_arrays = []
+        for ipix in range(self._wcs.pixel_n_dim):
+            if isinstance(self._slices_pixel[ipix], numbers.Integral):
+                # Use the sliced pixel position for dropped dimensions
+                pixel_arrays.append(self._slices_pixel[ipix])
+            else:
+                # Use 0 for kept dimensions as a reference point
+                pixel_arrays.append(0)
+
+        return self._wcs.pixel_to_world_values(*pixel_arrays)
+
+    @lazyproperty
     def dropped_world_dimensions(self):
         """
         Information describing the dropped world dimensions.
         """
-        world_coords = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+        world_coords = self._dropped_world_coords
         dropped_info = defaultdict(list)
 
         for i in range(self._wcs.world_n_dim):
@@ -251,7 +274,8 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the world coordinate corresponding to the sliced position
+                world_arrays_new.append(self._dropped_world_coords[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
