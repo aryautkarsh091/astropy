@@ -1299,6 +1299,41 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # Try Python's native string representation first, as it often provides
+    # a more compact representation that still round-trips correctly.
+    value_str = str(value)
+
+    # Check if Python's str() is suitable:
+    # 1. Must be <= 20 characters (FITS value field limit)
+    # 2. Must round-trip correctly (preserve the exact value)
+    # 3. Must have decimal point or E for FITS compliance
+    if len(value_str) <= 20 and float(value_str) == value:
+        # Normalize 'e' to 'E' for FITS standard compliance
+        if 'e' in value_str:
+            value_str = value_str.replace('e', 'E')
+
+        # Ensure FITS compliance: must have '.' or 'E' to distinguish from integer
+        if "." not in value_str and "E" not in value_str:
+            value_str += ".0"
+
+        # Handle E notation normalization if present
+        if "E" in value_str:
+            # On some Windows builds of Python (and possibly other platforms?) the
+            # exponent is zero-padded out to, it seems, three digits.  Normalize
+            # the format to pad only to two digits.
+            significand, exponent = value_str.split("E")
+            if exponent[0] in ("+", "-"):
+                sign = exponent[0]
+                exponent = exponent[1:]
+            else:
+                sign = ""
+            value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+        # Re-check length after potential modifications
+        if len(value_str) <= 20:
+            return value_str
+
+    # Fall back to the original .16G formatting if str() wasn't suitable
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"

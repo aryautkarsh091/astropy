@@ -137,6 +137,66 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_format_compact_representation(self):
+        """
+        Test that float formatting uses compact representation when possible.
+
+        Regression test for issue where floats were unnecessarily expanded
+        (e.g., 0.009125 -> 0.009124999999999999), causing comment truncation.
+        """
+        # Test the main issue: a float that has a compact str() representation
+        # should not be expanded unnecessarily
+        value = 0.009125
+        c = fits.Card('HIERARCH ESO IFM CL RADIUS', value,
+                      '[m] radius arround actuator to avoid')
+
+        # The card should use the compact representation "0.009125" (8 chars)
+        # instead of "0.009124999999999999" (20 chars)
+        card_str = str(c)
+        assert '0.009125' in card_str
+        assert '0.009124999999999999' not in card_str
+
+        # The comment should not be truncated
+        assert '[m] radius arround actuator to avoid' in card_str
+
+        # Verify value is preserved correctly
+        assert c.value == value
+
+        # Test various other float values to ensure compact representation
+        test_cases = [
+            (0.009125, '0.009125'),
+            (1.0, '1.0'),
+            (1.5, '1.5'),
+            (0.1, '0.1'),
+            (0.01, '0.01'),
+            (3.141592653589793, '3.141592653589793'),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card('TEST', val)
+            card_str = str(c)
+            # Check that the expected compact representation is used
+            assert expected_str in card_str
+            # Verify round-trip
+            assert c.value == val
+
+        # Test that scientific notation is properly formatted with 'E' not 'e'
+        c = fits.Card('TEST', 1e-10)
+        card_str = str(c)
+        assert 'E-10' in card_str or 'E-010' in card_str
+        assert 'e-10' not in card_str
+
+        # Test very large floats still work
+        c = fits.Card('TEST', 1e20)
+        assert c.value == 1e20
+
+        # Test that values requiring more precision still work
+        # (when str() is too long, should fall back to .16G)
+        very_long = -4.673746367476376e+32
+        c = fits.Card('TEST', very_long)
+        # Just verify it doesn't crash and preserves value reasonably
+        assert c.value == very_long
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 
