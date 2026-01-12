@@ -150,6 +150,44 @@ class TestQuantityCreation:
         q5 = u.Quantity(decimal.Decimal('10.25'), u.m, dtype=object)
         assert q5.dtype == object
 
+    def test_preserve_float16_dtype(self):
+        """Test that float16 dtype is preserved (closes #6867)"""
+        # Test scalar float16
+        val16 = np.float16(1.5)
+        q16 = val16 * u.km
+        assert q16.dtype == np.float16
+
+        # Test float16 array
+        arr16 = np.array([1., 2., 3.], dtype=np.float16)
+        qarr16 = u.Quantity(arr16, u.m)
+        assert qarr16.dtype == np.float16
+
+        # Test that other float types are still preserved
+        val32 = np.float32(1.5)
+        q32 = val32 * u.km
+        assert q32.dtype == np.float32
+
+        val64 = np.float64(1.5)
+        q64 = val64 * u.km
+        assert q64.dtype == np.float64
+
+        # Test with Quantity input
+        q16_input = u.Quantity(1.5, u.m, dtype=np.float16)
+        q16_output = u.Quantity(q16_input, u.km)
+        # When converting units, float is used, but this is expected behavior
+        # The important thing is that when no conversion is needed, dtype is preserved
+        q16_same_unit = u.Quantity(q16_input, u.m)
+        assert q16_same_unit.dtype == np.float16
+
+        # Test that complex types are also preserved
+        val_complex64 = np.complex64(1.5 + 2.0j)
+        q_complex64 = val_complex64 * u.m
+        assert q_complex64.dtype == np.complex64
+
+        val_complex128 = np.complex128(1.5 + 2.0j)
+        q_complex128 = val_complex128 * u.m
+        assert q_complex128.dtype == np.complex128
+
     def test_copy(self):
 
         # By default, a new quantity is constructed, but not if copy=False
