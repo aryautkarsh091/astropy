@@ -17,7 +17,7 @@ from astropy import log
 from astropy.units import Quantity, QuantityInfo
 from astropy.utils import isiterable, ShapedLikeNDArray
 from astropy.utils.console import color_print
-from astropy.utils.exceptions import AstropyUserWarning
+from astropy.utils.exceptions import AstropyUserWarning, AstropyDeprecationWarning
 from astropy.utils.masked import Masked
 from astropy.utils.metadata import MetaData, MetaAttribute
 from astropy.utils.data_info import BaseColumnInfo, MixinInfo, DataInfo
@@ -1243,6 +1243,12 @@ class Table:
         # mixin class
         if (not isinstance(data, Column) and not data_is_mixin
                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
+            warnings.warn(
+                "Automatic conversion of structured numpy arrays to NdarrayMixin is "
+                "deprecated and will be removed in version 5.2. "
+                "To silence this warning, explicitly wrap the structured array in a "
+                "Column object or NdarrayMixin.",
+                AstropyDeprecationWarning)
             data = data.view(NdarrayMixin)
             data_is_mixin = True
 

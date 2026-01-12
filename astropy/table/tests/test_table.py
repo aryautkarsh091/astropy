@@ -22,7 +22,7 @@ from astropy.tests.helper import assert_follows_unicode_guidelines
 from astropy.coordinates import SkyCoord
 
 from astropy.utils.data import get_pkg_data_filename
-from astropy.utils.exceptions import AstropyUserWarning
+from astropy.utils.exceptions import AstropyUserWarning, AstropyDeprecationWarning
 from astropy import table
 from astropy import units as u
 from astropy.time import Time, TimeDelta
@@ -1322,7 +1322,10 @@ class TestIterator():
         d = np.array([(2, 1),
                       (3, 6),
                       (4, 5)], dtype=[('a', 'i4'), ('b', 'i4')])
-        t = table_types.Table(d)
+        # Structured array will trigger deprecation warning
+        with pytest.warns(AstropyDeprecationWarning,
+                          match="Automatic conversion of structured numpy arrays to NdarrayMixin"):
+            t = table_types.Table(d)
         if t.masked:
             with pytest.raises(ValueError):
                 t[0] == d[0]
