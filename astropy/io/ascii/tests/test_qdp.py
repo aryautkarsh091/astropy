@@ -245,3 +245,82 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test lowercase commands
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+
+    path = tmp_path / "test_lower.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        table = Table.read(path, format="ascii.qdp")
+
+    assert len(table) == 1
+    assert "col1" in table.colnames
+    assert "col1_err" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert table["col1"][0] == 1
+    assert table["col1_err"][0] == 0.5
+    assert table["col2"][0] == 1
+    assert table["col2_err"][0] == 0.5
+
+
+def test_read_mixed_case_commands(tmp_path):
+    """Test that QDP commands work with mixed case."""
+    # Test mixed case commands
+    example_qdp_mixed = """
+    Read Terr 1
+    Read Serr 2
+    1 0.5 -0.3 2 0.1
+    """
+
+    path = tmp_path / "test_mixed.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        table = Table.read(path, format="ascii.qdp")
+
+    assert len(table) == 1
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert "col2" in table.colnames
+    assert "col2_err" in table.colnames
+    assert table["col1"][0] == 1
+    assert table["col1_perr"][0] == 0.5
+    assert table["col1_nerr"][0] == -0.3
+    assert table["col2"][0] == 2
+    assert table["col2_err"][0] == 0.1
+
+
+def test_read_all_lowercase_terr(tmp_path):
+    """Test lowercase TERR command."""
+    example_qdp = """
+    read terr 1
+    1 0.5 -0.3
+    2 0.6 -0.4
+    """
+
+    path = tmp_path / "test_terr_lower.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp, file=fp)
+
+    with pytest.warns(UserWarning) as record:
+        table = Table.read(path, format="ascii.qdp")
+
+    assert len(table) == 2
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_perr"], [0.5, 0.6])
+    assert np.allclose(table["col1_nerr"], [-0.3, -0.4])
