@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import threading
 import warnings
 
 import erfa
@@ -32,6 +33,12 @@ from .sky_coordinate_parsers import (
 )
 
 __all__ = ["SkyCoord", "SkyCoordInfo"]
+
+
+# Thread-local storage for tracking AttributeErrors during __getattr__ calls.
+# This helps preserve the original error message when a property/descriptor
+# raises AttributeError, preventing misleading error messages in subclasses.
+_getattr_attr_error = threading.local()
 
 
 class SkyCoordInfo(MixinInfo):
@@ -871,8 +878,27 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # Check if this attribute is a descriptor (e.g., property) in the class.
+        # If so, and we have a recent AttributeError from __getattr__, it means
+        # the descriptor raised an AttributeError. We should preserve that error
+        # message instead of claiming the attribute doesn't exist.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                descriptor = cls.__dict__[attr]
+                if hasattr(descriptor, '__get__'):
+                    # This is a descriptor. Check if we have a stored error.
+                    if hasattr(_getattr_attr_error, 'error') and _getattr_attr_error.error is not None:
+                        stored_error = _getattr_attr_error.error
+                        _getattr_attr_error.error = None  # Clear after using it
+                        # Re-raise the stored error to preserve the original message
+                        raise stored_error
+                    # If no stored error but this is a descriptor, let it fail naturally
+                    break
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
+                # Clear any stored error on successful return
+                _getattr_attr_error.error = None
                 return self  # Should this be a deepcopy of self?
 
             # Anything in the set of all possible frame_attr_names is handled
@@ -880,24 +906,38 @@ class SkyCoord(ShapedLikeNDArray):
             # to self.frame otherwise get it from self._<attr>.
             if attr in frame_transform_graph.frame_attributes:
                 if attr in self.frame.frame_attributes:
-                    return getattr(self.frame, attr)
+                    result = getattr(self.frame, attr)
                 else:
-                    return getattr(self, "_" + attr, None)
+                    result = getattr(self, "_" + attr, None)
+                # Clear any stored error on successful return
+                _getattr_attr_error.error = None
+                return result
 
             # Some attributes might not fall in the above category but still
             # are available through self._sky_coord_frame.
             if not attr.startswith("_") and hasattr(self._sky_coord_frame, attr):
-                return getattr(self._sky_coord_frame, attr)
+                result = getattr(self._sky_coord_frame, attr)
+                # Clear any stored error on successful return
+                _getattr_attr_error.error = None
+                return result
 
             # Try to interpret as a new frame for transforming.
             frame_cls = frame_transform_graph.lookup_name(attr)
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
-                return self.transform_to(attr)
+                result = self.transform_to(attr)
+                # Clear any stored error on successful return
+                _getattr_attr_error.error = None
+                return result
 
-        # Fail
-        raise AttributeError(
+        # Fail - create and store the error for potential re-use if this is
+        # being called from within a property/descriptor.
+        # Only store if we don't already have one stored (to preserve the deepest error).
+        error = AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
+        if not (hasattr(_getattr_attr_error, 'error') and _getattr_attr_error.error is not None):
+            _getattr_attr_error.error = error
+        raise error
 
     def __setattr__(self, attr, val):
         # This is to make anything available through __getattr__ immutable
