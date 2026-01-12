@@ -244,6 +244,11 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
 
     def world_to_pixel_values(self, *world_arrays):
         world_arrays = tuple(map(np.asanyarray, world_arrays))
+
+        # Get the world coordinates for dropped dimensions by computing them
+        # at the reference pixel location (all zeros in the sliced frame)
+        world_coords_dropped = self._pixel_to_world_values_all(*[0]*len(self._pixel_keep))
+
         world_arrays_new = []
         iworld_curr = -1
         for iworld in range(self._wcs.world_n_dim):
@@ -251,7 +256,9 @@ class SlicedLowLevelWCS(BaseWCSWrapper):
                 iworld_curr += 1
                 world_arrays_new.append(world_arrays[iworld_curr])
             else:
-                world_arrays_new.append(1.)
+                # Use the actual world coordinate value for the dropped dimension
+                # instead of a placeholder value
+                world_arrays_new.append(world_coords_dropped[iworld])
 
         world_arrays_new = np.broadcast_arrays(*world_arrays_new)
         pixel_arrays = list(self._wcs.world_to_pixel_values(*world_arrays_new))
