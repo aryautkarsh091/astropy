@@ -419,6 +419,31 @@ class TestDiff(FitsTestCase):
         assert diff.diff_ratio == 0
         assert diff.diff_total == 0
 
+    def test_identical_vla_tables_q_format(self):
+        """
+        Regression test for VLA columns with Q format (64-bit descriptor).
+
+        Ensure that comparing identical files with VLA columns using 'Q' format
+        doesn't report false differences.
+        """
+        # Test with Q format (64-bit VLA descriptor)
+        c1 = Column("A", format="QD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([c1])
+        tb = BinTableHDU.from_columns([c1.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical, "VLA columns with Q format should be identical"
+        assert diff.diff_total == 0
+
+        # Also test with P format (32-bit VLA descriptor) to ensure it still works
+        c2 = Column("B", format="PD", array=[[0], [0, 0]])
+        ta2 = BinTableHDU.from_columns([c2])
+        tb2 = BinTableHDU.from_columns([c2.copy()])
+
+        diff2 = TableDataDiff(ta2.data, tb2.data)
+        assert diff2.identical, "VLA columns with P format should be identical"
+        assert diff2.diff_total == 0
+
     def test_diff_empty_tables(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/178
