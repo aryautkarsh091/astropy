@@ -626,6 +626,51 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for double single-quote ('') handling in CONTINUE cards.
+
+        When a string value contains '' (representing a single quote in FITS format)
+        and the string is long enough to require CONTINUE cards, the escaped quotes
+        should not be split incorrectly across card boundaries.
+
+        This ensures that values can round-trip correctly through serialization
+        and deserialization.
+
+        Regression test for issue where escaped quote pairs ('''') could be split
+        across CONTINUE card boundaries, causing incorrect parsing when the string
+        is reconstructed from the card image.
+        """
+        # Test strings ending with '' - this was the primary reported issue
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: "
+                f"card1.value={card1.value!r}, card2.value={card2.value!r}"
+            )
+
+        # Test strings with '' in the middle - also from the bug report
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n} with '' in middle: "
+                f"card1.value={card1.value!r}, card2.value={card2.value!r}"
+            )
+
+        # Test multiple '' pairs in long string without spaces
+        test_value = "x" * 30 + "''" + "x" * 30 + "''"
+        card1 = fits.Card('TEST', test_value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
+        # Test string starting and ending with ''
+        test_value = "''" + "x" * 60 + "''"
+        card1 = fits.Card('TEST', test_value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
