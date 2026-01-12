@@ -50,6 +50,13 @@ class RST(FixedWidth):
     or for ones which define column spans through the use of an additional
     line of dashes in the header.
 
+    Parameters
+    ----------
+    header_rows : list, optional
+        List of column attributes to include as header rows in the output table.
+        Defaults to ['name']. Can include additional attributes like 'unit',
+        'dtype', 'format', 'description', etc.
+
     """
 
     _format_name = "rst"
@@ -57,8 +64,8 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
