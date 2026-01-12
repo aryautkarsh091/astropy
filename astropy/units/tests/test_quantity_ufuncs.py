@@ -1404,3 +1404,135 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckArrayInteraction:
+    """
+    Test that Quantity properly returns NotImplemented for duck arrays
+    when it cannot handle the operation, allowing reflected operations to work.
+
+    This addresses GitHub issue where duck array types that implement
+    __array_ufunc__ should be able to handle operations via reflected
+    operators when Quantity cannot convert them.
+    """
+
+    def test_quantity_duckarray_returns_notimplemented(self):
+        """Test that incompatible duck arrays cause NotImplemented to be returned."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class MinimalDuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array for testing."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, MinimalDuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return MinimalDuckArray(result)
+
+                return NotImplemented
+
+        # Test case 1: DuckArray + Quantity with same units (should work)
+        duck1 = MinimalDuckArray(1 * u.mm)
+        result1 = duck1 + (1 * u.mm)
+        assert isinstance(result1, MinimalDuckArray)
+        assert result1.ndarray == 2 * u.mm
+
+        # Test case 2: DuckArray + Quantity with compatible units (should work)
+        duck2 = MinimalDuckArray(1 * u.mm)
+        result2 = duck2 + (1 * u.m)
+        assert isinstance(result2, MinimalDuckArray)
+        assert result2.ndarray == 1001 * u.mm
+
+        # Test case 3: Quantity + DuckArray with same units (should work)
+        duck3 = MinimalDuckArray(1 * u.mm)
+        result3 = (1 * u.mm) + duck3
+        assert isinstance(result3, MinimalDuckArray)
+        assert result3.ndarray == 2 * u.mm
+
+        # Test case 4: Quantity + DuckArray with compatible but different units
+        # This is the critical test case that was failing before the fix
+        # Quantity.__array_ufunc__ should return NotImplemented, allowing
+        # MinimalDuckArray.__radd__ to be called
+        duck4 = MinimalDuckArray(1 * u.mm)
+        result4 = (1 * u.m) + duck4
+        assert isinstance(result4, MinimalDuckArray)
+        # The result should be in mm since that's what the DuckArray uses
+        assert result4.ndarray == 1001 * u.mm
+
+    def test_quantity_duck_array_with_other_ufuncs(self):
+        """Test that duck arrays work with various ufuncs, not just add."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class MinimalDuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """Minimal duck array for testing."""
+
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, MinimalDuckArray) else inp
+                    for inp in inputs
+                ]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return MinimalDuckArray(result)
+
+                return NotImplemented
+
+        # Test subtraction
+        duck_sub = MinimalDuckArray(10 * u.mm)
+        result_sub = (1 * u.m) - duck_sub
+        assert isinstance(result_sub, MinimalDuckArray)
+        assert result_sub.ndarray == 990 * u.mm
+
+        # Test multiplication
+        duck_mul = MinimalDuckArray(5 * u.m)
+        result_mul = (2 * u.dimensionless_unscaled) * duck_mul
+        assert isinstance(result_mul, MinimalDuckArray)
+        assert result_mul.ndarray == 10 * u.m
+
+    def test_quantity_incompatible_duck_array(self):
+        """Test that truly incompatible duck arrays return NotImplemented."""
+
+        class IncompatibleDuckArray:
+            """Duck array that cannot be converted to a numeric array."""
+
+            def __init__(self, value):
+                self.value = value
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                return NotImplemented
+
+        # Quantity should return NotImplemented for this type
+        incompatible = IncompatibleDuckArray("not a number")
+        q = 1 * u.m
+
+        # This should not raise an error, but return NotImplemented
+        # which will then raise a TypeError from Python since neither side can handle it
+        with pytest.raises(TypeError):
+            q + incompatible
