@@ -2788,6 +2788,102 @@ class TestRecordValuedKeywordCards(FitsTestCase):
                                   keywords=['DOES_NOT_EXIST'])
         assert mytable is None
 
+    def test_card_fromstring_bytes(self):
+        """Test that Card.fromstring accepts bytes (Python 3)."""
+        # Test with a simple card in bytes format
+        card_bytes = b"SIMPLE  =                    T / file does conform to FITS standard"
+        card_str = "SIMPLE  =                    T / file does conform to FITS standard"
+
+        # Create cards from both bytes and str
+        card_from_bytes = fits.Card.fromstring(card_bytes)
+        card_from_str = fits.Card.fromstring(card_str)
+
+        # They should be equivalent
+        assert card_from_bytes.keyword == card_from_str.keyword == 'SIMPLE'
+        assert card_from_bytes.value == card_from_str.value == True
+        assert card_from_bytes.comment == card_from_str.comment
+
+    def test_card_fromstring_bytes_with_value(self):
+        """Test Card.fromstring with bytes containing various value types."""
+        # Test integer value
+        card_bytes = b"BITPIX  =                   16 / number of bits per data pixel"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'BITPIX'
+        assert card.value == 16
+
+        # Test string value
+        card_bytes = b"AUTHOR  = 'John Doe'           / Name of the author"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'AUTHOR'
+        assert card.value == 'John Doe'
+
+        # Test float value
+        card_bytes = b"EXPTIME =              1800.5 / Exposure time in seconds"
+        card = fits.Card.fromstring(card_bytes)
+        assert card.keyword == 'EXPTIME'
+        assert card.value == 1800.5
+
+    def test_header_fromstring_bytes(self):
+        """Test that Header.fromstring accepts bytes."""
+        # Create a simple header as bytes
+        header_bytes = (
+            b"SIMPLE  =                    T / file does conform to FITS standard             "
+            b"BITPIX  =                   16 / number of bits per data pixel                  "
+            b"NAXIS   =                    2 / number of data axes                            "
+            b"NAXIS1  =                  512 / length of data axis 1                          "
+            b"NAXIS2  =                  512 / length of data axis 2                          "
+            b"END                                                                             "
+        )
+
+        # Create the same header as a string for comparison
+        header_str = (
+            "SIMPLE  =                    T / file does conform to FITS standard             "
+            "BITPIX  =                   16 / number of bits per data pixel                  "
+            "NAXIS   =                    2 / number of data axes                            "
+            "NAXIS1  =                  512 / length of data axis 1                          "
+            "NAXIS2  =                  512 / length of data axis 2                          "
+            "END                                                                             "
+        )
+
+        # Create headers from both bytes and str
+        header_from_bytes = fits.Header.fromstring(header_bytes)
+        header_from_str = fits.Header.fromstring(header_str)
+
+        # They should be equivalent
+        assert len(header_from_bytes) == len(header_from_str)
+        assert header_from_bytes['SIMPLE'] == header_from_str['SIMPLE'] == True
+        assert header_from_bytes['BITPIX'] == header_from_str['BITPIX'] == 16
+        assert header_from_bytes['NAXIS'] == header_from_str['NAXIS'] == 2
+        assert header_from_bytes['NAXIS1'] == header_from_str['NAXIS1'] == 512
+        assert header_from_bytes['NAXIS2'] == header_from_str['NAXIS2'] == 512
+
+    def test_header_fromstring_bytes_with_sep(self):
+        """Test Header.fromstring with bytes and separator."""
+        # Create header with newline separators
+        cards_bytes = b'\n'.join([
+            b"SIMPLE  =                    T / file does conform to FITS standard",
+            b"BITPIX  =                   16 / number of bits per data pixel",
+            b"NAXIS   =                    2 / number of data axes",
+            b"END"
+        ])
+
+        cards_str = '\n'.join([
+            "SIMPLE  =                    T / file does conform to FITS standard",
+            "BITPIX  =                   16 / number of bits per data pixel",
+            "NAXIS   =                    2 / number of data axes",
+            "END"
+        ])
+
+        # Create headers
+        header_from_bytes = fits.Header.fromstring(cards_bytes, sep='\n')
+        header_from_str = fits.Header.fromstring(cards_str, sep='\n')
+
+        # They should be equivalent
+        assert len(header_from_bytes) == len(header_from_str)
+        assert header_from_bytes['SIMPLE'] == header_from_str['SIMPLE'] == True
+        assert header_from_bytes['BITPIX'] == header_from_str['BITPIX'] == 16
+        assert header_from_bytes['NAXIS'] == header_from_str['NAXIS'] == 2
+
     @pytest.mark.parametrize('mode', ['wb', 'wb+', 'ab', 'ab+'])
     def test_hdu_writeto_mode(self, mode):
 
