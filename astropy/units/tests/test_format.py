@@ -99,6 +99,34 @@ def test_cds_grammar(strings, unit):
         assert unit2 == unit
 
 
+def test_cds_multiple_divisions():
+    """
+    Test that multiple consecutive divisions are parsed correctly (left-associative).
+    This is a regression test for issue where J/m/s/kpc2 was parsed as J*s/(m*kpc2)
+    instead of J/(m*s*kpc2).
+    """
+    # Test case from the bug report
+    # 10+3J/m/s/kpc2 should be 1e3 * J / (m * s * kpc**2)
+    unit1 = u_format.CDS.parse("10+3J/m/s/kpc2")
+    expected1 = 1e3 * u.J / (u.m * u.s * u.kpc**2)
+    assert unit1 == expected1
+
+    # 10-7J/s/kpc2 should be 1e-7 * J / (s * kpc**2)
+    unit2 = u_format.CDS.parse("10-7J/s/kpc2")
+    expected2 = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert unit2 == expected2
+
+    # Additional test: simple triple division
+    unit3 = u_format.CDS.parse("m/s/kg")
+    expected3 = u.m / (u.s * u.kg)
+    assert unit3 == expected3
+
+    # Test with product and division mixed
+    unit4 = u_format.CDS.parse("J.m/s/kg")
+    expected4 = (u.J * u.m) / (u.s * u.kg)
+    assert unit4 == expected4
+
+
 @pytest.mark.parametrize(
     "string",
     [

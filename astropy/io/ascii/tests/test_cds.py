@@ -552,3 +552,52 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multiple_division_units():
+    """
+    Test reading MRT files with composite units containing multiple divisions.
+    This is a regression test for the bug where units like "10+3J/m/s/kpc2"
+    were incorrectly parsed with wrong division order.
+
+    See: https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Create test MRT content with units that have multiple divisions
+    test_mrt = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+ID0001     1.99101    6.78822
+ID0001     1.31142    5.01932
+"""
+    # Read the table
+    dat = Table.read(StringIO(test_mrt), format='ascii.cds')
+
+    # Check that table was read successfully
+    assert len(dat) == 5
+    assert 'SBCONT' in dat.colnames
+    assert 'SBLINE' in dat.colnames
+
+    # Check the units are parsed correctly
+    # SBCONT should be 1e3 * J / (m * s * kpc**2), not 1e3 * J * s / (m * kpc**2)
+    expected_sbcont = 1e3 * u.J / (u.m * u.s * u.kpc**2)
+    assert dat['SBCONT'].unit == expected_sbcont
+
+    # SBLINE should be 1e-7 * J / (s * kpc**2), not 1e-7 * J * kpc**2 / s
+    expected_sbline = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert dat['SBLINE'].unit == expected_sbline
+
+    # Verify data values
+    assert_almost_equal(dat['SBCONT'][0], 70.992)
+    assert_almost_equal(dat['SBLINE'][0], 38.5104)
