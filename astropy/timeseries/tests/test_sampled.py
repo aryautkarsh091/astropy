@@ -396,6 +396,34 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    # Test for issue where removing a required column (other than the first)
+    # produces a misleading error message.
+    # Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    import numpy as np
+
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # Removing a required column should produce an error that mentions
+    # the missing column, not say "expected 'time' but found 'time'"
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+    assert 'flux' in exc.value.args[0]
+    assert 'missing' in exc.value.args[0]
+
+    # Test with multiple missing columns
+    ts2 = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7], 'mag': [1, 2, 3]})
+    ts2._required_columns = ['time', 'flux', 'mag']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(['flux', 'mag'])
+    assert 'flux' in exc.value.args[0]
+    assert 'mag' in exc.value.args[0]
+    assert 'missing' in exc.value.args[0]
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
