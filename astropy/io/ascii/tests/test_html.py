@@ -728,3 +728,64 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats_with_function():
+    """
+    Test that the HTML writer respects the formats parameter with a function.
+    """
+    # Create a table with floating point numbers
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Write to HTML with formatting applied to column 'a'
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the full precision values are NOT in the output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+
+def test_write_table_html_formats_with_string():
+    """
+    Test that the HTML writer respects the formats parameter with a format string.
+    """
+    # Create a table with floating point numbers
+    t = Table([[1.5, 2.75], [10, 20]], names=('a', 'b'))
+
+    # Write to HTML with formatting applied to column 'a'
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': '%.1f'})
+
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '<td>1.5</td>' in output
+    assert '<td>2.8</td>' in output or '<td>2.7</td>' in output  # Allow for rounding
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the HTML writer respects the formats parameter with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456, 2.34567), (3.45678, 4.56789), (5.67890, 6.78901)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Write to HTML with formatting applied to column 'C2'
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C2': '%.2f'})
+
+    output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    # Make sure the full precision values are NOT in the output
+    assert '1.23456' not in output
+    assert '2.34567' not in output
