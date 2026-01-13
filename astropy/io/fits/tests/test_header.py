@@ -2794,3 +2794,55 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+def test_header_fromstring_bytes():
+    """Test that Header.fromstring accepts Python 3 bytes.
+
+    This is a regression test for issue where Header.fromstring
+    would not accept bytes on Python 3, only unicode strings.
+    """
+    # Create a simple FITS header as bytes
+    header_str = "SIMPLE  =                    T / conforms to FITS standard                      "
+    header_bytes = header_str.encode('ascii')
+
+    # Test with bytes
+    header = fits.Header.fromstring(header_bytes)
+    assert header['SIMPLE'] is True
+
+    # Test with string (should still work)
+    header2 = fits.Header.fromstring(header_str)
+    assert header2['SIMPLE'] is True
+
+    # Test with multiple cards as bytes
+    header_str = (
+        "SIMPLE  =                    T / conforms to FITS standard                      "
+        "BITPIX  =                    8 / array data type                                "
+        "NAXIS   =                    0 / number of array dimensions                     "
+    )
+    header_bytes = header_str.encode('ascii')
+    header = fits.Header.fromstring(header_bytes)
+    assert header['SIMPLE'] is True
+    assert header['BITPIX'] == 8
+    assert header['NAXIS'] == 0
+
+
+def test_card_fromstring_bytes():
+    """Test that Card.fromstring accepts Python 3 bytes.
+
+    This is a regression test for issue where Card.fromstring
+    would not accept bytes on Python 3, only unicode strings.
+    """
+    # Create a simple card as bytes
+    card_str = "SIMPLE  =                    T / conforms to FITS standard                      "
+    card_bytes = card_str.encode('ascii')
+
+    # Test with bytes
+    card = fits.Card.fromstring(card_bytes)
+    assert card.keyword == 'SIMPLE'
+    assert card.value is True
+
+    # Test with string (should still work)
+    card2 = fits.Card.fromstring(card_str)
+    assert card2.keyword == 'SIMPLE'
+    assert card2.value is True
