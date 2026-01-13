@@ -1227,6 +1227,41 @@ def test_arithmetics_mask_func():
 
 
 @pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
+def test_arithmetics_mask_one_operand_no_mask(meth):
+    """Test that mask propagation works when one operand doesn't have a mask.
+
+    Regression test for issue where mask propagation with handle_mask=np.bitwise_or
+    would fail when one operand has a mask and the other doesn't (e.g., when
+    multiplying by a scalar constant).
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test: no mask * no mask -> no mask
+    result = getattr(nref_nomask, meth)(1., handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # Test: mask * mask -> combined mask
+    result = getattr(nref_mask, meth)(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test: mask * constant (no mask) -> mask preserved
+    result = getattr(nref_mask, meth)(1., handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test: mask * no mask NDData -> mask preserved
+    result = getattr(nref_mask, meth)(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test: no mask * mask -> mask preserved
+    result = getattr(nref_nomask, meth)(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+
+@pytest.mark.parametrize("meth", ["add", "subtract", "divide", "multiply"])
 def test_two_argument_useage(meth):
     ndd1 = NDDataArithmetic(np.ones((3, 3)))
     ndd2 = NDDataArithmetic(np.ones((3, 3)))
