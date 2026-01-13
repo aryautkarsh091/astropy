@@ -148,3 +148,48 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models maintain correct separability.
+
+    This is a regression test for the issue where nested CompoundModels
+    would incorrectly show coupled inputs/outputs even when they should
+    be independent.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test 1: Simple compound model should have diagonal separability matrix
+    result_simple = separability_matrix(cm)
+    expected_simple = np.array([[True, False], [False, True]])
+    assert_allclose(result_simple, expected_simple)
+
+    # Test 2: Extended compound model (non-nested)
+    # Pix2Sky_TAN has 2 inputs and 2 outputs (not separable)
+    # The two Linear1D models should be independent
+    extended = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    result_extended = separability_matrix(extended)
+    expected_extended = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result_extended, expected_extended)
+
+    # Test 3: Nested compound model
+    # This should give the same result as Test 2
+    nested = models.Pix2Sky_TAN() & cm
+    result_nested = separability_matrix(nested)
+    expected_nested = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result_nested, expected_nested)
+
+    # Verify that nested and extended give the same result
+    assert_allclose(result_nested, result_extended)
