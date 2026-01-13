@@ -245,3 +245,68 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase commands
+    example_qdp_lower = """
+    ! Test lowercase commands
+    read serr 1 2
+    1 0.5 1 0.5
+    2 0.6 2 0.6
+    """
+
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    ! Test mixed case commands
+    Read Terr 1
+    Read Serr 2
+    1 0.1 0.2 2 0.3
+    2 0.4 0.5 3 0.6
+    """
+
+    # Test with uppercase commands (should still work)
+    example_qdp_upper = """
+    ! Test uppercase commands
+    READ SERR 1 2
+    1 0.5 1 0.5
+    2 0.6 2 0.6
+    """
+
+    # Test lowercase
+    path_lower = tmp_path / "test_lower.qdp"
+    with open(path_lower, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    table_lower = _read_table_qdp(str(path_lower), names=["col1", "col2"], table_id=0)
+    assert len(table_lower) == 2
+    assert "col1" in table_lower.colnames
+    assert "col1_err" in table_lower.colnames
+    assert "col2" in table_lower.colnames
+    assert "col2_err" in table_lower.colnames
+    assert np.allclose(table_lower["col1"], [1, 2])
+    assert np.allclose(table_lower["col1_err"], [0.5, 0.6])
+
+    # Test mixed case
+    path_mixed = tmp_path / "test_mixed.qdp"
+    with open(path_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table_mixed = _read_table_qdp(str(path_mixed), names=["col1", "col2"], table_id=0)
+    assert len(table_mixed) == 2
+    assert "col1" in table_mixed.colnames
+    assert "col1_perr" in table_mixed.colnames
+    assert "col1_nerr" in table_mixed.colnames
+    assert "col2" in table_mixed.colnames
+    assert "col2_err" in table_mixed.colnames
+
+    # Test uppercase (regression test)
+    path_upper = tmp_path / "test_upper.qdp"
+    with open(path_upper, "w") as fp:
+        print(example_qdp_upper, file=fp)
+
+    table_upper = _read_table_qdp(str(path_upper), names=["col1", "col2"], table_id=0)
+    assert len(table_upper) == 2
+    assert np.allclose(table_upper["col1"], table_lower["col1"])
+    assert np.allclose(table_upper["col1_err"], table_lower["col1_err"])

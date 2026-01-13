@@ -34,6 +34,8 @@ def _line_type(line, delimiter=None):
     --------
     >>> _line_type("READ SERR 3")
     'command'
+    >>> _line_type("read serr 3")
+    'command'
     >>> _line_type(" \\n    !some gibberish")
     'comment'
     >>> _line_type("   ")
@@ -60,7 +62,7 @@ def _line_type(line, delimiter=None):
     ValueError: Unrecognized QDP line...
     """
     _decimal_re = r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?"
-    _command_re = r"READ [TS]ERR(\s+[0-9]+)+"
+    _command_re = r"[Rr][Ee][Aa][Dd] [TtSs][Ee][Rr][Rr](\s+[0-9]+)+"
 
     sep = delimiter
     if delimiter is None:
@@ -544,8 +546,10 @@ class QDP(basic.Basic):
     This file format can contain multiple tables, separated by a line full
     of ``NO``s. Comments are exclamation marks, and missing values are single
     ``NO`` entries. The delimiter is usually whitespace, more rarely a comma.
-    The QDP format differentiates between data and error columns. The table
-    above has commands::
+    The QDP format differentiates between data and error columns.
+
+    Commands are case-insensitive, so ``READ SERR`` and ``read serr`` are
+    equivalent. The table above has commands::
 
         READ TERR 1
         READ SERR 3
