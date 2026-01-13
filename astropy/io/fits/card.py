@@ -1041,6 +1041,67 @@ class Card(_Verify):
                 output = output[: Card.length]
         return output
 
+    def _fix_quote_splits(self, words):
+        """
+        Fix word splits that occur in the middle of escaped quote pairs ('').
+
+        When a string containing '' (representing a literal single quote) is
+        split by _words_group, the split might occur between the two quotes,
+        causing parsing issues. This method adjusts the splits to keep quote
+        pairs together.
+
+        Parameters
+        ----------
+        words : list of str
+            The list of words from _words_group
+
+        Returns
+        -------
+        list of str
+            The adjusted list of words with quote pairs preserved
+        """
+        if len(words) <= 1:
+            return words
+
+        fixed_words = []
+        i = 0
+        while i < len(words):
+            current = words[i]
+
+            # Count trailing single quotes in current word
+            trailing_quotes = 0
+            for char in reversed(current):
+                if char == "'":
+                    trailing_quotes += 1
+                else:
+                    break
+
+            # If we have an odd number of trailing quotes and there's a next word
+            if i + 1 < len(words) and trailing_quotes % 2 == 1:
+                next_word = words[i + 1]
+
+                # Count leading single quotes in next word
+                leading_quotes = 0
+                for char in next_word:
+                    if char == "'":
+                        leading_quotes += 1
+                    else:
+                        break
+
+                # If next word starts with quotes, we might have split a pair
+                if leading_quotes > 0:
+                    # Move one quote from next word to current word to fix the pair
+                    current = current + next_word[0]
+                    next_word = next_word[1:]
+
+                    # Update the next word in the list
+                    words[i + 1] = next_word
+
+            fixed_words.append(current)
+            i += 1
+
+        return fixed_words
+
     def _format_long_image(self):
         """
         Break up long string value/comment into ``CONTINUE`` cards.
@@ -1059,6 +1120,12 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix splits that occur in the middle of escaped quotes ('')
+        # This prevents issues where '' representing an empty string gets split
+        # as ' + ' causing incorrect parsing
+        words = self._fix_quote_splits(words)
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)

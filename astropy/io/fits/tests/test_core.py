@@ -1466,3 +1466,41 @@ class TestStreamingFunctions(FitsTestCase):
         # See https://github.com/astropy/astropy/issues/3766
         with fits.open(pth, memmap=True, do_not_scale_image_data=True) as hdul:
             hdul[0].data  # Just make sure it doesn't crash
+
+    def test_double_single_quote_handling(self):
+        """
+        Test that double single-quotes ('') in FITS card values are handled
+        correctly when the string is split across CONTINUE cards.
+
+        This is a regression test for an issue where '' representing a null
+        string would sometimes be converted to a single quote when the split
+        occurred at certain positions.
+        """
+        # Test strings ending with '' (null string)
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, \
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+
+        # Test strings with '' in the middle
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, \
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+
+        # Test multiple '' sequences
+        test_cases = [
+            "x" * 30 + "''" + "x" * 30 + "''",
+            "x" * 20 + "''" + "x" * 20 + "''" + "x" * 20,
+            "''" + "x" * 60 + "''",
+            "x" * 65 + "''",  # Specific failing case from issue
+            "x" * 67 + "''",  # Another failing case
+        ]
+
+        for test_value in test_cases:
+            card1 = fits.Card('CONFIG', test_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, \
+                f"Failed for value of length {len(test_value)}: expected {card1.value!r}, got {card2.value!r}"
