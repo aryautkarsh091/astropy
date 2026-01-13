@@ -899,3 +899,89 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly when slicing drops a pixel dimension
+    but the world dimensions are coupled via a PC matrix.
+
+    This is a regression test for the issue where slicing a WCS with coupled
+    dimensions (via a non-trivial PC matrix) causes world_to_pixel_values to
+    return incorrect results.
+    """
+    # Create a 3D WCS with coupled dimensions (space, space, wavelength)
+    # The PC matrix couples the spectral and spatial dimensions
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,    # 50.5
+        'CRPIX2': (ny + 1)/2,    # 12.5
+        'CRPIX3': 1.0,
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+    fits_wcs = WCS(header=wcs_header)
+
+    # Test the full (unsliced) WCS: world_to_pixel for reference point
+    result_full = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05)
+    # Expected: approximately (49.5, 12.0, 0.0)
+
+    # Slice the WCS at wavelength index 0 (creating a 2D spatial WCS)
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # The sliced WCS should give the same spatial pixel coordinates
+    # when we provide the same spatial world coordinates
+    result_sliced = sliced_wcs.world_to_pixel_values(0.0, 0.0)
+
+    # The spatial coordinates should match between full and sliced WCS
+    assert_allclose(result_sliced[0], result_full[0], rtol=1e-10, atol=1e-10,
+                   err_msg="X pixel coordinate from sliced WCS doesn't match full WCS")
+    assert_allclose(result_sliced[1], result_full[1], rtol=1e-10, atol=1e-10,
+                   err_msg="Y pixel coordinate from sliced WCS doesn't match full WCS")
+
+    # Also verify that pixel_to_world round-trips correctly
+    world_back = sliced_wcs.pixel_to_world_values(result_sliced[0], result_sliced[1])
+    assert_allclose(world_back[0], 0.0, rtol=1e-10, atol=1e-10,
+                   err_msg="Round-trip world X coordinate doesn't match")
+    assert_allclose(world_back[1], 0.0, rtol=1e-10, atol=1e-10,
+                   err_msg="Round-trip world Y coordinate doesn't match")
+
+    # Test several different world coordinate positions
+    test_positions = [
+        (0.0, 0.0),
+        (10.0, 5.0),
+        (-10.0, -5.0),
+        (25.0, 12.5),
+    ]
+
+    for wx, wy in test_positions:
+        # Get pixel coordinates from full WCS
+        result_full = fits_wcs.world_to_pixel_values(wx, wy, 1.05)
+
+        # Get pixel coordinates from sliced WCS
+        result_sliced = sliced_wcs.world_to_pixel_values(wx, wy)
+
+        # They should match
+        assert_allclose(result_sliced[0], result_full[0], rtol=1e-10, atol=1e-10,
+                       err_msg=f"X pixel doesn't match for world coords ({wx}, {wy})")
+        assert_allclose(result_sliced[1], result_full[1], rtol=1e-10, atol=1e-10,
+                       err_msg=f"Y pixel doesn't match for world coords ({wx}, {wy})")
