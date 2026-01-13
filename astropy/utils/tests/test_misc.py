@@ -89,6 +89,58 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_property():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def simple_property(self):
+            """Base property docstring."""
+            return 42
+
+        @property
+        def read_write_property(self):
+            """Base getter docstring."""
+            return self._value
+
+        @read_write_property.setter
+        def read_write_property(self, value):
+            """Base setter docstring."""
+            self._value = value
+
+        def regular_method(self):
+            """Base method docstring."""
+            return 100
+
+    class Derived(Base):
+        @property
+        def simple_property(self):
+            # No docstring - should inherit
+            return 84
+
+        @property
+        def read_write_property(self):
+            # No docstring - should inherit
+            return self._value * 2
+
+        @read_write_property.setter
+        def read_write_property(self, value):
+            # Setter - should inherit
+            self._value = value * 2
+
+        def regular_method(self):
+            # No docstring - should inherit
+            return 200
+
+    # Test simple property inheritance
+    assert Derived.simple_property.__doc__ == "Base property docstring."
+
+    # Test read-write property inheritance
+    assert Derived.read_write_property.__doc__ == "Base getter docstring."
+
+    # Test that regular methods still work
+    assert Derived.regular_method.__doc__ == "Base method docstring."
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
