@@ -137,6 +137,50 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_floating_point_compact_representation(self):
+        """Test that float values use compact representation when possible.
+
+        Regression test for issue where floats like 0.009125 were expanded
+        to 0.009124999999999999, unnecessarily truncating comments.
+        """
+        # Test the specific case from the issue
+        value = 0.009125
+        keyword = "ESO IFM CL RADIUS"
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create card with HIERARCH keyword
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The value should be represented compactly as "0.009125"
+        # not as "0.009124999999999999"
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Verify the card value is preserved correctly
+        assert c.value == value
+        assert c.comment == comment
+
+        # Test other values that should use compact representation
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.5, "1.5"),
+            (3.14159, "3.14159"),
+            (0.1, "0.1"),
+            (0.0001, "0.0001"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val)
+            card_str = str(c)
+            assert expected_str in card_str, (
+                f"Expected '{expected_str}' in card string for value {val}, "
+                f"but got: {card_str}"
+            )
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 

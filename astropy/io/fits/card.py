@@ -1,5 +1,6 @@
 # Licensed under a 3-clause BSD style license - see PYFITS.rst
 
+import math
 import re
 import warnings
 
@@ -1299,6 +1300,38 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # Handle special values (inf, nan) - use the .16G format
+    if not math.isfinite(value):
+        return f"{value:.16G}"
+
+    # First try the string representation from Python, which is often more
+    # compact and accurate for values that can be represented exactly
+    value_str = str(value)
+
+    # Check if it fits in 20 characters
+    if len(value_str) <= 20:
+        # Make sure it has a decimal point for FITS compatibility
+        if "." not in value_str and "E" not in value_str and "e" not in value_str:
+            value_str += ".0"
+        # Normalize scientific notation if present
+        elif "E" in value_str or "e" in value_str:
+            if "e" in value_str:
+                value_str = value_str.replace("e", "E")
+            # Normalize exponent padding
+            significand, exponent = value_str.split("E")
+            if exponent[0] in ("+", "-"):
+                sign = exponent[0]
+                exponent = exponent[1:]
+            else:
+                sign = ""
+            value_str = f"{significand}E{sign}{int(exponent):02d}"
+
+        # If it still fits after normalization, return it
+        if len(value_str) <= 20:
+            return value_str
+
+    # Otherwise fall back to the .16G format for very large/small numbers
+    # or values that don't fit in 20 characters
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
