@@ -1450,12 +1450,18 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
+                # Variable-length arrays (VLAs) require special handling
+                # because np.allclose uses broadcasting, which can incorrectly
+                # report arrays of different shapes as equal
                 diffs = (
                     [
                         idx
                         for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                        if (
+                            arra[idx].shape != arrb[idx].shape
+                            or not np.allclose(
+                                arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
+                            )
                         )
                     ],
                 )

@@ -624,6 +624,63 @@ class TestDiff(FitsTestCase):
         report = diff.report()
         assert "No differences found." in report
 
+    def test_identical_files_with_vla_different_row_lengths(self):
+        """
+        Test that FITSDiff correctly identifies a file as identical to itself
+        when it contains VLA columns with different length arrays in different rows.
+
+        Regression test for issue where VLA columns with variable row lengths
+        would incorrectly report differences when comparing a file to itself.
+        """
+        # Create a VLA column with different length arrays in different rows
+        # Format 'QD' means variable-length array of doubles
+        col = Column('a', format='QD', array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("test_vla.fits"))
+
+        # Compare the file to itself - should be identical
+        diff = FITSDiff(self.temp("test_vla.fits"), self.temp("test_vla.fits"))
+        assert diff.identical, "File with VLA column should be identical to itself"
+
+        report = diff.report()
+        assert "No differences found." in report
+
+    def test_vla_column_shape_differences(self):
+        """
+        Test that FITSDiff correctly detects when VLA columns have
+        elements with different shapes (lengths).
+        """
+        # Create two VLA columns with different shapes in corresponding rows
+        cola = Column('a', format='QD', array=[[0], [0, 0]])
+        colb = Column('a', format='QD', array=[[0, 0], [0, 0]])  # Different shape in row 0
+
+        hdua = BinTableHDU.from_columns([cola])
+        hdub = BinTableHDU.from_columns([colb])
+
+        diff = TableDataDiff(hdua.data, hdub.data)
+        assert not diff.identical
+        # Should detect difference in row 0 (different shapes: [0] vs [0, 0])
+        assert len(diff.diff_values) > 0
+        assert diff.diff_values[0][0] == ('a', 0)
+
+    def test_vla_column_value_differences(self):
+        """
+        Test that FITSDiff correctly detects when VLA columns have
+        elements with same shapes but different values.
+        """
+        # Create two VLA columns with same shapes but different values
+        cola = Column('a', format='QD', array=[[1.0, 2.0], [3.0, 4.0]])
+        colb = Column('a', format='QD', array=[[1.0, 2.5], [3.0, 4.0]])  # Different value in row 0
+
+        hdua = BinTableHDU.from_columns([cola])
+        hdub = BinTableHDU.from_columns([colb])
+
+        diff = TableDataDiff(hdua.data, hdub.data)
+        assert not diff.identical
+        # Should detect difference in row 0
+        assert len(diff.diff_values) > 0
+        assert diff.diff_values[0][0] == ('a', 0)
+
     def test_partially_identical_files1(self):
         """
         Test files that have some identical HDUs but a different extension
