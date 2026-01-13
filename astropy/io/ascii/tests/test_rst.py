@@ -185,3 +185,74 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter for name and unit"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    tbl = QTable({"wave": [350, 950] * u.nm, "response": [0.7, 1.2] * u.count})
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Check that output contains both name and unit rows
+    lines = result.splitlines()
+    assert len(lines) == 7  # separator + name + unit + separator + 2 data rows + separator
+
+    # First line should be separator
+    assert set(lines[0]) == {"=", " "}
+
+    # Second line should be column names
+    assert "wave" in lines[1]
+    assert "response" in lines[1]
+
+    # Third line should be units
+    assert "nm" in lines[2]
+    assert "ct" in lines[2]
+
+    # Fourth line should be separator
+    assert set(lines[3]) == {"=", " "}
+
+    # Data rows
+    assert "350.0" in lines[4]
+    assert "950.0" in lines[5]
+
+    # Last line should be separator
+    assert set(lines[6]) == {"=", " "}
+
+
+def test_rst_with_multiple_header_rows():
+    """Test RST table with multiple header_rows (name, unit, format)"""
+    from astropy.table import Table
+
+    # Create a simple table
+    tbl = Table([[1.0, 2.0], [3.0, 4.0]], names=("a", "b"))
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].format = ".1f"
+    tbl["b"].format = ".2f"
+
+    # Write with multiple header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit", "format"])
+    result = out.getvalue()
+    lines = result.splitlines()
+
+    # Check structure: separator + name + unit + format + separator + 2 data rows + separator
+    assert len(lines) == 8
+
+    # Check separators
+    assert set(lines[0]) == {"=", " "}
+    assert set(lines[4]) == {"=", " "}
+    assert set(lines[7]) == {"=", " "}
+
+    # Check header rows
+    assert "a" in lines[1] and "b" in lines[1]  # names
+    assert "m" in lines[2] and "s" in lines[2]  # units
+    assert ".1f" in lines[3] and ".2f" in lines[3]  # formats
+
+    # Check data rows are present
+    assert "1.0" in lines[5]
+    assert "2.0" in lines[6]
