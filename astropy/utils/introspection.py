@@ -6,6 +6,12 @@
 import inspect
 import types
 import importlib
+
+try:
+    from packaging.version import Version
+except ImportError:
+    Version = None
+
 from distutils.version import LooseVersion
 
 
@@ -139,10 +145,38 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Use packaging.version.Version if available, as it handles pre-release
+    # versions (dev, rc, alpha, beta, etc.) more robustly than LooseVersion.
+    # LooseVersion has a bug when comparing versions with mixed int/str
+    # components (e.g., '1.14.3' vs '1.14dev') - see https://bugs.python.org/issue30272
+    if Version is not None:
+        try:
+            if inclusive:
+                return Version(have_version) >= Version(version)
+            else:
+                return Version(have_version) > Version(version)
+        except Exception:
+            # If packaging.version.Version fails to parse, fall back to LooseVersion
+            pass
+
+    # Fall back to LooseVersion, wrapping in try-except to handle TypeError
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion comparison can fail with mixed int/str version components.
+        # As a last resort, try pkg_resources.parse_version if available.
+        try:
+            from pkg_resources import parse_version
+            if inclusive:
+                return parse_version(have_version) >= parse_version(version)
+            else:
+                return parse_version(have_version) > parse_version(version)
+        except ImportError:
+            # If all else fails, raise the original TypeError
+            raise
 
 
 def find_current_module(depth=1, finddiff=False):
