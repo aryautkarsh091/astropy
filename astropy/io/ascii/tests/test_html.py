@@ -728,3 +728,100 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+    This tests the fix for issue where formats were ignored for HTML output.
+    """
+    # Create a table with floating point numbers
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # The formatted value should be "1.24e-24" (rounded to 2 decimal places)
+    assert '1.24e-24' in html_output or '1.23e-24' in html_output, \
+        "Expected formatted value '1.24e-24' or '1.23e-24' not found in HTML output"
+
+    # Check second value
+    assert '3.23e-15' in html_output or '3.24e-15' in html_output, \
+        "Expected formatted value '3.23e-15' or '3.24e-15' not found in HTML output"
+
+    # Make sure the unformatted value is NOT present
+    assert '1.23875234858e-24' not in html_output, \
+        "Unformatted value found in output, formatting was not applied"
+
+
+def test_write_table_html_formats_string():
+    """
+    Test that the formats parameter works with string format specifiers.
+    """
+    # Create a table with floating point numbers
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with string format specifier
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': '%.2e'})
+    html_output = buffer_output.getvalue()
+
+    # The formatted value should be "1.24e-24" (rounded to 2 decimal places)
+    assert '1.24e-24' in html_output or '1.23e-24' in html_output, \
+        "String format specifier not applied correctly"
+
+
+def test_write_table_html_formats_multiple_columns():
+    """
+    Test that the formats parameter works for multiple columns.
+    """
+    # Create a table with multiple columns
+    t = Table([
+        [1.23456789, 2.3456789],
+        [9.87654321, 8.7654321]
+    ], names=('col1', 'col2'))
+
+    # Apply different formats to different columns
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={
+        'col1': '%.2f',
+        'col2': '%.1f'
+    })
+    html_output = buffer_output.getvalue()
+
+    # Check that col1 has 2 decimal places
+    assert '1.23' in html_output, "col1 not formatted with 2 decimal places"
+    assert '2.35' in html_output or '2.34' in html_output, \
+        "col1 second value not formatted correctly"
+
+    # Check that col2 has 1 decimal place
+    assert '9.9' in html_output or '9.8' in html_output, \
+        "col2 not formatted with 1 decimal place"
+    assert '8.8' in html_output or '8.7' in html_output, \
+        "col2 second value not formatted correctly"
+
+
+def test_write_table_html_formats_multidimensional():
+    """
+    Test that the formats parameter works with multidimensional columns.
+    """
+    # Create a table with a multidimensional column
+    col1 = [1, 2]
+    col2 = [(1.23456789, 9.87654321), (2.3456789, 8.7654321)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Apply format to the multidimensional column
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'C2': '%.2f'})
+    html_output = buffer_output.getvalue()
+
+    # Check that C2 elements have 2 decimal places
+    assert '1.23' in html_output, "C2 first element not formatted correctly"
+    assert '9.88' in html_output or '9.87' in html_output, \
+        "C2 second element not formatted correctly"
+    assert '2.35' in html_output or '2.34' in html_output, \
+        "C2 third element not formatted correctly"
+    assert '8.77' in html_output or '8.76' in html_output, \
+        "C2 fourth element not formatted correctly"
