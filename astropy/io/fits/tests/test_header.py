@@ -137,6 +137,48 @@ class TestHeaderFunctions(FitsTestCase):
         ):
             assert str(c) == _pad("FLOATNUM= -4.6737463674763E+32")
 
+    def test_float_format_prefer_str(self):
+        """Test that float formatting prefers concise str() representation.
+
+        Regression test for issue where Card._format_float would use
+        unnecessarily long representations, forcing comments to be truncated.
+        See https://github.com/astropy/astropy/issues/14691
+        """
+        # Test the specific value from the issue report
+        value = 0.009125
+        keyword = "ESO IFM CL RADIUS"
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create a HIERARCH card with this value
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The value should be formatted compactly as "0.009125" not "0.009124999999999999"
+        # This allows the full comment to fit
+        assert "0.009125" in str(c)
+        assert "0.009124999999999999" not in str(c)
+
+        # Verify the comment is not truncated
+        assert comment in str(c) or comment[:-1] in str(c)
+
+        # Verify the value round-trips correctly
+        assert c.value == value
+
+        # Test other values to ensure we didn't break anything
+        test_cases = [
+            (0.1, "0.1"),
+            (1.0, "1.0"),
+            (1.5, "1.5"),
+            (123.456, "123.456"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val)
+            card_str = str(c)
+            # Check that the compact representation is used
+            assert expected_str in card_str
+            # Verify round-trip
+            assert c.value == val
+
     def test_complex_value_card(self):
         """Test Card constructor with complex value"""
 

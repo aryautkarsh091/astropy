@@ -1298,7 +1298,45 @@ def _format_value(value):
 
 
 def _format_float(value):
-    """Format a floating number to make sure it gets the decimal point."""
+    """Format a floating number to make sure it gets the decimal point.
+
+    Prefer using Python's default str() representation if it's concise and
+    accurate. Only use higher precision formatting if str() is too long.
+    """
+    # First try Python's default str() representation
+    str_repr = str(value)
+
+    # Check if str() gives us a valid, concise representation
+    # It should be <= 20 characters and contain a decimal point or E for scientific notation
+    if len(str_repr) <= 20:
+        # Verify that converting back gives us the same value (within floating point precision)
+        try:
+            if float(str_repr) == value:
+                # Make sure it has a decimal point or E notation
+                if "." not in str_repr and "E" not in str_repr and "e" not in str_repr:
+                    # It's an integer-like representation, add .0
+                    if len(str_repr) <= 18:  # Leave room for ".0"
+                        return str_repr + ".0"
+                elif "e" in str_repr:
+                    # Normalize lowercase 'e' to uppercase 'E'
+                    str_repr = str_repr.replace("e", "E")
+
+                # Normalize exponent format if present
+                if "E" in str_repr:
+                    significand, exponent = str_repr.split("E")
+                    if exponent[0] in ("+", "-"):
+                        sign = exponent[0]
+                        exponent = exponent[1:]
+                    else:
+                        sign = ""
+                    str_repr = f"{significand}E{sign}{int(exponent):02d}"
+
+                if len(str_repr) <= 20:
+                    return str_repr
+        except (ValueError, OverflowError):
+            pass
+
+    # Fall back to the original .16G formatting
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
