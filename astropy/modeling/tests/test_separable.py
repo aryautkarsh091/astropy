@@ -148,3 +148,85 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """Test separability_matrix with nested CompoundModels.
+
+    This tests the fix for the bug where nested CompoundModels
+    were not handled correctly in _cstack and _cdot.
+    """
+    # Create a simple nested compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test 1: Simple compound model should have diagonal separability matrix
+    result = separability_matrix(cm)
+    expected = np.array([[True, False], [False, True]])
+    assert_allclose(result, expected)
+
+    # Test 2: More complex non-nested compound model
+    result = separability_matrix(models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5))
+    expected = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 3: Nested compound model (the bug case)
+    # This should produce the same result as Test 2
+    result = separability_matrix(models.Pix2Sky_TAN() & cm)
+    expected = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 4: Deeply nested compound models
+    cm1 = models.Linear1D(1) & models.Linear1D(2)
+    cm2 = models.Linear1D(3) & models.Linear1D(4)
+    result = separability_matrix(cm1 & cm2)
+    expected = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 5: Nested compound models with pipe operator
+    cm = models.Shift(1) & models.Shift(2)
+    result = separability_matrix(cm | models.Scale(1) & models.Scale(2))
+    expected = np.array([[True, False], [False, True]])
+    assert_allclose(result, expected)
+
+    # Test 6: More complex nesting with pipe
+    cm1 = models.Shift(1) & models.Shift(2)
+    cm2 = models.Scale(1) & models.Scale(2)
+    result = separability_matrix(cm1 | cm2)
+    expected = np.array([[True, False], [False, True]])
+    assert_allclose(result, expected)
+
+    # Test 7: Nested on left side of &
+    result = separability_matrix(cm & models.Linear1D(10))
+    expected = np.array([
+        [True, False, False],
+        [False, True, False],
+        [False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 8: Triple nesting
+    cm1 = models.Linear1D(1) & models.Linear1D(2)
+    cm2 = models.Linear1D(3) & cm1
+    result = separability_matrix(models.Linear1D(4) & cm2)
+    expected = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
