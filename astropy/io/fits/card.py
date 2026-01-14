@@ -871,7 +871,10 @@ class Card(_Verify):
                 valuecomment = "".join(values)
             else:
                 # CONTINUE card
-                valuecomment = f"'{''.join(values)}' / {' '.join(comments)}"
+                # Re-escape single quotes since they were un-escaped during parsing
+                # and will be un-escaped again in _parse_value()
+                joined_value = ''.join(values).replace("'", "''")
+                valuecomment = f"'{joined_value}' / {' '.join(comments)}"
             return keyword, valuecomment
 
         if self.keyword in self._special_keywords:

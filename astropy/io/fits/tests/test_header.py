@@ -626,6 +626,57 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for double single-quote ('') handling in long strings.
+
+        When a string value contains double single-quotes ('') and is long enough
+        to require CONTINUE cards, the quotes should be preserved correctly during
+        the roundtrip of Card creation and parsing via fromstring().
+
+        Issue: Double single-quotes at or near the split point between CONTINUE
+        cards were being incorrectly converted to single quotes due to double
+        un-escaping (once in _split() and once in _parse_value()).
+        """
+        # Test case 1: Double quotes at end of long string
+        for n in range(60, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Roundtrip failed for n={n}: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
+        # Test case 2: Double quotes in middle of long string
+        for n in range(50, 70):
+            card1 = fits.Card('CONFIG', "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Roundtrip failed for n={n}: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
+        # Test case 3: Multiple double quotes
+        test_values = [
+            "x" * 65 + "''",
+            "x" * 66 + "''",
+            "x" * 67 + "''",
+            "x" * 50 + "''" + "x" * 20,
+            "''" + "x" * 65 + "''",
+            "a''b''c" + "x" * 60,
+        ]
+
+        for val in test_values:
+            card1 = fits.Card('CONFIG', val)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Roundtrip failed for value={repr(val[:20])}...: "
+                f"original={repr(card1.value)}, "
+                f"parsed={repr(card2.value)}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
