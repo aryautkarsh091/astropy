@@ -712,9 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # Suppress FutureWarning about structured array auto-conversion
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        t = Table([a], names=['a'])
+        t['b'] = b
+        t['c'] = c
+    # d is already an NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +762,37 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_future_warning():
+    """
+    Test that adding a structured array to a Table raises a FutureWarning about
+    the automatic conversion to NdarrayMixin.
+    """
+    # Create a structured array
+    structured_arr = np.array([(1, 'a'), (2, 'b')], dtype=[('x', 'i4'), ('y', 'U1')])
+
+    # Test that adding during initialization raises FutureWarning
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays to NdarrayMixin is deprecated"):
+        t = Table([structured_arr], names=['col'])
+
+    # Verify it was still converted to NdarrayMixin (current behavior)
+    assert isinstance(t['col'], NdarrayMixin)
+
+    # Test that adding as a new column also raises FutureWarning
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays to NdarrayMixin is deprecated"):
+        t['col2'] = structured_arr
+
+    assert isinstance(t['col2'], NdarrayMixin)
+
+    # Test that wrapping in Column doesn't raise warning (future behavior)
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t['col3'] = Column(structured_arr)
+
+    # When wrapped in Column, it should be a Column not NdarrayMixin
+    assert isinstance(t['col3'], Column)
 
 
 def test_possible_string_format_functions():

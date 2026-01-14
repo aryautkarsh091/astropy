@@ -563,10 +563,14 @@ def test_pprint_py3_bytes():
     Test for #1346 and #4944. Make sure a bytestring (dtype=S<N>) in Python 3
     is printed correctly (without the "b" prefix like b'string').
     """
+    import warnings
     val = bytes('val', encoding='utf-8')
     blah = 'bläh'.encode('utf-8')
     dat = np.array([val, blah], dtype=[('col', 'S10')])
-    t = table.Table(dat)
+    # Suppress FutureWarning about structured array auto-conversion
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", FutureWarning)
+        t = table.Table(dat)
     assert t['col'].pformat() == ['col ', '----', ' val', 'bläh']
 
 
