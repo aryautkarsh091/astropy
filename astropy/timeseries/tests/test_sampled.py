@@ -396,6 +396,26 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_with_multiple():
+
+    # Test error message when removing a required column from a TimeSeries
+    # with multiple required columns
+    # Regression test for https://github.com/astropy/astropy/issues/xxxxx
+
+    import numpy as np
+
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    # When removing a required column, the error message should clearly state
+    # which columns are expected vs found
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
+                                 "['time', 'flux'] as the first columns but found ['time']")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 

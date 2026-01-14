@@ -294,6 +294,33 @@ def test_read():
     assert timeseries['B'].sum() == 1151.54
 
 
+def test_required_columns():
+
+    # Test error message when removing required columns from BinnedTimeSeries
+    # BinnedTimeSeries has multiple required columns: ['time_bin_start', 'time_bin_size']
+
+    ts = BinnedTimeSeries(time_bin_start='2016-03-22T12:30:31',
+                          time_bin_size=3 * u.s, data=[[1, 4, 3]], names=['a'])
+
+    # Test removing the first required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_start')
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['time_bin_size', 'a']")
+
+    # Test removing the second required column
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('time_bin_size')
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "['time_bin_start', 'time_bin_size'] as the first columns but found ['time_bin_start', 'a']")
+
+    # Test removing both required columns
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['time_bin_start', 'time_bin_size'])
+    assert exc.value.args[0] == ("BinnedTimeSeries object is invalid - expected "
+                                 "'time_bin_start' as the first columns but time series has no columns")
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
