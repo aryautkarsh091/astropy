@@ -419,6 +419,41 @@ class TestDiff(FitsTestCase):
         assert diff.diff_ratio == 0
         assert diff.diff_total == 0
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for VLA (variable length array) columns with Q format.
+
+        Ensure that comparing a file to itself with VLA columns (format 'Q')
+        doesn't report false differences.
+        """
+        # Test with 'P' format (32-bit descriptor)
+        c1 = Column("a", format="PI", array=[[0, 1], [2, 3, 4]])
+        ta = BinTableHDU.from_columns([c1])
+        tb = BinTableHDU.from_columns([c1.copy()])
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical, "VLA columns with 'P' format should be identical"
+
+        # Test with 'Q' format (64-bit descriptor) - the bug case
+        c2 = Column("a", format="QD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([c2])
+        tb = BinTableHDU.from_columns([c2.copy()])
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical, "VLA columns with 'Q' format should be identical"
+
+        # Test file-level diff with 'Q' format
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".fits", delete=False) as f:
+            filename = f.name
+        try:
+            hdu = BinTableHDU.from_columns([c2])
+            hdu.writeto(filename, overwrite=True)
+            diff = FITSDiff(filename, filename)
+            assert diff.identical, "File compared to itself with VLA 'Q' columns should be identical"
+        finally:
+            import os
+            if os.path.exists(filename):
+                os.unlink(filename)
+
     def test_diff_empty_tables(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/178
