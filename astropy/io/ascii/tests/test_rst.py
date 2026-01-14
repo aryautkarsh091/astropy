@@ -185,3 +185,109 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_rst_with_header_rows():
+    """Test RST table with header_rows parameter for name and unit"""
+    from astropy.table import QTable
+    import astropy.units as u
+
+    # Create a table with units
+    tbl = QTable({'wave': [350, 950]*u.nm, 'response': [0.7, 1.2]*u.count})
+
+    # Write with header_rows including name and unit
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst", header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    # Verify the output has the expected structure
+    lines = result.splitlines()
+    assert len(lines) == 6  # separator + name + unit + separator + 2 data + separator
+
+    # First line should be separator
+    assert set(lines[0]) == {"=", " "}
+
+    # Second line should contain column names
+    assert "wave" in lines[1]
+    assert "response" in lines[1]
+
+    # Third line should contain units
+    assert "nm" in lines[2]
+    assert "ct" in lines[2]
+
+    # Fourth line should be separator (same as first)
+    assert lines[3] == lines[0]
+
+    # Fifth and sixth lines should contain data
+    assert "350.0" in lines[4] or "350" in lines[4]
+    assert "0.7" in lines[4]
+    assert "950.0" in lines[5] or "950" in lines[5]
+    assert "1.2" in lines[5]
+
+    # Last line should be separator (same as first)
+    assert lines[6] == lines[0]
+
+
+def test_rst_header_rows_read_write():
+    """Test reading and writing RST tables with multiple header rows"""
+    table = """\
+==== ==== ====
+   a    b    c
+   m        m/s
+==== ==== ====
+   1    2    3
+   4    5    6
+==== ==== ====
+"""
+    # Read with header_rows
+    dat = ascii.read(table, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Verify column names
+    assert_equal(dat.colnames, ["a", "b", "c"])
+
+    # Verify units were read
+    assert str(dat["a"].unit) == "m"
+    assert str(dat["c"].unit) == "m / s"
+
+    # Write back with header_rows
+    out = StringIO()
+    ascii.write(dat, out, format="ascii.rst", header_rows=["name", "unit"])
+
+    # Verify the output is similar to input
+    result_lines = out.getvalue().splitlines()
+    assert len(result_lines) == 7  # separator + name + unit + separator + 2 data + separator
+
+    # Check that units are present in output
+    assert "m" in result_lines[2]
+    assert "m / s" in result_lines[2] or "m/s" in result_lines[2]
+
+
+def test_rst_header_rows_multiple_attributes():
+    """Test RST with multiple header row attributes"""
+    from astropy.table import Table
+
+    # Create a table with multiple metadata attributes
+    tbl = Table([[1, 2], [3.0, 4.0]], names=["a", "b"])
+    tbl["a"].unit = "m"
+    tbl["b"].unit = "s"
+    tbl["a"].format = "d"
+    tbl["b"].format = ".1f"
+    tbl["a"].description = "distance"
+    tbl["b"].description = "time"
+
+    # Write with multiple header_rows
+    out = StringIO()
+    ascii.write(tbl, out, format="ascii.rst",
+                header_rows=["name", "unit", "format", "description"])
+    result = out.getvalue()
+    lines = result.splitlines()
+
+    # Verify structure
+    # separator + name + unit + format + description + separator + 2 data + separator
+    assert len(lines) == 9
+
+    # Check that all attributes are present
+    assert "a" in lines[1] and "b" in lines[1]  # names
+    assert "m" in lines[2] and "s" in lines[2]  # units
+    assert "d" in lines[3] and ".1f" in lines[3]  # formats
+    assert "distance" in lines[4] and "time" in lines[4]  # descriptions
