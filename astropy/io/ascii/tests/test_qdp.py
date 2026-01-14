@@ -245,3 +245,46 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive.
+
+    QDP format should accept commands in any case (uppercase, lowercase, or mixed),
+    as the QDP tool itself is case-insensitive.
+    """
+    # Test lowercase commands
+    example_lowercase = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+    t = Table.read(example_lowercase, format="ascii.qdp", table_id=0)
+    assert len(t) == 1
+    assert "col1" in t.colnames
+    assert "col1_err" in t.colnames
+    assert "col2" in t.colnames
+    assert "col2_err" in t.colnames
+    assert t["col1"][0] == 1
+    assert t["col1_err"][0] == 0.5
+
+    # Test mixed case commands
+    example_mixed = """
+    ReAd TeRr 1
+    ReAd SeRr 2
+    1 0.5 -0.5 2 0.2
+    """
+    t2 = Table.read(example_mixed, format="ascii.qdp", table_id=0)
+    assert len(t2) == 1
+    assert "col1_perr" in t2.colnames
+    assert "col1_nerr" in t2.colnames
+    assert "col2_err" in t2.colnames
+
+    # Test uppercase (existing behavior)
+    example_uppercase = """
+    READ SERR 1 2
+    1 0.5 1 0.5
+    """
+    t3 = Table.read(example_uppercase, format="ascii.qdp", table_id=0)
+    assert len(t3) == 1
+    assert np.allclose(t3["col1"], t["col1"])
+    assert np.allclose(t3["col1_err"], t["col1_err"])
