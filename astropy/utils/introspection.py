@@ -8,6 +8,11 @@ import types
 import importlib
 from distutils.version import LooseVersion
 
+try:
+    from packaging.version import Version
+except ImportError:
+    Version = None
+
 
 __all__ = ['resolve_name', 'minversion', 'find_current_module',
            'isinstancemethod']
@@ -139,10 +144,40 @@ def minversion(module, version, inclusive=True, version_path='__version__'):
     else:
         have_version = resolve_name(module.__name__, version_path)
 
-    if inclusive:
-        return LooseVersion(have_version) >= LooseVersion(version)
-    else:
-        return LooseVersion(have_version) > LooseVersion(version)
+    # Use packaging.version.Version if available as it handles pre-release
+    # versions (dev, rc, alpha, beta, etc.) more robustly than LooseVersion.
+    # LooseVersion has a bug when comparing versions with mixed int/str
+    # components (e.g., '1.14.3' vs '1.14dev') that causes a TypeError.
+    # See https://bugs.python.org/issue30272
+    if Version is not None:
+        try:
+            if inclusive:
+                return Version(have_version) >= Version(version)
+            else:
+                return Version(have_version) > Version(version)
+        except Exception:
+            # If packaging.version.Version fails to parse, fall back to LooseVersion
+            pass
+
+    # Fall back to LooseVersion with error handling
+    try:
+        if inclusive:
+            return LooseVersion(have_version) >= LooseVersion(version)
+        else:
+            return LooseVersion(have_version) > LooseVersion(version)
+    except TypeError:
+        # LooseVersion comparison can fail with mixed int/str version components.
+        # In this case, try a string comparison as a last resort.
+        # This is not ideal but better than crashing.
+        try:
+            # Normalize versions to strings for basic comparison
+            if inclusive:
+                return str(have_version) >= str(version)
+            else:
+                return str(have_version) > str(version)
+        except Exception:
+            # If all else fails, return False
+            return False
 
 
 def find_current_module(depth=1, finddiff=False):
