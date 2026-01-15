@@ -382,18 +382,40 @@ def test_required_columns():
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'time' is missing")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
-    assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column 'time' is missing")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
                                  "'time' as the first column but found 'banana'")
+
+
+def test_required_columns_missing():
+    """Test that error messages correctly identify missing required columns."""
+
+    # Test case from issue: single required column missing
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+    ts._required_columns = ['time', 'flux']
+
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert "required column 'flux' is missing" in exc.value.args[0]
+
+    # Test case: multiple required columns missing
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7], 'mag': [1, 2, 3]})
+    ts._required_columns = ['time', 'flux', 'mag']
+
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_columns(['flux', 'mag'])
+    # Check that error message mentions both missing columns
+    assert "required columns" in exc.value.args[0]
+    assert "flux" in exc.value.args[0]
+    assert "mag" in exc.value.args[0]
+    assert "missing" in exc.value.args[0]
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
