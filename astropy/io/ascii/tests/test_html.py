@@ -728,3 +728,35 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is correctly applied when writing HTML tables.
+    This is a regression test for https://github.com/astropy/astropy/issues/xxxxx
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the unformatted values don't appear
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with string format
+    t = Table([(1.23456789, 2.3456789), (10, 20)], names=('x', 'y'))
+    out = StringIO()
+    t.write(out, format='html', formats={'x': '%.2f'})
+    output = out.getvalue()
+
+    # Check that the formatted values appear in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    # Make sure the unformatted values don't appear (well, at least not the extra decimals)
+    assert '1.23456789' not in output
+    assert '2.3456789' not in output
