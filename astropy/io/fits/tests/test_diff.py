@@ -601,6 +601,66 @@ class TestDiff(FitsTestCase):
         assert "13 different table data element(s) found (65.00% different)" in report
         assert report.count("more indices") == 1
 
+    def test_identical_vla_tables(self):
+        """
+        Test that VLA (variable-length array) tables with Q format
+        compare correctly. This is a regression test for
+        https://github.com/astropy/astropy/issues/xxxxx
+        where identical files with Q format VLAs were incorrectly
+        reported as different.
+        """
+        # Test with Q format (64-bit VLA pointers)
+        col_q = Column("A", format="QD", array=[[0], [0, 0]])
+        hdu_q1 = BinTableHDU.from_columns([col_q])
+        hdu_q2 = BinTableHDU.from_columns([col_q.copy()])
+
+        diff = TableDataDiff(hdu_q1.data, hdu_q2.data)
+        assert diff.identical, "Identical Q format VLA tables should be identical"
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+        # Also test P format to ensure backward compatibility
+        col_p = Column("B", format="PI", array=[[1, 2], [3, 4, 5]])
+        hdu_p1 = BinTableHDU.from_columns([col_p])
+        hdu_p2 = BinTableHDU.from_columns([col_p.copy()])
+
+        diff = TableDataDiff(hdu_p1.data, hdu_p2.data)
+        assert diff.identical, "Identical P format VLA tables should be identical"
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+    def test_different_vla_tables(self):
+        """
+        Test that VLA (variable-length array) tables with Q format
+        correctly identify differences.
+        """
+        # Test with Q format
+        col_q1 = Column("A", format="QD", array=[[0.0], [0.0, 0.0]])
+        col_q2 = Column("A", format="QD", array=[[1.0], [0.0, 0.0]])
+        hdu_q1 = BinTableHDU.from_columns([col_q1])
+        hdu_q2 = BinTableHDU.from_columns([col_q2])
+
+        diff = TableDataDiff(hdu_q1.data, hdu_q2.data)
+        assert not diff.identical, "Different Q format VLA tables should not be identical"
+        assert diff.diff_total == 1
+        assert diff.diff_values[0][0] == ("A", 0)
+
+    def test_fitsdiff_with_vla_tables(self):
+        """
+        Test FITSDiff with VLA tables, particularly Q format.
+        This reproduces the exact scenario from the bug report.
+        """
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("vla_test.fits"), overwrite=True)
+
+        # Compare file to itself - should be identical
+        diff = FITSDiff(self.temp("vla_test.fits"), self.temp("vla_test.fits"))
+        assert diff.identical, "File compared to itself should be identical"
+
+        report = diff.report()
+        assert "No differences found." in report
+
     def test_identical_files_basic(self):
         """Test identicality of two simple, extensionless files."""
 
