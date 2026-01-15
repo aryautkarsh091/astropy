@@ -1404,3 +1404,99 @@ if HAS_SCIPY:
                 ),
             ):
                 function(1.0 * u.kg, 3.0 * u.m / u.s)
+
+
+class TestDuckArrayInteraction:
+    """Test that Quantity.__array_ufunc__ returns NotImplemented for incompatible duck arrays.
+
+    This allows duck-typed arrays to properly use reflected operators when
+    Quantity is the left operand with incompatible units.
+
+    Addresses issue where (Quantity + DuckArray) would raise ValueError
+    instead of allowing DuckArray.__radd__ to handle the operation.
+    """
+
+    def test_quantity_with_duck_array_different_units(self):
+        """Test that Quantity returns NotImplemented for incompatible duck arrays."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck-typed array that implements __array_ufunc__."""
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckArray inputs to their underlying Quantity
+                inputs = [inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs]
+
+                # Try to delegate to Quantity's __array_ufunc__
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckArray(result)
+
+                return NotImplemented
+
+        # Test 1: DuckArray on left with equivalent units - should work
+        result = DuckArray(1 * u.mm) + (1 * u.m)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.value == 1001.0
+        assert result.ndarray.unit == u.mm
+
+        # Test 2: Quantity on left with same units - should work
+        result = (1 * u.mm) + DuckArray(1 * u.mm)
+        assert isinstance(result, u.Quantity)
+        assert result.value == 2.0
+        assert result.unit == u.mm
+
+        # Test 3: Quantity on left with different but compatible units
+        # This is the key test - previously raised ValueError, now should
+        # return NotImplemented and allow DuckArray.__radd__ to handle it
+        result = (1 * u.m) + DuckArray(1 * u.mm)
+        assert isinstance(result, DuckArray)
+        assert result.ndarray.value == 1001.0
+        assert result.ndarray.unit == u.mm
+
+    def test_quantity_with_incompatible_duck_array(self):
+        """Test that truly incompatible operations still raise errors."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class IncompatibleDuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+            """A duck array that doesn't handle Quantity properly."""
+            value: float
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # This duck array doesn't know how to handle Quantity
+                return NotImplemented
+
+        # This should raise TypeError because neither side can handle the operation
+        with pytest.raises(TypeError):
+            (1 * u.m) + IncompatibleDuckArray(1.0)
+
+    def test_quantity_with_invalid_string(self):
+        """Test that invalid operands still raise appropriate errors."""
+        # Operations with strings should raise TypeError (not ValueError)
+        with pytest.raises(TypeError):
+            (1 * u.m) + "invalid"
+
+    def test_quantity_normal_operations_still_work(self):
+        """Ensure normal Quantity operations are unaffected by the fix."""
+        # Same units
+        result = (1 * u.m) + (2 * u.m)
+        assert result.value == 3
+        assert result.unit == u.m
+
+        # Compatible units
+        result = (1 * u.m) + (100 * u.cm)
+        assert result.value == 2
+        assert result.unit == u.m
+
+        # Incompatible units should still raise UnitConversionError
+        with pytest.raises(u.UnitConversionError):
+            (1 * u.m) + (1 * u.s)
