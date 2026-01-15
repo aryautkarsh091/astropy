@@ -582,6 +582,34 @@ class TestHeaderFunctions(FitsTestCase):
                 "CONTINUE  '' / comments in line 1 comments with ''.                             "
             )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for double single-quote ('') handling in long strings.
+
+        This tests the fix for an issue where double single-quotes at specific
+        positions in long strings would be incorrectly handled when using CONTINUE
+        cards, resulting in an extra quote character in the parsed value.
+        """
+        # Test with double quotes at the end of various length strings
+        for n in [60, 61, 62, 63, 64, 65, 66, 67, 68, 69]:
+            original_value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={original_value!r}, "
+                f"reconstructed={card2.value!r}"
+            )
+
+        # Test with double quotes in the middle of various length strings
+        for n in range(50, 70):
+            original_value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: original={original_value!r}, "
+                f"reconstructed={card2.value!r}"
+            )
+
     def test_continue_card_with_equals_in_value(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/117

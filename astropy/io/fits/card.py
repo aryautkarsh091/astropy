@@ -1059,6 +1059,13 @@ class Card(_Verify):
         # do the value string
         value = self._value.replace("'", "''")
         words = _words_group(value, value_length)
+
+        # Fix any chunks that end with an odd number of single quotes.
+        # This can happen when _words_group breaks in the middle of an escaped
+        # quote sequence (''). We need to move one quote from the next chunk
+        # to the current chunk to ensure proper escaping.
+        words = _fix_quote_breaks(words)
+
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1241,6 +1248,58 @@ class Card(_Verify):
                 raise VerifyError("CONTINUE cards must have string values.")
 
             yield card
+
+
+def _fix_quote_breaks(words):
+    """
+    Ensure that string chunks don't break in the middle of escaped quote sequences.
+
+    When _words_group splits a string containing escaped quotes (''), it may
+    break in the middle of an escape sequence. For example, '''' could be split
+    into ''' and ', which causes parsing issues because ''' is ambiguous when
+    wrapped in quotes for a CONTINUE card.
+
+    This function adjusts chunk boundaries to ensure that:
+    1. No chunk ends with an odd number of quotes (unless it's the last chunk)
+    2. The total string content is preserved
+
+    Parameters
+    ----------
+    words : list of str
+        List of string chunks from _words_group
+
+    Returns
+    -------
+    list of str
+        Adjusted list of chunks with proper quote boundaries
+    """
+    if len(words) <= 1:
+        return words
+
+    fixed_words = []
+
+    for i in range(len(words)):
+        word = words[i]
+
+        # Count trailing quotes in this chunk
+        trailing_quotes = 0
+        for j in range(len(word) - 1, -1, -1):
+            if word[j] == "'":
+                trailing_quotes += 1
+            else:
+                break
+
+        # If this chunk ends with an odd number of quotes and there's a next chunk,
+        # we need to move one quote from the current chunk to the next chunk
+        # to avoid breaking an escape sequence
+        if trailing_quotes > 0 and trailing_quotes % 2 == 1 and i + 1 < len(words):
+            # Move the last quote to the beginning of the next chunk
+            word = word[:-1]
+            words[i + 1] = "'" + words[i + 1]
+
+        fixed_words.append(word)
+
+    return fixed_words
 
 
 def _int_or_float(s):
