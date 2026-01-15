@@ -148,3 +148,40 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models compute separability correctly.
+
+    This is a regression test for a bug where nested compound models
+    would incorrectly compute the separability matrix. The bug occurred
+    when a compound model was used as an operand in another compound model.
+    """
+    # Create a simple compound model with two separable components
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The separability matrix should be diagonal
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create a non-nested compound model
+    non_nested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    non_nested_result = separability_matrix(non_nested)
+
+    # Expected result: Pix2Sky_TAN couples first two inputs to first two outputs,
+    # while the Linear1D models are independent
+    expected_non_nested = np.array([[True, True, False, False],
+                                     [True, True, False, False],
+                                     [False, False, True, False],
+                                     [False, False, False, True]])
+    assert_allclose(non_nested_result, expected_non_nested)
+
+    # Create a nested compound model - this should give the same result
+    nested = models.Pix2Sky_TAN() & cm
+    nested_result = separability_matrix(nested)
+
+    # The nested model should have the same separability as the non-nested version
+    assert_allclose(nested_result, expected_non_nested,
+                    err_msg="Nested compound model separability should match non-nested")
