@@ -2794,3 +2794,54 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+    def test_header_fromstring_with_bytes(self):
+        """Test that Header.fromstring accepts both str and bytes (issue #5809)."""
+        # Create a simple FITS header as a string
+        header_str = (
+            "SIMPLE  =                    T / conforms to FITS standard              "
+            "BITPIX  =                    8 / array data type                        "
+            "NAXIS   =                    0 / number of array dimensions             "
+            "END" + " " * 77
+        )
+
+        # Convert to bytes
+        header_bytes = header_str.encode('ascii')
+
+        # Both should work and produce equivalent results
+        h_from_str = fits.Header.fromstring(header_str)
+        h_from_bytes = fits.Header.fromstring(header_bytes)
+
+        assert h_from_str['SIMPLE'] == h_from_bytes['SIMPLE']
+        assert h_from_str['BITPIX'] == h_from_bytes['BITPIX']
+        assert h_from_str['NAXIS'] == h_from_bytes['NAXIS']
+        assert len(h_from_str) == len(h_from_bytes)
+
+    def test_header_fromstring_with_bytes_and_separator(self):
+        """Test that Header.fromstring accepts bytes with separator."""
+        header_str = (
+            "SIMPLE  =                    T / conforms to FITS standard\n"
+            "BITPIX  =                    8 / array data type\n"
+            "NAXIS   =                    0 / number of array dimensions\n"
+            "END"
+        )
+
+        header_bytes = header_str.encode('ascii')
+
+        h_from_str = fits.Header.fromstring(header_str, sep='\n')
+        h_from_bytes = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert h_from_str['SIMPLE'] == h_from_bytes['SIMPLE']
+        assert h_from_str['BITPIX'] == h_from_bytes['BITPIX']
+
+    def test_card_fromstring_with_bytes(self):
+        """Test that Card.fromstring accepts both str and bytes (issue #5809)."""
+        card_str = "SIMPLE  =                    T / conforms to FITS standard"
+        card_bytes = card_str.encode('ascii')
+
+        c_from_str = fits.Card.fromstring(card_str)
+        c_from_bytes = fits.Card.fromstring(card_bytes)
+
+        assert c_from_str.keyword == c_from_bytes.keyword
+        assert c_from_str.value == c_from_bytes.value
+        assert c_from_str.comment == c_from_bytes.comment
