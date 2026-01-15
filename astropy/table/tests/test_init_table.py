@@ -524,7 +524,8 @@ def test_init_and_ref_from_multidim_ndarray(table_type):
         nd = np.array([(1, [10, 20]),
                        (3, [30, 40])],
                       dtype=[('a', 'i8'), ('b', 'i8', (2,))])
-        t = table_type(nd, copy=copy)
+        with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+            t = table_type(nd, copy=copy)
         assert t.colnames == ['a', 'b']
         assert t['a'].shape == (2,)
         assert t['b'].shape == (2, 2)

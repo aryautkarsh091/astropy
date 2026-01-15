@@ -712,9 +712,14 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # Structured arrays (a, b, c) should trigger FutureWarning
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t = Table([a], names=['a'])
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t['b'] = b
+    with pytest.warns(FutureWarning, match="Automatic conversion of structured arrays"):
+        t['c'] = c
+    # d is already an NdarrayMixin, so no warning expected
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)

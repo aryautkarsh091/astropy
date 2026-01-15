@@ -1241,8 +1241,18 @@ class Table:
 
         # Structured ndarray gets viewed as a mixin unless already a valid
         # mixin class
+        # TODO: Remove this automatic conversion in astropy 5.2 and let structured
+        # arrays be stored as Column objects instead.
         if (not isinstance(data, Column) and not data_is_mixin
                 and isinstance(data, np.ndarray) and len(data.dtype) > 1):
+            warnings.warn(
+                "Automatic conversion of structured arrays to NdarrayMixin is deprecated. "
+                "In the future, structured arrays will be stored as Column objects. "
+                "To silence this warning, explicitly wrap the array in a Column() or "
+                "NdarrayMixin() when adding it to the table.",
+                FutureWarning,
+                stacklevel=4
+            )
             data = data.view(NdarrayMixin)
             data_is_mixin = True
 
