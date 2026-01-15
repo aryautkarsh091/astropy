@@ -1,5 +1,6 @@
 # Licensed under a 3-clause BSD style license - see PYFITS.rst
 
+import math
 import re
 import warnings
 
@@ -1299,6 +1300,48 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First, try using Python's str() representation which is often more compact
+    # and sufficient for many float values
+    value_str = str(value)
+
+    # Normalize exponent format (e -> E) before other checks
+    if "e" in value_str:
+        value_str = value_str.replace("e", "E")
+
+    # Ensure decimal point is present for non-exponential notation
+    # (but not for special values like inf, nan)
+    if "." not in value_str and "E" not in value_str:
+        # Check if it's a special value (inf, nan, etc.)
+        value_str_upper = value_str.upper()
+        if "INF" not in value_str_upper and "NAN" not in value_str_upper:
+            value_str += ".0"
+
+    # If the string representation fits in 20 chars and accurately represents
+    # the value, use it (this handles many common cases more compactly)
+    if len(value_str) <= 20:
+        try:
+            # Verify that converting back gives us the same value
+            # For NaN, we need special handling since NaN != NaN
+            if math.isnan(value):
+                # For NaN, just check that the result is also NaN
+                if math.isnan(float(value_str)):
+                    return value_str
+            elif float(value_str) == value:
+                # Normalize exponent padding to 2 digits if present
+                if "E" in value_str:
+                    significand, exponent = value_str.split("E")
+                    if exponent[0] in ("+", "-"):
+                        sign = exponent[0]
+                        exponent = exponent[1:]
+                    else:
+                        sign = ""
+                    value_str = f"{significand}E{sign}{int(exponent):02d}"
+                return value_str
+        except (ValueError, OverflowError):
+            pass
+
+    # Fall back to .16G formatting for values that need more precision
+    # or when str() doesn't give us a compact enough representation
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"
