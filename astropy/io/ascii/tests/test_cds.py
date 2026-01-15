@@ -552,3 +552,38 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_cds_multi_division_units():
+    """Test that multiple consecutive divisions in CDS units are parsed correctly.
+
+    Regression test for issue where units like '10+3J/m/s/kpc2' were incorrectly
+    parsed with wrong order of operations in divisions.
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  erg/s/cm2      FLUX       Flux
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23456
+ID0001     13.05120   28.19240   2.34567
+"""
+    dat = Table.read(mrt_content, format='ascii.cds')
+
+    # Check that the units are parsed correctly
+    # 10+3J/m/s/kpc2 should be: 1000 * J / (m * s * kpc^2)
+    assert dat['SBCONT'].unit == u.Unit(1000 * u.J / (u.m * u.s * u.kpc**2))
+
+    # 10-7J/s/kpc2 should be: 1e-7 * J / (s * kpc^2)
+    assert dat['SBLINE'].unit == u.Unit(1e-7 * u.J / (u.s * u.kpc**2))
+
+    # erg/s/cm2 should be: erg / (s * cm^2)
+    assert dat['FLUX'].unit == u.Unit(u.erg / (u.s * u.cm**2))
