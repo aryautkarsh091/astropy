@@ -238,6 +238,10 @@ astropy.time
 astropy.units
 ^^^^^^^^^^^^^
 
+- Fixed ``quantity_input`` decorator to properly handle ``None`` return type
+  annotations, which are commonly used for constructors and methods that
+  don't return a value. [#7528]
+
 astropy.utils
 ^^^^^^^^^^^^^
 
