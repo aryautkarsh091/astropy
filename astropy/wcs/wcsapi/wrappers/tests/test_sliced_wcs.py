@@ -899,3 +899,77 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly when slicing a WCS with coupled dimensions.
+
+    This is a regression test for a bug where a 3D WCS with a non-trivial PC matrix
+    that couples spatial and spectral dimensions gave incorrect results when sliced.
+    The issue was that dropped world dimensions were being filled with a constant value
+    of 1.0 instead of the actual world coordinate at the sliced position.
+    """
+    # Create a simple 3D WCS with LINEAR coordinates and coupling via PC matrix
+    wcs_dict = {
+        'WCSAXES': 3,
+        'CRPIX1': 5.0,
+        'CRPIX2': 3.0,
+        'CRPIX3': 1.0,
+        'CRVAL1': 10.0,
+        'CRVAL2': 20.0,
+        'CRVAL3': 100.0,
+        'CDELT1': 2.0,
+        'CDELT2': 3.0,
+        'CDELT3': 5.0,
+        'CTYPE1': 'LINEAR',
+        'CTYPE2': 'LINEAR',
+        'CTYPE3': 'LINEAR',
+        'CUNIT1': 'm',
+        'CUNIT2': 'm',
+        'CUNIT3': 'm',
+    }
+
+    wcs = WCS(header=wcs_dict)
+
+    # Add coupling via PC matrix: PC2_3 = 0.5 means dimension 2 is coupled with dimension 3
+    wcs.wcs.pc = np.array([
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.5],  # Y is coupled with Z!
+        [0.0, 0.0, 1.0]
+    ])
+
+    # Test on the full WCS first to get reference values
+    wx, wy, wz = 10.0, 20.0, 100.0
+    px_full, py_full, pz_full = wcs.world_to_pixel_values(wx, wy, wz)
+    assert_allclose(px_full, 4.0, rtol=1e-10)
+    assert_allclose(py_full, 2.0, rtol=1e-10)
+    assert_allclose(pz_full, 0.0, atol=1e-10)
+
+    # Slice at the first Z position (array index 0, which is pixel dimension 2)
+    sliced_wcs = SlicedLowLevelWCS(wcs, 0)
+
+    # Get the world coordinate at the slice position
+    world_at_slice = wcs.pixel_to_world_values(0, 0, 0)
+    wz_at_slice = world_at_slice[2]
+
+    # The sliced WCS should give us the same x, y pixel coordinates
+    # when we query at the spatial world coordinates
+    px_sliced, py_sliced = sliced_wcs.world_to_pixel_values(wx, wy)
+
+    # This is the key assertion - without the fix, py_sliced would be wrong
+    # because the coupling with Z dimension would use 1.0 instead of wz_at_slice
+    assert_allclose(px_sliced, px_full, rtol=1e-10)
+    assert_allclose(py_sliced, py_full, rtol=1e-10)
+
+    # Also test that pixel_to_world gives consistent results
+    wx_sliced, wy_sliced = sliced_wcs.pixel_to_world_values(px_sliced, py_sliced)
+    assert_allclose(wx_sliced, wx, rtol=1e-10)
+    assert_allclose(wy_sliced, wy, rtol=1e-10)
+
+    # Test a different point to ensure it's not just working at the reference position
+    wx2, wy2 = 14.0, 26.0
+    px_full2, py_full2, pz_full2 = wcs.world_to_pixel_values(wx2, wy2, wz_at_slice)
+    px_sliced2, py_sliced2 = sliced_wcs.world_to_pixel_values(wx2, wy2)
+    assert_allclose(px_sliced2, px_full2, rtol=1e-10)
+    assert_allclose(py_sliced2, py_full2, rtol=1e-10)
