@@ -185,6 +185,11 @@ def test_unknown_unit3():
     assert unit != unit3
     assert not unit.is_equivalent(unit3)
 
+    # Ensure that equality comparisons with `None` work, and don't
+    # raise exceptions. Similar to test for regular units.
+    assert not (unit == None)  # nopep8
+    assert unit != None  # nopep8
+
     with pytest.raises(ValueError):
         unit._get_converter(unit3)
 
