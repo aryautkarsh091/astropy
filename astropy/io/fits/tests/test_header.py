@@ -2101,6 +2101,66 @@ class TestHeaderFunctions(FitsTestCase):
         assert str(h.cards["FOO"]) == fooimg
         assert str(h.cards["BAR"]) == barimg
 
+    def test_float_format_compact_representation(self):
+        """
+        Test that float values use compact string representations when possible.
+
+        Regression test for issue where floats like 0.009125 were unnecessarily
+        expanded to 0.009124999999999999, causing comments to be truncated.
+        """
+        # Test the specific case from the issue
+        keyword = "ESO IFM CL RADIUS"
+        value = 0.009125
+        comment = "[m] radius arround actuator to avoid"
+
+        # Create a HIERARCH card
+        c = fits.Card(f"HIERARCH {keyword}", value, comment)
+
+        # The value should be represented compactly as 0.009125, not 0.009124999999999999
+        card_str = str(c)
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert comment in card_str
+
+        # Verify the card value is correct
+        assert c.value == value
+        assert c.comment == comment
+
+        # Test additional cases where str() gives shorter representations
+        test_cases = [
+            (0.009125, "0.009125"),
+            (0.001, "0.001"),
+            (1.5, "1.5"),
+            (123.456, "123.456"),
+            (0.1, "0.1"),
+            (0.5, "0.5"),
+        ]
+
+        for val, expected_str in test_cases:
+            c = fits.Card("TEST", val)
+            card_str = str(c)
+            # Check that the compact representation is used
+            assert expected_str in card_str, f"Expected {expected_str} in {card_str}"
+            # Verify round-trip
+            assert c.value == val
+
+        # Test that very long floats still work (fall back to .16G format)
+        very_long = 1.23456789012345678901234567890
+        c = fits.Card("LONGVAL", very_long)
+        # Should not crash and should round-trip correctly
+        assert c.value == very_long
+
+        # Test edge cases
+        c = fits.Card("ZERO", 0.0)
+        assert c.value == 0.0
+        assert "0.0" in str(c)
+
+        c = fits.Card("NEGVAL", -0.009125)
+        assert c.value == -0.009125
+        assert "-0.009125" in str(c)
+
     def test_header_method_keyword_normalization(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/149
