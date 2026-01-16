@@ -1310,3 +1310,50 @@ def test_raise_method_not_supported():
     # raise error for unsupported propagation operations:
     with pytest.raises(ValueError):
         ndd1.uncertainty.propagate(np.mod, ndd2, result, correlation)
+
+
+@pytest.mark.parametrize("operation", ["add", "subtract", "multiply", "divide"])
+@pytest.mark.parametrize("mask_func", [np.bitwise_or, np.bitwise_and])
+def test_mask_propagation_with_bitwise_ops_and_scalar(operation, mask_func):
+    """Test mask propagation when one operand has no mask and handle_mask uses bitwise ops.
+
+    This is a regression test for an issue where operations with a scalar
+    (which gets converted to NDData with mask=None) would fail when using
+    handle_mask=np.bitwise_or or similar functions because the function tried
+    to perform the bitwise operation on an integer mask and None.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataArithmetic(array)
+    nref_mask = NDDataArithmetic(array, mask=mask)
+
+    # Test 1: no mask op no mask (with scalar)
+    result1 = getattr(nref_nomask, operation)(1., handle_mask=mask_func)
+    assert result1.mask is None
+
+    # Test 2: no mask op no mask (with NDData)
+    result2 = getattr(nref_nomask, operation)(nref_nomask, handle_mask=mask_func)
+    assert result2.mask is None
+
+    # Test 3: mask op no mask (with scalar) - this was failing before the fix
+    result3 = getattr(nref_mask, operation)(1., handle_mask=mask_func)
+    assert result3.mask is not None
+    assert_array_equal(result3.mask, mask)
+
+    # Test 4: mask op mask
+    result4 = getattr(nref_mask, operation)(nref_mask, handle_mask=mask_func)
+    expected_mask = mask_func(mask, mask)
+    assert_array_equal(result4.mask, expected_mask)
+
+    # Test 5: mask op no mask (with NDData) - this was also failing before the fix
+    result5 = getattr(nref_mask, operation)(nref_nomask, handle_mask=mask_func)
+    assert result5.mask is not None
+    assert_array_equal(result5.mask, mask)
+
+    # Test 6: no mask op mask (with NDData)
+    result6 = getattr(nref_nomask, operation)(nref_mask, handle_mask=mask_func)
+    assert result6.mask is not None
+    assert_array_equal(result6.mask, mask)
