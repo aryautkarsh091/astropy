@@ -836,6 +836,70 @@ def test_cgs():
     assert q.cgs.unit == u.barye
 
 
+def test_duck_type_array_ufunc():
+    """Test that __array_ufunc__ returns NotImplemented for duck types.
+
+    This test verifies that when a Quantity's __array_ufunc__ cannot handle
+    an input (e.g., a duck-typed array), it returns NotImplemented to allow
+    Python's dispatch mechanism to try the reflected operation (__radd__, etc.).
+
+    Regression test for issue where ValueError was raised instead of returning
+    NotImplemented, preventing duck types from implementing reflected operations.
+    """
+    import dataclasses
+
+    @dataclasses.dataclass
+    class DuckArray(np.lib.mixins.NDArrayOperatorsMixin):
+        """A minimal duck-typed array that wraps a Quantity."""
+
+        ndarray: u.Quantity
+
+        @property
+        def unit(self):
+            return self.ndarray.unit
+
+        def __array_ufunc__(self, function, method, *inputs, **kwargs):
+            # Convert DuckArray inputs to their underlying Quantity
+            converted_inputs = [
+                inp.ndarray if isinstance(inp, DuckArray) else inp for inp in inputs
+            ]
+
+            # Try to delegate to the underlying array types
+            for inp in converted_inputs:
+                if isinstance(inp, np.ndarray):
+                    result = inp.__array_ufunc__(function, method, *converted_inputs, **kwargs)
+                    if result is not NotImplemented:
+                        return DuckArray(result)
+
+            return NotImplemented
+
+    # Test 1: DuckArray as left operand with same units - should work
+    result1 = DuckArray(1 * u.mm) + (1 * u.mm)
+    assert isinstance(result1, DuckArray)
+    assert result1.ndarray.value == 2
+    assert result1.ndarray.unit == u.mm
+
+    # Test 2: Quantity as left operand with same units - should work
+    result2 = (1 * u.mm) + DuckArray(1 * u.mm)
+    assert isinstance(result2, DuckArray)
+    assert result2.ndarray.value == 2
+    assert result2.ndarray.unit == u.mm
+
+    # Test 3: Quantity as left operand with different but compatible units
+    # This is the critical test - Quantity.__array_ufunc__ should return
+    # NotImplemented, allowing DuckArray.__radd__ to be called
+    result3 = (1 * u.m) + DuckArray(1 * u.mm)
+    assert isinstance(result3, DuckArray)
+    assert result3.ndarray.value == 1.001
+    assert result3.ndarray.unit == u.m
+
+    # Test 4: Same as test 3 but with different order
+    result4 = DuckArray(1 * u.mm) + (1 * u.m)
+    assert isinstance(result4, DuckArray)
+    assert result4.ndarray.value == 1001
+    assert result4.ndarray.unit == u.mm
+
+
 class TestQuantityComparison:
     def test_quantity_equality(self):
         assert u.Quantity(1000, unit="m") == u.Quantity(1, unit="km")
