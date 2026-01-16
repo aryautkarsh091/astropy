@@ -728,3 +728,75 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that HTML writer respects the formats parameter.
+    """
+    # Test with lambda function format
+    buffer_output = StringIO()
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+
+    output = buffer_output.getvalue()
+    # Check that the formatted values are in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the unformatted values are NOT in the output
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+
+def test_write_table_html_formats_string():
+    """
+    Test that HTML writer respects the formats parameter with string format.
+    """
+    # Test with string format
+    buffer_output = StringIO()
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html', formats={'a': '%.2e'})
+
+    output = buffer_output.getvalue()
+    # Check that the formatted values are in the output
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+
+
+def test_write_table_html_formats_multiple_cols():
+    """
+    Test that HTML writer respects formats parameter for multiple columns.
+    """
+    buffer_output = StringIO()
+    t = Table([(1.23456789, 2.3456789), (9.87654321, 8.7654321)], names=('a', 'b'))
+    ascii.write(t, buffer_output, format='html',
+                formats={'a': lambda x: f'{x:.2f}', 'b': lambda x: f'{x:.3f}'})
+
+    output = buffer_output.getvalue()
+    # Check that the formatted values are in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    assert '9.88' in output
+    assert '8.765' in output
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that HTML writer respects formats parameter with multidimensional columns.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456789, 2.3456789), (3.456789, 4.56789), (5.6789, 6.789)]
+    col3 = [('a', 'a', 'a'), ('b', 'b', 'b'), ('c', 'c', 'c')]
+
+    buffer_output = StringIO()
+    t = Table([col1, col2, col3], names=('C1', 'C2', 'C3'))
+    # Apply format to the multidimensional column C2
+    ascii.write(t, buffer_output, format='html',
+                formats={'C2': lambda x: f'{x:.2f}'})
+
+    output = buffer_output.getvalue()
+    # Check that formatted values appear in the output
+    assert '1.23' in output
+    assert '2.35' in output
+    assert '3.46' in output
+    assert '4.57' in output
