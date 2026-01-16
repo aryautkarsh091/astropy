@@ -148,3 +148,63 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that nested CompoundModels maintain correct separability.
+
+    Regression test for issue where nested CompoundModels would incorrectly
+    compute separability matrix due to a bug in _cstack function.
+    """
+    # Test 1: Simple compound model baseline
+    cm = models.Linear1D(10) & models.Linear1D(5)
+    result = separability_matrix(cm)
+    expected = np.array([[True, False], [False, True]])
+    assert_allclose(result, expected)
+
+    # Test 2: Non-nested complex model (for comparison)
+    result = separability_matrix(
+        models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    )
+    expected = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 3: Nested compound model (this was buggy before the fix)
+    # Should produce the same result as Test 2
+    result = separability_matrix(models.Pix2Sky_TAN() & cm)
+    expected = np.array([
+        [True, True, False, False],
+        [True, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 4: Double nested compound models
+    cm1 = models.Linear1D(1) & models.Linear1D(2)
+    cm2 = models.Linear1D(3) & models.Linear1D(4)
+    result = separability_matrix(cm1 & cm2)
+    expected = np.array([
+        [True, False, False, False],
+        [False, True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result, expected)
+
+    # Test 5: More complex nesting
+    cm_inner = models.Scale(1) & models.Scale(2)
+    cm_outer = models.Shift(1) & cm_inner
+    result = separability_matrix(cm_outer)
+    expected = np.array([
+        [True, False, False],
+        [False, True, False],
+        [False, False, True]
+    ])
+    assert_allclose(result, expected)
