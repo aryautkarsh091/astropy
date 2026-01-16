@@ -928,3 +928,207 @@ class TestGetLocationGCRS:
         loc_gcrs_frame = get_location_gcrs(self.loc, self.obstime,
                                            cirs_to_itrs_mat(cirs_frame.obstime), pmat)
         self.check_obsgeo(loc_gcrs_frame.obsgeoloc, loc_gcrs_frame.obsgeovel)
+
+def test_itrs_to_altaz_direct():
+    """
+    Test direct ITRS to AltAz transformation for nearby objects.
+    
+    This test verifies that the direct ITRS<->AltAz transformation works correctly
+    for terrestrial and near-Earth objects where stellar aberration is negligible.
+    """
+    # Define observer location
+    loc = EarthLocation(lon=10*u.deg, lat=45*u.deg, height=0*u.m)
+    t = Time('J2000')
+    
+    # Create a position directly overhead in ITRS (10 km altitude)
+    # First get observer's ITRS position
+    obs_itrs = loc.get_itrs(t)
+    
+    # Create a point 10 km directly above observer in ITRS
+    # We'll use a simple approach: add 10 km in the radial direction
+    obs_cart = obs_itrs.cartesian
+    radial_unit = obs_cart / obs_cart.norm()
+    overhead_cart = obs_cart + 10*u.km * radial_unit
+    overhead_itrs = ITRS(overhead_cart, obstime=t)
+    
+    # Transform to AltAz
+    altaz_frame = AltAz(location=loc, obstime=t)
+    overhead_altaz = overhead_itrs.transform_to(altaz_frame)
+    
+    # Should be very close to straight up (alt=90 deg)
+    # Allow some tolerance due to Earth's curvature and coordinate precision
+    assert_allclose(overhead_altaz.alt, 90*u.deg, atol=0.1*u.deg)
+    
+    # Test round-tripping
+    overhead_itrs_back = overhead_altaz.transform_to(ITRS(obstime=t))
+    assert_allclose(overhead_itrs.cartesian.xyz, overhead_itrs_back.cartesian.xyz, 
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_to_hadec_direct():
+    """
+    Test direct ITRS to HADec transformation for nearby objects.
+    
+    This test verifies that the direct ITRS<->HADec transformation works correctly
+    for terrestrial and near-Earth objects.
+    """
+    # Define observer location
+    loc = EarthLocation(lon=10*u.deg, lat=45*u.deg, height=0*u.m)
+    t = Time('J2000')
+    
+    # Create a position directly overhead in ITRS
+    obs_itrs = loc.get_itrs(t)
+    obs_cart = obs_itrs.cartesian
+    radial_unit = obs_cart / obs_cart.norm()
+    overhead_cart = obs_cart + 10*u.km * radial_unit
+    overhead_itrs = ITRS(overhead_cart, obstime=t)
+    
+    # Transform to HADec
+    hadec_frame = HADec(location=loc, obstime=t)
+    overhead_hadec = overhead_itrs.transform_to(hadec_frame)
+    
+    # For a point overhead, HA should be 0 and Dec should equal latitude
+    assert_allclose(overhead_hadec.ha, 0*u.hourangle, atol=0.1*u.deg)
+    assert_allclose(overhead_hadec.dec, 45*u.deg, atol=0.1*u.deg)
+    
+    # Test round-tripping
+    overhead_itrs_back = overhead_hadec.transform_to(ITRS(obstime=t))
+    assert_allclose(overhead_itrs.cartesian.xyz, overhead_itrs_back.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_altaz_satellite():
+    """
+    Test ITRS<->AltAz transformation for a satellite-like object.
+    
+    This test creates a satellite in a circular orbit and verifies the transformation
+    gives reasonable results and round-trips correctly.
+    """
+    # Observer location
+    loc = EarthLocation(lon=0*u.deg, lat=0*u.deg, height=0*u.m)
+    t = Time('2020-01-01T00:00:00')
+    
+    # Create a satellite at ~400 km altitude (ISS-like orbit)
+    # Place it at the equator, 90 degrees east
+    r_earth = 6378137.0  # meters
+    r_sat = r_earth + 400000.0  # 400 km altitude
+    sat_itrs = ITRS(x=0*u.m, y=r_sat*u.m, z=0*u.m, obstime=t)
+    
+    # Transform to AltAz
+    altaz_frame = AltAz(location=loc, obstime=t)
+    sat_altaz = sat_itrs.transform_to(altaz_frame)
+    
+    # At equator looking at satellite 90 deg east, azimuth should be ~90 deg
+    # and altitude should be above horizon
+    assert 80*u.deg < sat_altaz.az < 100*u.deg
+    assert sat_altaz.alt > 0*u.deg
+    
+    # Test round-tripping
+    sat_itrs_back = sat_altaz.transform_to(ITRS(obstime=t))
+    assert_allclose(sat_itrs.cartesian.xyz, sat_itrs_back.cartesian.xyz,
+                    atol=1*u.m, rtol=0)
+
+
+def test_itrs_observed_time_invariance():
+    """
+    Test that ITRS<->observed transformations treat ITRS positions as time-invariant.
+    
+    This verifies that transforming an ITRS coordinate with one obstime to an
+    observed frame with a different obstime uses the observed frame's obstime,
+    not the ITRS obstime. This is correct behavior for fixed terrestrial positions.
+    """
+    # Define a fixed location on Earth
+    loc = EarthLocation(lon=0*u.deg, lat=45*u.deg, height=0*u.m)
+    
+    # Create ITRS position at one time
+    t1 = Time('2020-01-01T00:00:00')
+    obs_itrs = loc.get_itrs(t1)
+    
+    # Create target position 10 km above at original time
+    obs_cart = obs_itrs.cartesian
+    radial_unit = obs_cart / obs_cart.norm()
+    target_cart = obs_cart + 10*u.km * radial_unit
+    target_itrs_t1 = ITRS(target_cart, obstime=t1)
+    
+    # Transform to AltAz at a different time
+    t2 = Time('2020-01-01T12:00:00')  # 12 hours later
+    altaz_t2 = AltAz(location=loc, obstime=t2)
+    target_altaz = target_itrs_t1.transform_to(altaz_t2)
+    
+    # The transformation should use t2's orientation, so the result
+    # should be meaningful and the position should be overhead
+    # (Earth has rotated but ITRS is Earth-fixed)
+    assert_allclose(target_altaz.alt, 90*u.deg, atol=0.1*u.deg)
+
+
+def test_itrs_altaz_multiple_objects():
+    """
+    Test ITRS<->AltAz transformation with multiple objects simultaneously.
+    
+    This ensures that array broadcasting works correctly.
+    """
+    # Observer location
+    loc = EarthLocation(lon=0*u.deg, lat=45*u.deg, height=0*u.m)
+    t = Time('2020-01-01T00:00:00')
+    
+    # Create multiple positions in ITRS
+    obs_itrs = loc.get_itrs(t)
+    obs_cart = obs_itrs.cartesian
+    radial_unit = obs_cart / obs_cart.norm()
+    
+    # Array of distances
+    distances = np.array([5, 10, 20, 50, 100]) * u.km
+    
+    # Create positions at different altitudes above observer
+    positions_cart = obs_cart + (distances[:, np.newaxis] * radial_unit)
+    positions_itrs = ITRS(positions_cart, obstime=t)
+    
+    # Transform all to AltAz
+    altaz_frame = AltAz(location=loc, obstime=t)
+    positions_altaz = positions_itrs.transform_to(altaz_frame)
+    
+    # All should be overhead
+    assert_allclose(positions_altaz.alt, 90*u.deg, atol=0.1*u.deg)
+    
+    # Distances should match (approximately, accounting for projection)
+    assert_allclose(positions_altaz.distance, distances, atol=10*u.m, rtol=1e-3)
+    
+    # Test round-tripping
+    positions_itrs_back = positions_altaz.transform_to(ITRS(obstime=t))
+    assert_allclose(positions_itrs.cartesian.xyz, positions_itrs_back.cartesian.xyz,
+                    atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_no_refraction():
+    """
+    Test that ITRS<->observed transformations don't include refraction by default.
+    
+    The direct ITRS transformations are purely geometric and should not include
+    atmospheric refraction effects.
+    """
+    # Observer location at sea level
+    loc = EarthLocation(lon=0*u.deg, lat=0*u.deg, height=0*u.m)
+    t = Time('2020-01-01T00:00:00')
+    
+    # Create a position on the horizon (very low altitude)
+    obs_itrs = loc.get_itrs(t)
+    obs_cart = obs_itrs.cartesian
+    
+    # Create a point 100 km away horizontally (roughly at horizon)
+    # This is approximate - just testing the principle
+    east_direction = np.array([0, 1, 0])  # Rough east direction in ITRS
+    horizon_cart = obs_cart + 100*u.km * east_direction
+    horizon_itrs = ITRS(horizon_cart, obstime=t)
+    
+    # Transform to AltAz with and without pressure (pressure=0 means no refraction)
+    altaz_no_refr = AltAz(location=loc, obstime=t, pressure=0*u.hPa)
+    altaz_with_refr = AltAz(location=loc, obstime=t, pressure=1013*u.hPa, 
+                            temperature=15*u.deg_C)
+    
+    horizon_no_refr = horizon_itrs.transform_to(altaz_no_refr)
+    horizon_with_refr = horizon_itrs.transform_to(altaz_with_refr)
+    
+    # Direct ITRS transform should give same result regardless of pressure setting
+    # because it's purely geometric (no refraction)
+    assert_allclose(horizon_no_refr.alt, horizon_with_refr.alt, atol=1*u.marcsec)
+    assert_allclose(horizon_no_refr.az, horizon_with_refr.az, atol=1*u.marcsec)
