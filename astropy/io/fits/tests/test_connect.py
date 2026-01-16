@@ -1002,3 +1002,27 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_identify_format_with_non_fits_extension():
+    """
+    Regression test for https://github.com/astropy/astropy/issues/14305
+
+    Test that identify_format works correctly with non-FITS extensions,
+    specifically testing the is_fits identifier function doesn't raise
+    IndexError when args is empty.
+    """
+    from astropy.io.registry import identify_format
+
+    # Test with a non-FITS extension - should not raise IndexError
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    assert "fits" not in result
+
+    # Test with a FITS extension - should return ['fits']
+    result = identify_format("write", Table, "test.fits", None, [], {})
+    assert "fits" in result
+
+    # Test with various FITS extensions
+    for ext in [".fits", ".fits.gz", ".fit", ".fit.gz", ".fts", ".fts.gz"]:
+        result = identify_format("write", Table, f"test{ext}", None, [], {})
+        assert "fits" in result, f"Failed for extension {ext}"
