@@ -401,6 +401,40 @@ def test_cds_non_ascii_unit():
         u.radian.find_equivalent_units(include_prefix_units=True)
 
 
+def test_cds_division_associativity():
+    """Regression test for division associativity in CDS format.
+
+    CDS format uses left-associative division, so J/m/s should be parsed as
+    (J/m)/s = J/(m*s), not J/(m/s) = J*s/m.
+
+    This is important for composite units like surface brightness:
+    10+3J/m/s/kpc2 should be 1000*J/(m*s*kpc^2).
+    """
+    # Test basic chained division
+    unit1 = u.Unit("J/m/s", format="cds")
+    expected1 = u.J / u.m / u.s  # = J / (m * s)
+    assert unit1.is_equivalent(expected1)
+    assert unit1 == expected1
+
+    # Test longer chain
+    unit2 = u.Unit("J/m/s/kpc2", format="cds")
+    expected2 = u.J / u.m / u.s / (u.kpc**2)  # = J / (m * s * kpc^2)
+    assert unit2.is_equivalent(expected2)
+    assert unit2 == expected2
+
+    # Test with scale factors (original issue examples)
+    unit3 = u.Unit("10+3J/m/s/kpc2", format="cds")
+    expected3 = 1000 * u.J / u.m / u.s / (u.kpc**2)
+    assert unit3.is_equivalent(expected3)
+    # Check that the scale is also correct
+    assert_allclose((unit3 / expected3).decompose().value, 1.0)
+
+    unit4 = u.Unit("10-7J/s/kpc2", format="cds")
+    expected4 = 1e-7 * u.J / u.s / (u.kpc**2)
+    assert unit4.is_equivalent(expected4)
+    assert_allclose((unit4 / expected4).decompose().value, 1.0)
+
+
 def test_latex():
     fluxunit = u.erg / (u.cm**2 * u.s)
     assert fluxunit.to_string("latex") == r"$\mathrm{\frac{erg}{s\,cm^{2}}}$"

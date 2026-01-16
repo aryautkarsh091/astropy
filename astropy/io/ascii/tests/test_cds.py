@@ -552,3 +552,50 @@ def test_write_skycoord_with_format():
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and following lines.
     # Check the written table.
     assert lines == exp_output
+
+
+def test_read_mrt_with_composite_units():
+    """
+    Regression test for reading MRT files with composite units that have
+    multiple divisions (e.g., J/m/s/kpc2).
+
+    This tests that division is left-associative, so J/m/s is parsed as
+    (J/m)/s = J/(m*s), not J/(m/s) = J*s/m.
+    """
+    mrt_table = """
+Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: test.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040
+ID0001     13.05120   28.19240
+ID0001     3.83610    10.98370
+"""
+    t = Table.read(mrt_table, format="ascii.cds")
+
+    # Check that the units are parsed correctly
+    # SBCONT should be 1000 * J / (m * s * kpc^2)
+    expected_sbcont = 1000 * u.J / u.m / u.s / (u.kpc**2)
+    assert t["SBCONT"].unit.is_equivalent(expected_sbcont)
+    assert np.allclose(
+        (t["SBCONT"].unit / expected_sbcont).decompose().value, 1.0
+    )
+
+    # SBLINE should be 1e-7 * J / (s * kpc^2)
+    expected_sbline = 1e-7 * u.J / u.s / (u.kpc**2)
+    assert t["SBLINE"].unit.is_equivalent(expected_sbline)
+    assert np.allclose(
+        (t["SBLINE"].unit / expected_sbline).decompose().value, 1.0
+    )
+
+    # Check the data values
+    assert np.allclose(t["SBCONT"][0], 70.99200)
+    assert np.allclose(t["SBLINE"][0], 38.51040)
