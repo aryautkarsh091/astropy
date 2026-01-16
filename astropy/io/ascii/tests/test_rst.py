@@ -185,3 +185,56 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_with_header_rows():
+    """Write a table as RST with header_rows parameter"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    # Create a table with units
+    tbl = Table({'wave': [350, 950], 'response': [0.7, 1.2]})
+    tbl['wave'].unit = u.nm
+    tbl['response'].unit = u.ct
+
+    # Test with header_rows=["name", "unit"]
+    out = StringIO()
+    ascii.write(tbl, out, Writer=ascii.RST, header_rows=["name", "unit"])
+    result = out.getvalue()
+
+    lines = result.strip().split('\n')
+    # Should have format:
+    # ===== ========
+    #  wave response
+    #    nm       ct
+    # ===== ========
+    # 350.0      0.7
+    # 950.0      1.2
+    # ===== ========
+
+    assert_equal(len(lines), 7)
+    assert "wave" in lines[1]
+    assert "response" in lines[1]
+    assert "nm" in lines[2]
+    assert "ct" in lines[2]
+    assert lines[0].startswith("=")
+    assert lines[3].startswith("=")
+    assert lines[6].startswith("=")
+
+
+def test_rst_header_rows_parameter():
+    """Test that RST writer accepts header_rows parameter without error"""
+    from astropy.table import Table
+
+    # Create a simple table
+    tbl = Table({'a': [1, 2], 'b': [3, 4]})
+
+    # This should not raise TypeError
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name"])
+    result = out.getvalue()
+
+    # Verify basic structure
+    assert "a" in result
+    assert "b" in result
+    assert "===" in result
