@@ -899,3 +899,92 @@ def test_pixel_to_world_values_different_int_types():
     for int_coord, np64_coord in zip(int_sliced.pixel_to_world_values(*pixel_arrays),
                                      np64_sliced.pixel_to_world_values(*pixel_arrays)):
         assert all(int_coord == np64_coord)
+
+
+def test_coupled_world_slicing():
+    """
+    Test that world_to_pixel works correctly when slicing a WCS with
+    coupled dimensions via the PC matrix.
+
+    This is a regression test for the issue where world_to_pixel would
+    return incorrect (essentially infinite) values when dimensions were
+    coupled and a slice was taken.
+    """
+    # Create a 3D WCS with PC matrix coupling spatial and spectral dimensions
+    # This is based on the reproducer from GitHub issue
+    nx = 100
+    ny = 25
+    nz = 2
+    wcs_header = {
+        'WCSAXES': 3,
+        'CRPIX1': (nx + 1)/2,  # 50.5
+        'CRPIX2': (ny + 1)/2,  # 13.0
+        'CRPIX3': 1.0,
+        # PC matrix with coupling
+        'PC1_1': 0.0,
+        'PC1_2': -1.0,
+        'PC1_3': 0.0,
+        'PC2_1': 1.0,
+        'PC2_2': 0.0,
+        'PC2_3': -1.0,
+        'CDELT1': 5,
+        'CDELT2': 5,
+        'CDELT3': 0.055,
+        'CUNIT1': 'arcsec',
+        'CUNIT2': 'arcsec',
+        'CUNIT3': 'Angstrom',
+        'CTYPE1': 'HPLN-TAN',
+        'CTYPE2': 'HPLT-TAN',
+        'CTYPE3': 'WAVE',
+        'CRVAL1': 0.0,
+        'CRVAL2': 0.0,
+        'CRVAL3': 1.05,
+    }
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        fits_wcs = WCS(header=wcs_header)
+
+    # Test 1: Verify full WCS works at reference point
+    px, py, pz = fits_wcs.world_to_pixel_values(0.0, 0.0, 1.05)
+    assert_allclose(px, 49.5, rtol=0.01, atol=0.1)
+    assert_allclose(py, 12.0, rtol=0.01, atol=0.1)
+    assert_allclose(pz, 0.0, rtol=1e-5, atol=1e-5)
+
+    # Test 2: Slice at wavelength index 0 and verify world_to_pixel works
+    sliced_wcs = SlicedLowLevelWCS(fits_wcs, 0)
+
+    # The key test: round-trip should work for several points
+    test_pixels = [(0., 0.), (10., 5.), (25., 10.), (49.5, 12.0)]
+
+    for px_test, py_test in test_pixels:
+        # Convert pixel to world
+        world = sliced_wcs.pixel_to_world_values(px_test, py_test)
+
+        # The world coordinates should be reasonable (not infinite/huge)
+        assert np.all(np.isfinite(world)), f"Non-finite world coords at pixel ({px_test}, {py_test})"
+        assert np.all(np.abs(world) < 1e6), f"Unexpectedly large world coords at pixel ({px_test}, {py_test})"
+
+        # Convert back to pixel - this is where the bug manifested
+        px_back, py_back = sliced_wcs.world_to_pixel_values(*world)
+
+        # The pixel coordinates should be finite and match the input
+        assert np.isfinite(px_back), f"Non-finite px at ({px_test}, {py_test})"
+        assert np.isfinite(py_back), f"Non-finite py at ({px_test}, {py_test})"
+
+        # Previously, this would fail with px_back ~ 1e11 instead of px_test
+        assert_allclose(px_back, px_test, rtol=1e-5, atol=1e-8,
+                       err_msg=f"Round-trip failed for pixel ({px_test}, {py_test})")
+        assert_allclose(py_back, py_test, rtol=1e-5, atol=1e-8,
+                       err_msg=f"Round-trip failed for pixel ({px_test}, {py_test})")
+
+    # Test 3: Also test with a slice range to ensure it still works
+    sliced_wcs_range = SlicedLowLevelWCS(fits_wcs, np.s_[0:1, :, :])
+
+    world_range = sliced_wcs_range.pixel_to_world_values(0., 10., 5.)
+    px_r, py_r, pz_r = sliced_wcs_range.world_to_pixel_values(*world_range)
+
+    assert np.all(np.isfinite([px_r, py_r, pz_r]))
+    assert_allclose(px_r, 0., rtol=1e-5, atol=1e-8)
+    assert_allclose(py_r, 10., rtol=1e-5, atol=1e-8)
+    assert_allclose(pz_r, 5., rtol=1e-5, atol=1e-8)
