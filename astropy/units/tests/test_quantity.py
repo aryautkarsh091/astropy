@@ -142,6 +142,13 @@ class TestQuantityCreation:
         a3 = np.array([1., 2.], dtype=np.float32)
         q3 = u.Quantity(a3, u.yr)
         assert q3.dtype == a3.dtype
+        # and we should preserve float16 too
+        a16 = np.array([1., 2.], dtype=np.float16)
+        q16 = u.Quantity(a16, u.yr)
+        assert q16.dtype == a16.dtype
+        # check scalar float16 as well
+        q16_scalar = u.Quantity(np.float16(1.0), u.km)
+        assert q16_scalar.dtype == np.float16
         # items stored as objects by numpy should be converted to float
         # by default
         q4 = u.Quantity(decimal.Decimal('10.25'), u.m)
@@ -385,6 +392,32 @@ class TestQuantityOperations:
         new_quantity = self.q1 * 15.
         assert new_quantity.value == 171.3
         assert new_quantity.unit == u.meter
+
+    def test_multiplication_with_float16(self):
+        """Test that float16 dtype is preserved during multiplication.
+
+        Regression test for issue where np.float16 was upgraded to float64.
+        """
+        # Test scalar float16
+        val16 = np.float16(1.0)
+        q16 = val16 * u.km
+        assert q16.dtype == np.float16
+        assert q16.value == np.float16(1.0)
+
+        # Test array float16
+        arr16 = np.array([1.0, 2.0, 3.0], dtype=np.float16)
+        q16_arr = arr16 * u.km
+        assert q16_arr.dtype == np.float16
+        assert np.all(q16_arr.value == arr16)
+
+        # Test other float types still work (float32, float64)
+        val32 = np.float32(1.0)
+        q32 = val32 * u.km
+        assert q32.dtype == np.float32
+
+        val64 = np.float64(1.0)
+        q64 = val64 * u.km
+        assert q64.dtype == np.float64
 
     def test_division(self):
         # Take units from left object, q1
