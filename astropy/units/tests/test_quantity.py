@@ -1724,3 +1724,109 @@ class TestQuantitySubclassAboveAndBelow:
         assert not isinstance(mq21, self.MyQuantity2)
         assert mq21.my_attr == "2"
         assert mq21.unit is u.m
+
+
+class TestQuantityDuckTyping:
+    """Test that Quantity properly handles duck-typed array-like objects.
+
+    These tests ensure that __array_ufunc__ returns NotImplemented when it
+    cannot handle an operation with a duck-typed object, allowing the other
+    operand's reflected operations to be called.
+
+    See: https://github.com/astropy/astropy/issues/[issue_number]
+    """
+
+    @classmethod
+    def setup_class(cls):
+        """Define a minimal duck-typed Quantity-like class for testing."""
+        import dataclasses
+
+        @dataclasses.dataclass
+        class DuckQuantity(np.lib.mixins.NDArrayOperatorsMixin):
+            """A minimal duck type of astropy.units.Quantity for testing."""
+            ndarray: u.Quantity
+
+            @property
+            def unit(self):
+                return self.ndarray.unit
+
+            def __array_ufunc__(self, function, method, *inputs, **kwargs):
+                # Convert DuckQuantity inputs to their underlying Quantity
+                inputs = [
+                    inp.ndarray if isinstance(inp, DuckQuantity) else inp
+                    for inp in inputs
+                ]
+
+                # Try to delegate to the first array-like input
+                for inp in inputs:
+                    if isinstance(inp, np.ndarray):
+                        result = inp.__array_ufunc__(function, method, *inputs, **kwargs)
+                        if result is not NotImplemented:
+                            return DuckQuantity(result)
+
+                return NotImplemented
+
+        cls.DuckQuantity = DuckQuantity
+
+    def test_duck_quantity_with_same_units(self):
+        """Test duck type works with Quantity having same units."""
+        # DuckQuantity on left, Quantity on right
+        result = self.DuckQuantity(1 * u.mm) + (1 * u.mm)
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 2
+        assert result.unit == u.mm
+
+    def test_duck_quantity_with_compatible_units_duck_left(self):
+        """Test duck type works with Quantity having compatible but different units (duck on left)."""
+        result = self.DuckQuantity(1 * u.mm) + (1 * u.m)
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 1001
+        assert result.unit == u.mm
+
+    def test_quantity_with_duck_same_units(self):
+        """Test Quantity works with duck type having same units (Quantity on left)."""
+        result = (1 * u.mm) + self.DuckQuantity(1 * u.mm)
+        # Should call DuckQuantity.__radd__ via NotImplemented
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 2
+        assert result.unit == u.mm
+
+    def test_quantity_with_duck_compatible_units(self):
+        """Test Quantity works with duck type having compatible units (Quantity on left).
+
+        This is the critical test case that was failing before the fix.
+        Previously, Quantity.__array_ufunc__ would raise ValueError when trying
+        to convert the DuckQuantity to a numeric array. Now it should return
+        NotImplemented, allowing DuckQuantity.__radd__ to handle the operation.
+        """
+        result = (1 * u.m) + self.DuckQuantity(1 * u.mm)
+        # Should call DuckQuantity.__radd__ via NotImplemented
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 1.001
+        assert result.unit == u.m
+
+    def test_quantity_with_duck_incompatible_units(self):
+        """Test that incompatible units still raise appropriate errors."""
+        with pytest.raises(u.UnitConversionError):
+            (1 * u.m) + self.DuckQuantity(1 * u.s)
+
+    def test_duck_quantity_subtraction(self):
+        """Test duck type works with subtraction operations."""
+        result = (1 * u.m) - self.DuckQuantity(1 * u.mm)
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == pytest.approx(0.999)
+        assert result.unit == u.m
+
+    def test_duck_quantity_multiplication(self):
+        """Test duck type works with multiplication operations."""
+        result = (2 * u.m) * self.DuckQuantity(3 * u.s)
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 6
+        assert result.unit == u.m * u.s
+
+    def test_duck_quantity_division(self):
+        """Test duck type works with division operations."""
+        result = (6 * u.m) / self.DuckQuantity(2 * u.s)
+        assert isinstance(result, self.DuckQuantity)
+        assert result.ndarray.value == 3
+        assert result.unit == u.m / u.s
