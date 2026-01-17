@@ -1310,3 +1310,58 @@ def test_raise_method_not_supported():
     # raise error for unsupported propagation operations:
     with pytest.raises(ValueError):
         ndd1.uncertainty.propagate(np.mod, ndd2, result, correlation)
+
+
+def test_nddata_bitmask_arithmetic():
+    """Test mask propagation with bitwise operations when one operand lacks a mask.
+
+    This is a regression test for v5.3 where operations with np.bitwise_or
+    (or similar bitwise operations) would fail with TypeError when one operand
+    had a mask and the other did not.
+
+    The issue was that when operand.mask is None, the code would try to call
+    handle_mask(self.mask, None) which fails for bitwise operations.
+
+    See: https://github.com/astropy/astropy/issues/XXXXX
+    """
+    array = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
+    mask = np.array([[0, 1, 64], [8, 0, 1], [2, 1, 0]])
+
+    nref_nomask = NDDataRef(array)
+    nref_mask = NDDataRef(array, mask=mask)
+
+    # multiply no mask by constant (no mask * no mask)
+    result = nref_nomask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply no mask by itself (no mask * no mask)
+    result = nref_nomask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert result.mask is None
+
+    # multiply mask by constant (mask * no mask)
+    # This was failing in v5.3 with TypeError: unsupported operand type(s) for |: 'int' and 'NoneType'
+    result = nref_mask.multiply(1.0, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by itself (mask * mask)
+    result = nref_mask.multiply(nref_mask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # multiply mask by no mask (mask * no mask)
+    # This was also failing in v5.3 with TypeError
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_or)
+    assert_array_equal(result.mask, mask)
+
+    # Test with other arithmetic operations and bitwise functions
+    for op_name in ["add", "subtract", "divide"]:
+        op = getattr(nref_mask, op_name)
+        result = op(1.0, handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+        result = op(nref_nomask, handle_mask=np.bitwise_or)
+        assert_array_equal(result.mask, mask)
+
+    # Test with np.bitwise_and as well
+    result = nref_mask.multiply(1.0, handle_mask=np.bitwise_and)
+    assert_array_equal(result.mask, mask)
+    result = nref_mask.multiply(nref_nomask, handle_mask=np.bitwise_and)
+    assert_array_equal(result.mask, mask)
