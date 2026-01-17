@@ -1002,3 +1002,34 @@ def test_meta_not_modified(tmp_path):
     t.write(filename)
     assert len(t.meta) == 1
     assert t.meta["comments"] == ["a", "b"]
+
+
+def test_is_fits_with_empty_args():
+    """Test that is_fits handles empty args tuple without IndexError.
+
+    Regression test for https://github.com/astropy/astropy/issues/14305
+    """
+    from astropy.io.fits.connect import is_fits
+
+    # Test with non-FITS filepath and empty args (the bug scenario)
+    result = is_fits("write", "bububu.ecsv", None)
+    assert result is False
+
+    # Test with FITS filepath and empty args
+    result = is_fits("write", "test.fits", None)
+    assert result is True
+
+    # Test with other FITS extensions
+    for ext in [".fits.gz", ".fit", ".fit.gz", ".fts", ".fts.gz"]:
+        result = is_fits("write", f"test{ext}", None)
+        assert result is True
+
+    # Test with HDUList object in args
+    hdulist = HDUList()
+    result = is_fits("write", None, None, hdulist)
+    assert result is True
+
+    # Test with BinTableHDU object in args
+    bintable = BinTableHDU()
+    result = is_fits("write", None, None, bintable)
+    assert result is True

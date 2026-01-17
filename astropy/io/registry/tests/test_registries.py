@@ -1087,6 +1087,22 @@ def test_read_basic_table():
         registry._readers.pop("test", None)
 
 
+def test_identify_format_with_empty_args():
+    """Test that identify_format handles empty args tuple without IndexError.
+
+    Regression test for https://github.com/astropy/astropy/issues/14305
+
+    This tests the exact scenario from the bug report where identify_format
+    was called with an empty args tuple, causing is_fits to raise an IndexError.
+    """
+    from astropy.io.registry import identify_format
+
+    # This is the exact call from the bug report that was failing
+    formats = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # Should return a list (might be empty or contain 'ecsv'), but should not raise IndexError
+    assert isinstance(formats, list)
+
+
 class TestSubclass:
     """
     Test using registry with a Table sub-class
