@@ -76,9 +76,31 @@ class BaseTimeSeries(QTable):
 
             elif self.colnames[:len(required_columns)] != required_columns:
 
-                raise ValueError("{} object is invalid - expected '{}' "
-                                 "as the first column{} but found '{}'"
-                                 .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+                # Check if required columns are missing or in wrong position
+                if len(self.colnames) < len(required_columns):
+                    # Some required columns are missing
+                    missing = [col for col in required_columns if col not in self.colnames]
+
+                    if missing:
+                        missing_str = "', '".join(missing)
+                        raise ValueError("{} object is invalid - required column{} '{}' {} missing"
+                                         .format(self.__class__.__name__,
+                                                 's' if len(missing) > 1 else '',
+                                                 missing_str,
+                                                 'are' if len(missing) > 1 else 'is'))
+
+                # Required columns exist but are in wrong order
+                if self.colnames[0] != required_columns[0]:
+                    raise ValueError("{} object is invalid - expected '{}' "
+                                     "as the first column{} but found '{}'"
+                                     .format(self.__class__.__name__, required_columns[0], plural, self.colnames[0]))
+
+                # First column is correct, but subsequent required columns are wrong
+                for i, req_col in enumerate(required_columns):
+                    if i < len(self.colnames) and self.colnames[i] != req_col:
+                        raise ValueError("{} object is invalid - expected '{}' "
+                                         "as column {} but found '{}'"
+                                         .format(self.__class__.__name__, req_col, i, self.colnames[i]))
 
             if (self._required_columns_relax
                     and self._required_columns == self.colnames[:len(self._required_columns)]):
