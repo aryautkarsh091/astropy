@@ -148,3 +148,68 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_models():
+    """
+    Test that separability is computed correctly for nested CompoundModels.
+
+    This is a regression test for a bug where nested compound models
+    were not properly evaluated, causing incorrect separability matrices.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Test 1: Simple compound model should have diagonal separability
+    result = separability_matrix(cm)
+    expected = np.array([[True, False],
+                         [False, True]])
+    assert_allclose(result, expected)
+
+    # Test 2: Flat compound (no nesting)
+    result_flat = separability_matrix(
+        models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+    )
+    expected_flat = np.array([
+        [True,  True,  False, False],
+        [True,  True,  False, False],
+        [False, False, True,  False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result_flat, expected_flat)
+
+    # Test 3: Nested compound (the bug case) - should match flat compound
+    result_nested = separability_matrix(models.Pix2Sky_TAN() & cm)
+    assert_allclose(result_nested, expected_flat,
+                    err_msg="Nested compound model separability should match flat compound")
+
+    # Test 4: Nested on left
+    result_left = separability_matrix(cm & models.Linear1D(7))
+    expected_left = np.array([
+        [True,  False, False],
+        [False, True,  False],
+        [False, False, True]
+    ])
+    assert_allclose(result_left, expected_left)
+
+    # Test 5: Both sides nested
+    cm2 = models.Linear1D(3) & models.Linear1D(4)
+    result_both = separability_matrix(cm & cm2)
+    expected_both = np.array([
+        [True,  False, False, False],
+        [False, True,  False, False],
+        [False, False, True,  False],
+        [False, False, False, True]
+    ])
+    assert_allclose(result_both, expected_both)
+
+    # Test 6: Nested compound with pipe operator
+    result_pipe = separability_matrix(
+        (models.Shift(1) & models.Shift(2)) | models.Rotation2D(45)
+    )
+    # After the shifts (separable), rotation couples the outputs
+    expected_pipe = np.array([
+        [True, True],
+        [True, True]
+    ])
+    assert_allclose(result_pipe, expected_pipe)
