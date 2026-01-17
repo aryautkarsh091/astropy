@@ -245,3 +245,66 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_case_insensitive_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase commands
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test with uppercase commands (traditional)
+    example_qdp_upper = """
+    READ SERR 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    Read Serr 1 2
+    1 0.5 1 0.5
+    """
+
+    # Test lowercase SERR
+    t_lower = Table.read(example_qdp_lower, format="ascii.qdp", table_id=0)
+    assert len(t_lower) == 1
+    assert len(t_lower.colnames) == 4
+    assert "col1" in t_lower.colnames
+    assert "col1_err" in t_lower.colnames
+    assert "col2" in t_lower.colnames
+    assert "col2_err" in t_lower.colnames
+    assert t_lower["col1"][0] == 1
+    assert t_lower["col1_err"][0] == 0.5
+    assert t_lower["col2"][0] == 1
+    assert t_lower["col2_err"][0] == 0.5
+
+    # Test uppercase SERR (should produce same result)
+    t_upper = Table.read(example_qdp_upper, format="ascii.qdp", table_id=0)
+    assert len(t_upper) == 1
+    assert t_upper.colnames == t_lower.colnames
+    for col in t_upper.colnames:
+        assert np.allclose(t_upper[col], t_lower[col])
+
+    # Test mixed case SERR (should also produce same result)
+    t_mixed = Table.read(example_qdp_mixed, format="ascii.qdp", table_id=0)
+    assert len(t_mixed) == 1
+    assert t_mixed.colnames == t_lower.colnames
+    for col in t_mixed.colnames:
+        assert np.allclose(t_mixed[col], t_lower[col])
+
+    # Test with lowercase TERR
+    example_qdp_terr = """
+    read terr 1
+    1 0.5 -0.3
+    """
+    t_terr = Table.read(example_qdp_terr, format="ascii.qdp", table_id=0)
+    assert len(t_terr) == 1
+    assert len(t_terr.colnames) == 3
+    assert "col1" in t_terr.colnames
+    assert "col1_perr" in t_terr.colnames
+    assert "col1_nerr" in t_terr.colnames
+    assert t_terr["col1"][0] == 1
+    assert t_terr["col1_perr"][0] == 0.5
+    assert t_terr["col1_nerr"][0] == -0.3
