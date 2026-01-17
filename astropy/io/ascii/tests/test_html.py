@@ -728,3 +728,71 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats parameter is respected when writing HTML tables.
+
+    Regression test for issue where formats argument was ignored by HTML writer.
+    """
+    # Test with lambda function formatter
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    output = out.getvalue()
+
+    # Check that formatting was applied - should show 2 decimal places in exponent
+    assert '1.24e-24' in output
+    assert '3.23e-15' in output
+    # Make sure the unformatted values are NOT present
+    assert '1.23875234858e-24' not in output
+    assert '3.2348748432e-15' not in output
+
+    # Test with format string
+    t2 = Table([(1.5, 2.7, 3.9), (10, 20, 30)], names=('x', 'y'))
+
+    out2 = StringIO()
+    t2.write(out2, format='html', formats={'x': '%.1f'})
+    output2 = out2.getvalue()
+
+    # Check that formatting was applied
+    assert '1.5' in output2
+    assert '2.7' in output2
+    assert '3.9' in output2
+
+    # Test with multiple columns formatted
+    t3 = Table([(1.234, 5.678), (9.012, 3.456)], names=('col1', 'col2'))
+
+    out3 = StringIO()
+    t3.write(out3, format='html', formats={'col1': '{:.2f}', 'col2': '{:.1f}'})
+    output3 = out3.getvalue()
+
+    # Check that both formats were applied
+    assert '1.23' in output3
+    assert '5.68' in output3
+    assert '9.01' in output3
+    assert '3.5' in output3
+
+
+def test_write_table_html_formats_with_multicols():
+    """
+    Test that the formats parameter works with multidimensional columns in HTML.
+    """
+    col1 = [1, 2, 3]
+    col2 = [(1.23456, 7.89012), (2.34567, 8.90123), (3.45678, 9.01234)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': '%.2f'})
+    output = out.getvalue()
+
+    # Check that formatting was applied to multidimensional column elements
+    assert '1.23' in output
+    assert '7.89' in output
+    assert '2.35' in output
+    assert '8.90' in output
+    # Make sure unformatted values are NOT present
+    assert '1.23456' not in output
+    assert '7.89012' not in output
