@@ -1,6 +1,7 @@
 import copy
 import operator
 import re
+import threading
 import warnings
 
 import erfa
@@ -32,6 +33,12 @@ from .sky_coordinate_parsers import (
 )
 
 __all__ = ["SkyCoord", "SkyCoordInfo"]
+
+
+# Thread-local storage for tracking AttributeError exceptions raised during
+# attribute access. This is used to preserve the original error message when
+# a property in a SkyCoord subclass raises an AttributeError.
+_thread_local = threading.local()
 
 
 class SkyCoordInfo(MixinInfo):
@@ -871,6 +878,30 @@ class SkyCoord(ShapedLikeNDArray):
         Overrides getattr to return coordinates that this can be transformed
         to, based on the alias attr in the primary transform graph.
         """
+        # Check if the attribute is defined on the class (e.g., as a property, method,
+        # or other descriptor). If so, it means __getattr__ is being called as part of
+        # Python's attribute lookup after a property or descriptor raised an AttributeError.
+        # In this case, we should re-raise the original error from the descriptor rather
+        # than masking it with our own generic error message.
+        #
+        # This fixes the issue where properties of subclasses that try to access
+        # non-existent attributes would have the error message report the property
+        # name as missing instead of the actual missing attribute inside the property.
+        for cls in type(self).__mro__:
+            if attr in cls.__dict__:
+                # The attribute exists as a descriptor on the class.
+                # Check if we have a stored AttributeError from a previous __getattr__ call
+                # (which would be from inside the descriptor trying to access a missing attribute).
+                last_error = getattr(_thread_local, 'skycoord_attr_error', None)
+                if last_error is not None:
+                    # Clear the stored error and re-raise it
+                    _thread_local.skycoord_attr_error = None
+                    raise last_error
+                # No stored error, raise a generic one
+                raise AttributeError(
+                    f"'{self.__class__.__name__}' object has no attribute '{attr}'"
+                )
+
         if "_sky_coord_frame" in self.__dict__:
             if self._is_name(attr):
                 return self  # Should this be a deepcopy of self?
@@ -894,10 +925,15 @@ class SkyCoord(ShapedLikeNDArray):
             if frame_cls is not None and self.frame.is_transformable_to(frame_cls):
                 return self.transform_to(attr)
 
-        # Fail
-        raise AttributeError(
+        # Fail - attribute not found
+        # Store this error in thread-local storage so that if it's caught by a
+        # property/descriptor and __getattr__ is called again for the descriptor,
+        # we can re-raise this original error instead of masking it.
+        error = AttributeError(
             f"'{self.__class__.__name__}' object has no attribute '{attr}'"
         )
+        _thread_local.skycoord_attr_error = error
+        raise error
 
     def __setattr__(self, attr, val):
         # This is to make anything available through __getattr__ immutable
