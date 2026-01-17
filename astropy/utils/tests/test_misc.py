@@ -89,6 +89,81 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def prop(self):
+            """Property docstring"""
+            return 42
+
+        @property
+        def prop_with_setter(self):
+            """Property with setter"""
+            return self._value
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value
+
+        def method(self):
+            """Method docstring"""
+            return 42
+
+    class Subclass(Base):
+        @property
+        def prop(self):
+            # No docstring - should inherit from Base
+            return 100
+
+        @property
+        def prop_with_setter(self):
+            # No docstring - should inherit from Base
+            return self._value * 2
+
+        @prop_with_setter.setter
+        def prop_with_setter(self, value):
+            self._value = value * 2
+
+        def method(self):
+            # No docstring - should inherit from Base
+            return 100
+
+    # Check that docstrings are inherited
+    assert Subclass.prop.__doc__ == "Property docstring"
+    assert Subclass.prop_with_setter.__doc__ == "Property with setter"
+    assert Subclass.method.__doc__ == "Method docstring"
+
+
+def test_inherit_docstrings_classmethod_staticmethod():
+    """Test that InheritDocstrings works with classmethods and staticmethods."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def class_method(cls):
+            """Classmethod docstring"""
+            return "base"
+
+        @staticmethod
+        def static_method():
+            """Staticmethod docstring"""
+            return "base"
+
+    class Subclass(Base):
+        @classmethod
+        def class_method(cls):
+            # No docstring - should inherit from Base
+            return "subclass"
+
+        @staticmethod
+        def static_method():
+            # No docstring - should inherit from Base
+            return "subclass"
+
+    # Check that docstrings are inherited
+    assert Subclass.class_method.__doc__ == "Classmethod docstring"
+    assert Subclass.static_method.__doc__ == "Staticmethod docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)

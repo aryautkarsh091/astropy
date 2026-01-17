@@ -528,14 +528,47 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
-                val.__doc__ is None):
-                for base in cls.__mro__[1:]:
-                    super_method = getattr(base, key, None)
-                    if super_method is not None:
-                        val.__doc__ = super_method.__doc__
-                        break
+            if not is_public_member(key):
+                continue
+
+            # Handle functions, properties, classmethods, and staticmethods
+            if inspect.isfunction(val):
+                # Regular function/method
+                if val.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__doc__ = super_method.__doc__
+                            break
+            elif isinstance(val, property):
+                # Property object
+                if val.fget is not None and val.fget.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_prop = getattr(base, key, None)
+                        if super_prop is not None and isinstance(super_prop, property):
+                            if super_prop.fget is not None and super_prop.fget.__doc__ is not None:
+                                # Create a new property with the inherited docstring
+                                new_fget = val.fget
+                                new_fget.__doc__ = super_prop.fget.__doc__
+                                # Replace the property with a new one that has the updated fget
+                                setattr(cls, key, property(new_fget, val.fset, val.fdel))
+                                break
+            elif isinstance(val, classmethod):
+                # Classmethod object
+                if val.__func__.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__func__.__doc__ = super_method.__doc__
+                            break
+            elif isinstance(val, staticmethod):
+                # Staticmethod object
+                if val.__func__.__doc__ is None:
+                    for base in cls.__mro__[1:]:
+                        super_method = getattr(base, key, None)
+                        if super_method is not None:
+                            val.__func__.__doc__ = super_method.__doc__
+                            break
 
         super().__init__(name, bases, dct)
 
