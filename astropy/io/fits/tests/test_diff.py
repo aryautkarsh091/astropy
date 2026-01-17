@@ -851,6 +851,106 @@ class TestDiff(FitsTestCase):
             assert f"Data differs at byte {i}:" in report
         assert "2 different bytes found (2.00% different)." in report
 
+    def test_identical_vla_tables(self):
+        """
+        Test that comparing identical VLA (variable-length array) tables
+        correctly reports them as identical.
+
+        Regression test for issue where FITSDiff would incorrectly report
+        differences when comparing a file containing VLAs to itself.
+        This tests both P format (32-bit pointers) and Q format (64-bit pointers).
+        """
+        # Test with QD format (Q = 64-bit VLA pointers, D = double)
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([col])
+        tb = BinTableHDU.from_columns([col.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical
+        assert len(diff.common_columns) == 1
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+        # Test with PD format (P = 32-bit VLA pointers, D = double)
+        col = Column("a", format="PD", array=[[0], [0, 0]])
+        ta = BinTableHDU.from_columns([col])
+        tb = BinTableHDU.from_columns([col.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical
+        assert len(diff.common_columns) == 1
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+        # Test with QI format (Q = 64-bit VLA pointers, I = 16-bit integer)
+        col = Column("a", format="QI", array=[[1, 2], [3, 4, 5]])
+        ta = BinTableHDU.from_columns([col])
+        tb = BinTableHDU.from_columns([col.copy()])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert diff.identical
+        assert len(diff.common_columns) == 1
+        assert diff.diff_total == 0
+        assert diff.diff_ratio == 0
+
+    def test_different_vla_tables(self):
+        """
+        Test that comparing different VLA tables correctly identifies differences.
+        """
+        # Test with QD format - different values
+        col_a = Column("a", format="QD", array=[[0], [0, 0]])
+        col_b = Column("a", format="QD", array=[[0], [1, 0]])
+        ta = BinTableHDU.from_columns([col_a])
+        tb = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert not diff.identical
+        assert diff.diff_total == 1
+        assert len(diff.diff_values) == 1
+        assert diff.diff_values[0][0] == ("a", 1)
+
+        # Test with PD format - different values
+        col_a = Column("a", format="PD", array=[[1.0, 2.0], [3.0]])
+        col_b = Column("a", format="PD", array=[[1.0, 2.5], [3.0]])
+        ta = BinTableHDU.from_columns([col_a])
+        tb = BinTableHDU.from_columns([col_b])
+
+        diff = TableDataDiff(ta.data, tb.data)
+        assert not diff.identical
+        assert diff.diff_total == 1
+        assert len(diff.diff_values) == 1
+        assert diff.diff_values[0][0] == ("a", 0)
+
+    def test_fitsdiff_identical_vla_files(self):
+        """
+        Test that FITSDiff correctly identifies when comparing a FITS file
+        containing VLAs to itself.
+
+        This is a regression test for the reported issue where comparing
+        a file with Q-format VLAs to itself would incorrectly report differences.
+        """
+        # Test with QD format
+        col = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("vla_q_test.fits"), overwrite=True)
+
+        diff = FITSDiff(self.temp("vla_q_test.fits"), self.temp("vla_q_test.fits"))
+        assert diff.identical
+
+        report = diff.report()
+        assert "No differences found." in report
+
+        # Test with PD format
+        col = Column("a", format="PD", array=[[1.0, 2.0], [3.0, 4.0, 5.0]])
+        hdu = BinTableHDU.from_columns([col])
+        hdu.writeto(self.temp("vla_p_test.fits"), overwrite=True)
+
+        diff = FITSDiff(self.temp("vla_p_test.fits"), self.temp("vla_p_test.fits"))
+        assert diff.identical
+
+        report = diff.report()
+        assert "No differences found." in report
+
 
 def test_fitsdiff_hdu_name(tmp_path):
     """Make sure diff report reports HDU name and ver if same in files"""
