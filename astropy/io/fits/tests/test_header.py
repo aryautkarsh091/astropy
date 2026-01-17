@@ -559,6 +559,42 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / ntlongcommentlongcommentlongcommentlongcomment                   "
         )
 
+    def test_double_single_quote_handling(self):
+        """Regression test for issue with double single-quote ('') management.
+
+        When a string value contains single quotes (represented as '' in FITS),
+        and the value is long enough to require CONTINUE cards, the escaping
+        and unescaping must be handled correctly to preserve the original value.
+
+        This tests various lengths where the escaped quotes fall at different
+        positions relative to the split boundary.
+        """
+        # Test cases from the bug report
+        for n in range(60, 70):
+            value = "x" * n + "''"
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={card1.value!r}, "
+                f"card2.value={card2.value!r}"
+            )
+
+        # Test with '' in the middle
+        for n in range(50, 70):
+            value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: card1.value={card1.value!r}, "
+                f"card2.value={card2.value!r}"
+            )
+
+        # Test with multiple '' pairs
+        value = "x" * 30 + "''" + "y" * 30 + "''" + "z" * 30
+        card1 = fits.Card("CONFIG", value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_long_string_value_via_fromstring(self, capsys):
         # long string value via fromstring() method
         c = fits.Card.fromstring(
