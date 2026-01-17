@@ -2794,3 +2794,132 @@ class TestRecordValuedKeywordCards(FitsTestCase):
         with open(self.temp('mode.fits'), mode=mode) as ff:
             hdu = fits.ImageHDU(data=np.ones(5))
             hdu.writeto(ff)
+
+
+class TestBytesSupport(FitsTestCase):
+    """Test that Header.fromstring and Card.fromstring accept bytes"""
+
+    def test_header_fromstring_accepts_bytes(self):
+        """Test that Header.fromstring accepts bytes input"""
+        # Create a simple FITS header as bytes
+        header_bytes = (
+            b"SIMPLE  =                    T / conforms to FITS standard                      "
+            b"BITPIX  =                    8 / array data type                                "
+            b"NAXIS   =                    0 / number of data axes                            "
+            b"END                                                                             "
+        )
+
+        # Should work with bytes
+        header = fits.Header.fromstring(header_bytes)
+
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_header_fromstring_accepts_string(self):
+        """Test backward compatibility - Header.fromstring still accepts strings"""
+        # Create a simple FITS header as string
+        header_str = (
+            "SIMPLE  =                    T / conforms to FITS standard                      "
+            "BITPIX  =                    8 / array data type                                "
+            "NAXIS   =                    0 / number of data axes                            "
+            "END                                                                             "
+        )
+
+        # Should still work with strings
+        header = fits.Header.fromstring(header_str)
+
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_header_fromstring_bytes_with_separator(self):
+        """Test Header.fromstring with bytes and separator"""
+        # Create header with newline separators as bytes
+        header_bytes = (
+            b"SIMPLE  =                    T / conforms to FITS standard\n"
+            b"BITPIX  =                    8 / array data type\n"
+            b"NAXIS   =                    0 / number of data axes\n"
+            b"END"
+        )
+
+        header = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert header['SIMPLE'] is True
+        assert header['BITPIX'] == 8
+        assert header['NAXIS'] == 0
+
+    def test_card_fromstring_accepts_bytes(self):
+        """Test that Card.fromstring accepts bytes input"""
+        card_bytes = b"SIMPLE  =                    T / conforms to FITS standard                      "
+
+        card = fits.Card.fromstring(card_bytes)
+
+        assert card.keyword == 'SIMPLE'
+        assert card.value is True
+        assert 'conforms to FITS standard' in card.comment
+
+    def test_card_fromstring_accepts_string(self):
+        """Test backward compatibility - Card.fromstring still accepts strings"""
+        card_str = "BITPIX  =                    8 / array data type                                "
+
+        card = fits.Card.fromstring(card_str)
+
+        assert card.keyword == 'BITPIX'
+        assert card.value == 8
+        assert 'array data type' in card.comment
+
+    def test_card_fromstring_bytes_padding(self):
+        """Test that Card.fromstring properly pads short bytes input"""
+        # Short card (less than 80 characters)
+        card_bytes = b"NAXIS   =                    0"
+
+        card = fits.Card.fromstring(card_bytes)
+
+        assert card.keyword == 'NAXIS'
+        assert card.value == 0
+        # Card image should be padded to 80 characters
+        assert len(card.image) == 80
+
+    def test_card_fromstring_non_ascii_bytes(self):
+        """Test handling of non-ASCII bytes in Card.fromstring"""
+        # Include a non-ASCII byte (0xFF)
+        card_bytes = b"COMMENT Test \xff character"
+
+        # Should handle non-ASCII bytes gracefully
+        with pytest.warns(AstropyUserWarning, match="non-ASCII characters"):
+            card = fits.Card.fromstring(card_bytes)
+
+        assert card.keyword == 'COMMENT'
+        # Non-ASCII character should be replaced
+        assert '?' in card.value
+
+    def test_header_fromstring_non_ascii_bytes(self):
+        """Test handling of non-ASCII bytes in Header.fromstring"""
+        # Include a non-ASCII byte in a comment
+        header_bytes = (
+            b"SIMPLE  =                    T / test \xff header\n"
+            b"END"
+        )
+
+        # Should handle non-ASCII bytes gracefully
+        with pytest.warns(AstropyUserWarning, match="non-ASCII characters"):
+            header = fits.Header.fromstring(header_bytes, sep='\n')
+
+        assert header['SIMPLE'] is True
+
+    def test_header_fromstring_bytes_continue_cards(self):
+        """Test Header.fromstring with bytes and CONTINUE cards"""
+        # Long string value that uses CONTINUE cards
+        header_bytes = (
+            b"LONGSTR = 'This is a very long string value that will need '                  "
+            b"CONTINUE  'to be continued on the next card'                                  "
+            b"END                                                                             "
+        )
+
+        header = fits.Header.fromstring(header_bytes)
+
+        assert 'LONGSTR' in header
+        # The value should be the concatenated string
+        assert 'very long string' in header['LONGSTR']
+        assert 'continued' in header['LONGSTR']
