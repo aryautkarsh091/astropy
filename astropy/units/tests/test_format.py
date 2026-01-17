@@ -90,6 +90,11 @@ def test_unit_grammar_fail(string):
         (["[cm/s2]"], dex(u.cm / u.s**2)),
         (["[K]"], dex(u.K)),
         (["[-]"], dex(u.dimensionless_unscaled)),
+        # Test multiple consecutive divisions (left-associativity)
+        (["10+3J/m/s/kpc2"], u.Unit("1e3 J / (m s kpc2)")),
+        (["10-7J/s/kpc2"], u.Unit("1e-7 J / (s kpc2)")),
+        (["erg/cm/s/sr"], u.erg / u.cm / u.s / u.sr),
+        (["J/m/s"], u.J / u.m / u.s),
     ],
 )
 def test_cds_grammar(strings, unit):
