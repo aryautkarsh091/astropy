@@ -626,6 +626,43 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_handling_in_continue_cards(self):
+        """
+        Regression test for double single-quote ('') handling in CONTINUE cards.
+
+        This tests that when a string value contains double single-quotes (''),
+        representing a literal single quote, they are preserved correctly through
+        the format/parse cycle, even when CONTINUE cards are used.
+
+        The bug was caused by double-unescaping: once in _split() when processing
+        CONTINUE cards, and again in _parse_value() when parsing the reassembled
+        value string.
+        """
+        # Test case 1: String ending with '' at various lengths that trigger CONTINUE cards
+        for n in [65, 67, 68, 69]:
+            value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: {repr(card1.value[-20:])} != {repr(card2.value[-20:])}"
+            )
+            assert len(card1.value) == len(card2.value)
+
+        # Test case 2: String with '' in the middle
+        for n in [55, 57, 60, 65]:
+            value = "x" * n + "''" + "y" * 10
+            card1 = fits.Card('CONFIG', value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: {repr(card1.value)} != {repr(card2.value)}"
+            )
+
+        # Test case 3: Multiple double quotes
+        value = "x" * 60 + "''" + "y" * 5 + "''"
+        card1 = fits.Card('CONFIG', value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(

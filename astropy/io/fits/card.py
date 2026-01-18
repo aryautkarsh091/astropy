@@ -859,7 +859,11 @@ class Card(_Verify):
                     return kw, vc
 
                 value = m.group("strg") or ""
-                value = value.rstrip().replace("''", "'")
+                value = value.rstrip()
+                # Note: We do NOT unescape quotes here (replace("''", "'"))
+                # because the joined result will be parsed again by _parse_value()
+                # which will do the unescaping. Unescaping here would cause
+                # double-unescaping and loss of quotes.
                 if value and value[-1] == "&":
                     value = value[:-1]
                 values.append(value)
