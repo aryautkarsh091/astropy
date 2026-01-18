@@ -923,3 +923,55 @@ def test_rawdatadiff_diff_with_rtol(tmp_path):
 
     assert "...and at 1 more indices." in str1
     assert "...and at 1 more indices." not in str2
+
+
+def test_identical_vla_diff(tmp_path):
+    """
+    Test that FITSDiff correctly identifies identical files with VLA columns.
+
+    Regression test for https://github.com/astropy/astropy/issues/xxxxx
+    where comparing a file to itself with VLA columns incorrectly reported
+    differences.
+    """
+    path = tmp_path / "vla_test.fits"
+
+    # Create a table with variable-length arrays with different row lengths
+    col = Column("a", format="QD", array=[[0], [0, 0]])
+    hdu = BinTableHDU.from_columns([col])
+    hdu.writeto(path, overwrite=True)
+
+    # Compare the file to itself - should be identical
+    diff = FITSDiff(path, path)
+    assert diff.identical, "File should be identical to itself"
+
+    # Also test by opening and comparing the same HDUList
+    with fits.open(path) as hdul1:
+        with fits.open(path) as hdul2:
+            diff2 = FITSDiff(hdul1, hdul2)
+            assert diff2.identical, "Identical VLA tables should show no differences"
+
+
+def test_different_vla_diff(tmp_path):
+    """
+    Test that FITSDiff correctly identifies differences in VLA columns.
+
+    This ensures the fix for identical VLA comparison doesn't break
+    detection of actual differences.
+    """
+    path1 = tmp_path / "vla_test1.fits"
+    path2 = tmp_path / "vla_test2.fits"
+
+    # Create two tables with different VLA data
+    col1 = Column("a", format="QD", array=[[0], [0, 0]])
+    col2 = Column("a", format="QD", array=[[1], [0, 0]])  # Different first row
+
+    hdu1 = BinTableHDU.from_columns([col1])
+    hdu2 = BinTableHDU.from_columns([col2])
+
+    hdu1.writeto(path1, overwrite=True)
+    hdu2.writeto(path2, overwrite=True)
+
+    # Compare the files - should find differences
+    diff = FITSDiff(path1, path2)
+    assert not diff.identical, "Files with different VLA data should not be identical"
+    assert len(diff.diff_hdus) > 0, "Differences should be detected in HDUs"
