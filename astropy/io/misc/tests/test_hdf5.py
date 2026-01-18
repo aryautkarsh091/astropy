@@ -888,3 +888,26 @@ def test_read_write_tilde_path(home_is_tmpdir):
 
     # Ensure the data wasn't written to the literal tilde-prefixed path
     assert not os.path.exists(test_file)
+
+
+def test_identify_hdf5_with_empty_args():
+    """
+    Test that identify_format works correctly with empty args for HDF5.
+
+    Regression test for issue where is_hdf5() would raise IndexError
+    when args was an empty tuple, introduced by commit 2a0c5c6f5.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    result = identify_format("write", Table, "test.ecsv", None, [], {})
+
+    # HDF5 should not be in the result for non-HDF5 files
+    assert "hdf5" not in result
+
+    # Test with HDF5 extensions
+    result = identify_format("write", Table, "test.hdf5", None, [], {})
+    assert "hdf5" in result
+
+    result = identify_format("write", Table, "test.h5", None, [], {})
+    assert "hdf5" in result

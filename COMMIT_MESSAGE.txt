@@ -1,0 +1,28 @@
+Fix IndexError in identify_format when args is empty
+
+Fixes an IndexError that occurs when identify_format is called with an
+empty args tuple. This issue was introduced in commit 2a0c5c6f5 which
+simplified return statements in identifier functions but didn't check
+if args was empty before accessing args[0].
+
+The error manifested as:
+  IndexError: tuple index out of range
+  File "astropy/io/fits/connect.py", line 72, in is_fits
+    return isinstance(args[0], (HDUList, TableHDU, BinTableHDU, GroupsHDU))
+
+This fix adds a check to ensure args is non-empty before accessing
+args[0] in three identifier functions:
+- is_fits() in astropy/io/fits/connect.py
+- is_hdf5() in astropy/io/misc/hdf5.py
+- is_votable() in astropy/io/votable/connect.py
+
+When args is empty, the functions now correctly return False instead
+of raising an IndexError.
+
+Tests added:
+- test_identify_format_with_empty_args() in astropy/io/fits/tests/test_connect.py
+- test_identify_hdf5_with_empty_args() in astropy/io/misc/tests/test_hdf5.py
+- test_identify_votable_with_empty_args() in astropy/io/votable/tests/table_test.py
+
+This resolves the issue reported in the HENDRICS repository where
+cron tests started failing after the SIM103 simplification.

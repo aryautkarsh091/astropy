@@ -52,12 +52,14 @@ def is_hdf5(origin, filepath, fileobj, *args, **kwargs):
     elif filepath is not None:
         return filepath.endswith((".hdf5", ".h5"))
 
-    try:
-        import h5py
-    except ImportError:
-        return False
-    else:
-        return isinstance(args[0], (h5py.File, h5py.Group, h5py.Dataset))
+    if args:
+        try:
+            import h5py
+        except ImportError:
+            return False
+        else:
+            return isinstance(args[0], (h5py.File, h5py.Group, h5py.Dataset))
+    return False
 
 
 def read_table_hdf5(input, path=None, character_as_bytes=True):

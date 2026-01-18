@@ -474,3 +474,23 @@ class TestVerifyOptions:
             with pytest.warns(AstropyDeprecationWarning):
                 with pytest.raises(VOWarning):
                     parse(get_pkg_data_filename("data/gemini.xml"))
+
+
+def test_identify_votable_with_empty_args():
+    """
+    Test that identify_format works correctly with empty args for votable.
+
+    Regression test for issue where is_votable() would raise IndexError
+    when args was an empty tuple, introduced by commit 2a0c5c6f5.
+    """
+    from astropy.io.registry import identify_format
+
+    # This should not raise IndexError
+    result = identify_format("write", Table, "test.ecsv", None, [], {})
+
+    # VOTable should not be in the result for non-votable files
+    assert "votable" not in result
+
+    # Test read case as well
+    result = identify_format("read", Table, "test.ecsv", None, [], {})
+    assert "votable" not in result

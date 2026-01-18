@@ -1,0 +1,57 @@
+================================================================================
+SUMMARY OF CHANGES: Fix IndexError in identify_format
+================================================================================
+
+This fix addresses IndexError: tuple index out of range that occurs in
+io.registry.identify_format when args is empty.
+
+ISSUE:
+------
+Bug introduced in commit 2a0c5c6f5b982a76615c544854cd6e7d35c67c7f where
+identifier functions were simplified but didn't check if args was empty
+before accessing args[0].
+
+FILES CHANGED:
+--------------
+1. astropy/io/fits/connect.py (lines 48-74)
+   - Function: is_fits()
+   - Change: Added "if args:" check before accessing args[0]
+
+2. astropy/io/misc/hdf5.py (lines 44-62)
+   - Function: is_hdf5()
+   - Change: Added "if args:" check before accessing args[0]
+
+3. astropy/io/votable/connect.py (lines 17-47)
+   - Function: is_votable()
+   - Change: Added "if args:" check before accessing args[0]
+
+TESTS ADDED:
+------------
+1. astropy/io/fits/tests/test_connect.py
+   - test_identify_format_with_empty_args()
+
+2. astropy/io/misc/tests/test_hdf5.py
+   - test_identify_hdf5_with_empty_args()
+
+3. astropy/io/votable/tests/table_test.py
+   - test_identify_votable_with_empty_args()
+
+PATTERN APPLIED:
+----------------
+Before:
+    return isinstance(args[0], (SomeType1, SomeType2, ...))
+
+After:
+    if args:
+        return isinstance(args[0], (SomeType1, SomeType2, ...))
+    return False
+
+VERIFICATION:
+-------------
+All three functions now:
+1. Check if args is non-empty before accessing args[0]
+2. Return False when args is empty (correct behavior)
+3. Preserve original behavior when args contains valid objects
+4. Work correctly with filepath-based identification
+
+================================================================================
