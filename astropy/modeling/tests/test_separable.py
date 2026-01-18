@@ -148,3 +148,41 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_model_separability():
+    """
+    Test that nested compound models compute separability correctly.
+
+    This is a regression test for a bug where nested CompoundModels
+    would incorrectly compute separability matrices. The bug was that
+    when the right operand of a & operation was already a matrix
+    (from a nested CompoundModel), it would set all values to 1
+    instead of copying the actual matrix values.
+    """
+    # Create a simple compound model
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # Create the same model structure without nesting
+    unnested = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # Create the same model structure WITH nesting
+    nested = models.Pix2Sky_TAN() & cm
+
+    # Both should have the same separability matrix
+    expected = np.array([
+        [True,  True, False, False],
+        [True,  True, False, False],
+        [False, False, True, False],
+        [False, False, False, True]
+    ])
+
+    assert_allclose(separability_matrix(unnested), expected)
+    assert_allclose(separability_matrix(nested), expected)
+
+    # Also test with different nesting patterns
+    cm2 = models.Shift(1) & models.Shift(2)
+    nested2 = cm2 & models.Scale(1)
+    unnested2 = models.Shift(1) & models.Shift(2) & models.Scale(1)
+
+    assert_allclose(separability_matrix(nested2), separability_matrix(unnested2))
