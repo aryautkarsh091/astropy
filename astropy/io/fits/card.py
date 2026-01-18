@@ -1299,6 +1299,32 @@ def _format_value(value):
 
 def _format_float(value):
     """Format a floating number to make sure it gets the decimal point."""
+    # First try Python's default string representation, which is often
+    # more compact and accurate for simple values
+    default_str = str(value)
+
+    # Check if the default representation is suitable:
+    # - Must fit in 20 characters
+    # - Must have a decimal point or E (for scientific notation)
+    # - Should round-trip correctly (parse back to same float)
+    if len(default_str) <= 20:
+        has_decimal_or_exp = "." in default_str or "E" in default_str.upper()
+
+        # Verify it round-trips correctly
+        try:
+            roundtrip_value = float(default_str)
+            if roundtrip_value == value and has_decimal_or_exp:
+                return default_str
+            elif roundtrip_value == value and not has_decimal_or_exp:
+                # Integer-like float (e.g., 1.0 represented as "1")
+                # Add .0 to make it clear it's a float
+                if len(default_str) <= 18:  # Leave room for ".0"
+                    return default_str + ".0"
+        except (ValueError, OverflowError):
+            # If parsing fails, fall through to the precise formatting
+            pass
+
+    # Fall back to the more precise but potentially longer representation
     value_str = f"{value:.16G}"
     if "." not in value_str and "E" not in value_str:
         value_str += ".0"

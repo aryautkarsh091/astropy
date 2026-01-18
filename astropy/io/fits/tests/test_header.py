@@ -2656,6 +2656,47 @@ class TestHeaderFunctions(FitsTestCase):
         assert header.data_size == 40000
         assert header.data_size_padded == 40320
 
+    def test_float_string_representation_compact(self):
+        """
+        Test that float values use compact string representations when possible.
+
+        Regression test for issue where float values were unnecessarily expanded
+        to their full precision (e.g., 0.009125 became 0.009124999999999999),
+        which could force comments to be truncated even though a shorter
+        representation was valid.
+        """
+        # Test the specific case from the bug report
+        # This should use the compact "0.009125" representation
+        value = 0.009125
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", value, "[m] radius arround actuator to avoid")
+
+        # The card should be created without warnings
+        card_str = str(c)
+
+        # Verify that the value is represented compactly
+        assert "0.009125" in card_str, f"Expected compact representation '0.009125' in {card_str}"
+        assert "0.009124999999999999" not in card_str, f"Should not use expanded representation"
+
+        # Verify that the comment is not truncated
+        assert "[m] radius arround actuator to avoid" in card_str, "Comment should not be truncated"
+
+        # Test that the value round-trips correctly
+        assert c.value == value
+
+        # Test some additional cases where compact representation is beneficial
+        test_cases = [
+            (0.009125, "0.009125"),
+            (1.5, "1.5"),
+            (123.456, "123.456"),
+            (0.0, "0.0"),
+        ]
+
+        for test_value, expected_repr in test_cases:
+            c = fits.Card("TEST", test_value, "test comment")
+            card_str = str(c)
+            assert expected_repr in card_str, f"Expected {expected_repr} in card for value {test_value}"
+            assert c.value == test_value, f"Value should round-trip correctly for {test_value}"
+
 
 class TestRecordValuedKeywordCards(FitsTestCase):
     """
