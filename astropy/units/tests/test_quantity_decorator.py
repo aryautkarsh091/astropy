@@ -327,3 +327,30 @@ def test_args_None_kwarg():
 
     with pytest.raises(TypeError):
         x, y = myfunc_args(None, None)
+
+
+def test_none_return_annotation_class():
+    """Test that quantity_input works with None return annotation (e.g., constructors)."""
+
+    # Test with a class constructor
+    class TestClass:
+        @u.quantity_input(voltage=u.V)
+        def __init__(self, voltage):
+            self.voltage = voltage
+
+    obj = TestClass(5.0 * u.V)
+    assert isinstance(obj.voltage, u.Quantity)
+    assert obj.voltage.unit == u.V
+    assert obj.voltage.value == 5.0
+
+
+def test_none_return_annotation_function():
+    """Test that quantity_input works with None return for regular functions."""
+
+    @u.quantity_input(x=u.m)
+    def func_with_none_return(x):
+        pass
+
+    # This should not raise an error
+    result = func_with_none_return(10 * u.m)
+    assert result is None
