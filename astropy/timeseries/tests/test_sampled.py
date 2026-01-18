@@ -396,6 +396,43 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    """
+    Test error messages when removing required columns.
+    This specifically tests the issue reported in GitHub where the error
+    message was misleading when multiple required columns were defined.
+    """
+
+    # Test case from the reported issue: removing a required column
+    # should produce a clear error message
+    ts = TimeSeries(time=INPUT_TIME,
+                    data=[[99.9, 99.8, 99.7]],
+                    names=['flux'])
+    ts._required_columns = ['time', 'flux']
+
+    # When 'flux' is removed, the error should clearly state that 'flux' is missing
+    with pytest.raises(ValueError) as exc:
+        ts.copy().remove_column('flux')
+    assert exc.value.args[0] == ("TimeSeries object is invalid - required column "
+                                 "'flux' not found")
+
+    # Test with multiple required columns missing
+    ts2 = TimeSeries(time=INPUT_TIME,
+                     data=[[1, 2, 3], [4, 5, 6], [7, 8, 9]],
+                     names=['flux', 'mag', 'err'])
+    ts2._required_columns = ['time', 'flux', 'mag']
+
+    # Remove both 'flux' and 'mag'
+    with pytest.raises(ValueError) as exc:
+        ts2.copy().remove_columns(['flux', 'mag'])
+    # The error should mention that both columns are missing
+    error_msg = exc.value.args[0]
+    assert "TimeSeries object is invalid - required columns" in error_msg
+    assert "'flux'" in error_msg
+    assert "'mag'" in error_msg
+    assert "not found" in error_msg
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
