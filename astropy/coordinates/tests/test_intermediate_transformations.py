@@ -806,6 +806,126 @@ def test_straight_overhead():
     assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
 
 
+def test_itrs_straight_overhead():
+    """
+    Test the direct ITRS->AltAz and ITRS->HADec transformations for an object
+    directly overhead. This is a simpler test than test_straight_overhead because
+    the ITRS transformations don't involve aberration or SSB references.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Get the ITRS position of the object
+    itrs_obj = obj.get_itrs(t)
+
+    # Transform to AltAz - should be straight overhead
+    aa = itrs_obj.transform_to(AltAz(obstime=t, location=home))
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.uas, rtol=0)
+    # Distance should be the height difference
+    assert_allclose(aa.distance, 10*u.km, atol=1*u.mm, rtol=0)
+
+    # Transform to HADec - should be at the observer's latitude with HA=0
+    hd = itrs_obj.transform_to(HADec(obstime=t, location=home))
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.uas, rtol=0)
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.uas, rtol=0)
+    assert_allclose(hd.distance, 10*u.km, atol=1*u.mm, rtol=0)
+
+    # Test round-tripping ITRS->AltAz->ITRS
+    itrs_roundtrip = aa.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_obj.cartesian.xyz, itrs_roundtrip.cartesian.xyz, atol=1*u.mm, rtol=0)
+
+    # Test round-tripping ITRS->HADec->ITRS
+    itrs_roundtrip = hd.transform_to(ITRS(obstime=t))
+    assert_allclose(itrs_obj.cartesian.xyz, itrs_roundtrip.cartesian.xyz, atol=1*u.mm, rtol=0)
+
+
+def test_itrs_to_altaz_hadec():
+    """
+    Test ITRS to AltAz and HADec transformations for a variety of locations.
+    """
+    # Define several observer locations
+    locations = [
+        EarthLocation(lat=0*u.deg, lon=0*u.deg, height=0*u.m),
+        EarthLocation(lat=52*u.deg, lon=-1*u.deg, height=100*u.m),
+        EarthLocation(lat=-35*u.deg, lon=120*u.deg, height=500*u.m),
+    ]
+
+    t = Time('2020-01-01T12:00:00')
+
+    for loc in locations:
+        # Create an ITRS coordinate at a known offset from the observer
+        # Place it 100 km directly overhead (in the local zenith direction)
+        itrs_loc = loc.get_itrs(t)
+
+        # Get the local vertical direction (normalized position vector)
+        local_vertical = itrs_loc.cartesian.xyz / np.linalg.norm(itrs_loc.cartesian.xyz)
+
+        # Create a point 100 km above the observer
+        offset_distance = 100 * u.km
+        itrs_above = ITRS(itrs_loc.cartesian + offset_distance * local_vertical, obstime=t)
+
+        # Transform to AltAz
+        aa = itrs_above.transform_to(AltAz(obstime=t, location=loc))
+
+        # Should be at altitude 90 degrees (directly overhead)
+        assert_allclose(aa.alt, 90*u.deg, atol=0.1*u.arcsec, rtol=0)
+
+        # Distance should be approximately the offset distance
+        assert_allclose(aa.distance, offset_distance, atol=1*u.m, rtol=1e-6)
+
+        # Test round-trip
+        itrs_roundtrip = aa.transform_to(ITRS(obstime=t))
+        assert_allclose(itrs_above.cartesian.xyz, itrs_roundtrip.cartesian.xyz,
+                       atol=1*u.mm, rtol=0)
+
+        # Transform to HADec
+        hd = itrs_above.transform_to(HADec(obstime=t, location=loc))
+
+        # HA should be 0 (on the meridian)
+        assert_allclose(hd.ha, 0*u.hourangle, atol=0.1*u.arcsec, rtol=0)
+
+        # Dec should be the observer's latitude
+        assert_allclose(hd.dec, loc.lat, atol=0.1*u.arcsec, rtol=0)
+
+        # Distance should be approximately the offset distance
+        assert_allclose(hd.distance, offset_distance, atol=1*u.m, rtol=1e-6)
+
+        # Test round-trip
+        itrs_roundtrip = hd.transform_to(ITRS(obstime=t))
+        assert_allclose(itrs_above.cartesian.xyz, itrs_roundtrip.cartesian.xyz,
+                       atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_time_invariance():
+    """
+    Test that ITRS positions are treated as time-invariant when transforming
+    to observed frames. This is the key feature of the direct ITRS->observed
+    transformation that avoids the SSB reference issue.
+    """
+    # Create an ITRS position at a specific location
+    loc = EarthLocation(lat=45*u.deg, lon=10*u.deg, height=0*u.m)
+    t1 = Time('2020-01-01T00:00:00')
+    t2 = Time('2020-07-01T00:00:00')  # 6 months later
+
+    itrs_pos = loc.get_itrs(t1)
+
+    # Transform to AltAz at two different times
+    # The ITRS position should be treated as the same physical location
+    # regardless of the obstime of the output frame
+    aa1 = itrs_pos.transform_to(AltAz(obstime=t1, location=loc))
+    aa2 = itrs_pos.transform_to(AltAz(obstime=t2, location=loc))
+
+    # Both should give altitude ~90 degrees (observer looking at their own position)
+    # The altitude should be the same because the ITRS position is Earth-fixed
+    assert_allclose(aa1.alt, 90*u.deg, atol=0.1*u.arcsec, rtol=0)
+    assert_allclose(aa2.alt, 90*u.deg, atol=0.1*u.arcsec, rtol=0)
+
+    # The altitudes should be nearly identical (any difference would be due to
+    # Earth's shape changes, which are negligible)
+    assert_allclose(aa1.alt, aa2.alt, atol=1*u.marcsec, rtol=0)
+
+
 def jplephem_ge(minversion):
     """Check if jplephem is installed and has version >= minversion."""
     # This is a separate routine since somehow with pyinstaller the stanza
