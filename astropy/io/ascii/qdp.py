@@ -30,9 +30,15 @@ def _line_type(line, delimiter=None):
     type : str
         Line type: "comment", "command", or "data"
 
+    Notes
+    -----
+    Commands are case-insensitive. Both "READ SERR" and "read serr" are valid.
+
     Examples
     --------
     >>> _line_type("READ SERR 3")
+    'command'
+    >>> _line_type("read serr 3")
     'command'
     >>> _line_type(" \\n    !some gibberish")
     'comment'
@@ -60,7 +66,7 @@ def _line_type(line, delimiter=None):
     ValueError: Unrecognized QDP line...
     """
     _decimal_re = r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?"
-    _command_re = r"READ [TS]ERR(\s+[0-9]+)+"
+    _command_re = r"[Rr][Ee][Aa][Dd]\s+[TtSs][Ee][Rr][Rr](\s+[0-9]+)+"
 
     sep = delimiter
     if delimiter is None:
@@ -554,6 +560,9 @@ class QDP(basic.Basic):
     containing its positive and engative error bars, then data column 2 without
     error bars, then column 3, then a column with the symmetric error of column
     3, then the remaining data columns.
+
+    Note that QDP commands are case-insensitive, so ``read terr 1`` and
+    ``READ TERR 1`` are equivalent.
 
     As explained below, table headers are highly inconsistent. Possible
     comments containing column names will be ignored and columns will be called

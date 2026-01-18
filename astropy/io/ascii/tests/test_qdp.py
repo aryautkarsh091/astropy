@@ -245,3 +245,87 @@ def test_get_lines_from_qdp(tmp_path):
         assert file_output[i] == line
         assert list_output[i] == line
         assert text_output[i] == line
+
+
+def test_read_qdp_lowercase_commands(tmp_path):
+    """Test that QDP commands are case-insensitive."""
+    # Test with lowercase commands
+    example_qdp_lower = """
+    read serr 1 2
+    1 0.5 1 0.5
+    2 1.0 2 1.0
+    """
+
+    path_lower = tmp_path / "test_lower.qdp"
+    with open(path_lower, "w") as fp:
+        print(example_qdp_lower, file=fp)
+
+    table_lower = _read_table_qdp(path_lower, table_id=0)
+    assert "col1_err" in table_lower.colnames
+    assert "col2_err" in table_lower.colnames
+    assert np.allclose(table_lower["col1"], [1, 2])
+    assert np.allclose(table_lower["col1_err"], [0.5, 1.0])
+    assert np.allclose(table_lower["col2"], [1, 2])
+    assert np.allclose(table_lower["col2_err"], [0.5, 1.0])
+
+    # Test with mixed case commands
+    example_qdp_mixed = """
+    ReAd TeRr 1
+    ReAd sErR 2
+    1 0.5 -0.3 2 1.0
+    2 1.0 -0.5 3 1.5
+    """
+
+    path_mixed = tmp_path / "test_mixed.qdp"
+    with open(path_mixed, "w") as fp:
+        print(example_qdp_mixed, file=fp)
+
+    table_mixed = _read_table_qdp(path_mixed, table_id=0)
+    assert "col1_perr" in table_mixed.colnames
+    assert "col1_nerr" in table_mixed.colnames
+    assert "col2_err" in table_mixed.colnames
+    assert np.allclose(table_mixed["col1"], [1, 2])
+    assert np.allclose(table_mixed["col1_perr"], [0.5, 1.0])
+    assert np.allclose(table_mixed["col1_nerr"], [-0.3, -0.5])
+    assert np.allclose(table_mixed["col2"], [2, 3])
+    assert np.allclose(table_mixed["col2_err"], [1.0, 1.5])
+
+
+def test_read_qdp_lowercase_terr(tmp_path):
+    """Test that lowercase READ TERR commands work correctly."""
+    example_qdp = """
+    read terr 1
+    1 0.5 -0.3
+    2 1.0 -0.5
+    """
+
+    path = tmp_path / "test_terr.qdp"
+    with open(path, "w") as fp:
+        print(example_qdp, file=fp)
+
+    table = _read_table_qdp(path, table_id=0)
+    assert "col1" in table.colnames
+    assert "col1_perr" in table.colnames
+    assert "col1_nerr" in table.colnames
+    assert np.allclose(table["col1"], [1, 2])
+    assert np.allclose(table["col1_perr"], [0.5, 1.0])
+    assert np.allclose(table["col1_nerr"], [-0.3, -0.5])
+
+
+def test_line_type_case_insensitive():
+    """Test that _line_type recognizes commands regardless of case."""
+    from astropy.io.ascii.qdp import _line_type
+
+    # Test uppercase (original behavior)
+    assert _line_type("READ SERR 1 2") == "command"
+    assert _line_type("READ TERR 1") == "command"
+
+    # Test lowercase
+    assert _line_type("read serr 1 2") == "command"
+    assert _line_type("read terr 1") == "command"
+
+    # Test mixed case
+    assert _line_type("ReAd SeRr 1 2") == "command"
+    assert _line_type("rEaD tErR 1") == "command"
+    assert _line_type("Read Serr 1 2") == "command"
+    assert _line_type("Read Terr 1") == "command"
