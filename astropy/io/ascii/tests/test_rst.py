@@ -185,3 +185,97 @@ Col1      Col2 Col3 Col4
 ==== ========= ==== ====
 """,
     )
+
+
+def test_write_multiple_header_rows():
+    """Write a table with multiple header rows"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    tbl = Table({"wave": [350.0, 950.0], "response": [0.7, 1.2]})
+    tbl["wave"].unit = u.nm
+    tbl["response"].unit = u.ct
+
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit"])
+    assert_equal_splitlines(
+        out.getvalue(),
+        """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+""",
+    )
+
+
+def test_write_header_rows_with_description():
+    """Write a table with name, unit, and description header rows"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    tbl = Table({"a": [1, 2], "b": [3, 4]})
+    tbl["a"].unit = u.m
+    tbl["a"].info.description = "First"
+    tbl["b"].unit = u.s
+    tbl["b"].info.description = "Second"
+
+    out = StringIO()
+    ascii.write(tbl, out, format="rst", header_rows=["name", "unit", "description"])
+    result = out.getvalue()
+    lines = result.splitlines()
+
+    # Check structure: separator, name, unit, description, separator, data, data, separator
+    assert len(lines) == 7
+    assert set(lines[0]) == {"=", " "}  # separator line
+    assert "a" in lines[1] and "b" in lines[1]  # name row
+    assert "m" in lines[2] and "s" in lines[2]  # unit row
+    assert "First" in lines[3] and "Second" in lines[3]  # description row
+    assert set(lines[4]) == {"=", " "}  # separator line
+
+
+def test_read_multiple_header_rows():
+    """Read a table with multiple header rows"""
+    table = """\
+===== ========
+ wave response
+   nm       ct
+===== ========
+350.0      0.7
+950.0      1.2
+===== ========
+"""
+    dat = ascii.read(table, format="rst", header_rows=["name", "unit"])
+    assert_equal(dat.colnames, ["wave", "response"])
+    assert_equal(dat["wave"].unit.to_string(), "nm")
+    assert_equal(dat["response"].unit.to_string(), "ct")
+    assert_almost_equal(dat["wave"][0], 350.0)
+    assert_almost_equal(dat["response"][1], 1.2)
+
+
+def test_read_write_roundtrip_multiple_headers():
+    """Test that reading and writing with multiple headers roundtrips correctly"""
+    from astropy.table import Table
+    import astropy.units as u
+
+    # Create original table
+    original = Table({"col1": [1.5, 2.5], "col2": [10, 20]})
+    original["col1"].unit = u.m
+    original["col2"].unit = u.s
+
+    # Write to string
+    out = StringIO()
+    ascii.write(original, out, format="rst", header_rows=["name", "unit"])
+
+    # Read it back
+    result = ascii.read(out.getvalue(), format="rst", header_rows=["name", "unit"])
+
+    # Verify
+    assert_equal(result.colnames, original.colnames)
+    assert_equal(result["col1"].unit.to_string(), "m")
+    assert_equal(result["col2"].unit.to_string(), "s")
+    assert_almost_equal(result["col1"][0], original["col1"][0])
+    assert_almost_equal(result["col2"][1], original["col2"][1])

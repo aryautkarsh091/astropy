@@ -27,9 +27,24 @@ class SimpleRSTHeader(FixedWidthHeader):
 
 
 class SimpleRSTData(FixedWidthData):
-    start_line = 3
     end_line = -1
     splitter_class = FixedWidthTwoLineDataSplitter
+    _start_line = None
+
+    @property
+    def start_line(self):
+        """Calculate start_line based on number of header_rows."""
+        # If explicitly set, use that value
+        if self._start_line is not None:
+            return self._start_line
+        # Otherwise calculate from header_rows
+        header_rows = getattr(self, "header_rows", ["name"])
+        # RST format has: separator line, header rows, separator line, then data
+        return 1 + len(header_rows) + 1
+
+    @start_line.setter
+    def start_line(self, value):
+        self._start_line = value
 
 
 class RST(FixedWidth):
@@ -57,10 +72,23 @@ class RST(FixedWidth):
     data_class = SimpleRSTData
     header_class = SimpleRSTHeader
 
-    def __init__(self):
-        super().__init__(delimiter_pad=None, bookend=False)
+    def __init__(self, header_rows=None):
+        if header_rows is None:
+            header_rows = ["name"]
+        super().__init__(delimiter_pad=None, bookend=False, header_rows=header_rows)
 
     def write(self, lines):
         lines = super().write(lines)
-        lines = [lines[1]] + lines + [lines[1]]
+        header_rows = getattr(self.data, "header_rows", ["name"])
+        # For RST format, we need:
+        # - separator line (position line)
+        # - all header rows
+        # - separator line (position line)
+        # - data rows
+        # - separator line (position line)
+        # The position line is at index 'len(header_rows)' in the lines list
+        position_line_index = len(header_rows)
+        separator_line = lines[position_line_index]
+        # Insert separator at beginning and after all headers
+        lines = [separator_line] + lines + [separator_line]
         return lines
