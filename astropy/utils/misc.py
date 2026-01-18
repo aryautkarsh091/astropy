@@ -500,6 +500,9 @@ class InheritDocstrings(type):
     docstrings filled in from the methods they override in the base
     class.
 
+    This works for regular methods, classmethods, staticmethods, and
+    properties.
+
     If the class uses multiple inheritance, the docstring will be
     chosen from the first class in the bases list, in the same way as
     methods are normally resolved in Python.  If this results in
@@ -528,13 +531,25 @@ class InheritDocstrings(type):
                 not key.startswith('_'))
 
         for key, val in dct.items():
-            if (inspect.isfunction(val) and
-                is_public_member(key) and
+            if (is_public_member(key) and
+                (inspect.isfunction(val) or
+                 isinstance(val, (property, classmethod, staticmethod))) and
                 val.__doc__ is None):
                 for base in cls.__mro__[1:]:
-                    super_method = getattr(base, key, None)
+                    # For descriptors (property, classmethod, staticmethod), we need to
+                    # access the descriptor object from __dict__ directly, not via getattr,
+                    # which would return the unwrapped function/method
+                    if key in base.__dict__:
+                        super_method = base.__dict__[key]
+                    else:
+                        super_method = getattr(base, key, None)
                     if super_method is not None:
-                        val.__doc__ = super_method.__doc__
+                        # For classmethod and staticmethod, we need to assign to __func__.__doc__
+                        # because that's what gets returned when the descriptor is accessed
+                        if isinstance(val, (classmethod, staticmethod)):
+                            val.__func__.__doc__ = super_method.__doc__
+                        else:
+                            val.__doc__ = super_method.__doc__
                         break
 
         super().__init__(name, bases, dct)
