@@ -712,9 +712,17 @@ def test_ndarray_mixin():
     d = np.arange(8, dtype='i8').reshape(4, 2).view(NdarrayMixin)
 
     # Add one during initialization and the next as a new column.
-    t = Table([a], names=['a'])
-    t['b'] = b
-    t['c'] = c
+    # Structured arrays now raise a FutureWarning about auto-conversion to NdarrayMixin
+    with pytest.warns(FutureWarning, match='Structured arrays are automatically converted'):
+        t = Table([a], names=['a'])
+
+    with pytest.warns(FutureWarning, match='Structured arrays are automatically converted'):
+        t['b'] = b
+
+    with pytest.warns(FutureWarning, match='Structured arrays are automatically converted'):
+        t['c'] = c
+
+    # d is already a NdarrayMixin, so no warning
     t['d'] = d
 
     assert isinstance(t['a'], NdarrayMixin)
@@ -757,6 +765,26 @@ def test_ndarray_mixin():
         "     (2, 'b')    (20, 'bb')   (200., 'rbb')   2 .. 3",
         "     (3, 'c')    (30, 'cc')   (300., 'rcc')   4 .. 5",
         "     (4, 'd')    (40, 'dd')   (400., 'rdd')   6 .. 7"]
+
+
+def test_structured_array_column_no_warning():
+    """
+    Test that wrapping a structured array in Column avoids the FutureWarning.
+    """
+    import warnings
+
+    a = np.array([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')],
+                 dtype='<i4,' + ('|U1'))
+
+    # No warning when wrapped in Column
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        t = Table([Column(a)], names=['a'])
+        t['b'] = Column(a)
+
+    # Verify the column works correctly
+    assert t['a'][1][1] == a[1][1]
+    assert t['b'][2][0] == a[2][0]
 
 
 def test_possible_string_format_functions():
