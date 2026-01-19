@@ -1450,15 +1450,45 @@ class TableDataDiff(_BaseDiff):
             ):
                 diffs = where_not_allclose(arra, arrb, rtol=self.rtol, atol=self.atol)
             elif "P" in col.format:
-                diffs = (
-                    [
-                        idx
-                        for idx in range(len(arra))
-                        if not np.allclose(
-                            arra[idx], arrb[idx], rtol=self.rtol, atol=self.atol
-                        )
-                    ],
-                )
+                # Variable length arrays (VLA) - each element is itself an array
+                # stored in an object array. We need to compare element-by-element.
+                # Previously used np.allclose directly, which could fail with
+                # rtol=0.0 and atol=0.0 on certain array shapes/values.
+                diff_indices = []
+                for idx in range(len(arra)):
+                    a_elem = arra[idx]
+                    b_elem = arrb[idx]
+
+                    # First check if shapes match
+                    if np.shape(a_elem) != np.shape(b_elem):
+                        diff_indices.append(idx)
+                        continue
+
+                    # Convert to arrays to ensure consistent comparison
+                    a_elem = np.asarray(a_elem)
+                    b_elem = np.asarray(b_elem)
+
+                    # Use appropriate comparison based on dtype and tolerances
+                    if (
+                        np.issubdtype(a_elem.dtype, np.floating)
+                        and np.issubdtype(b_elem.dtype, np.floating)
+                    ):
+                        # For floating point VLA elements
+                        if self.rtol == 0.0 and self.atol == 0.0:
+                            # When both tolerances are 0, use array_equal for exact comparison
+                            # This avoids issues with np.allclose when tolerances are zero
+                            if not np.array_equal(a_elem, b_elem):
+                                diff_indices.append(idx)
+                        else:
+                            # Use allclose with specified tolerances
+                            if not np.allclose(a_elem, b_elem, rtol=self.rtol, atol=self.atol):
+                                diff_indices.append(idx)
+                    else:
+                        # For non-floating point VLA elements, use array_equal
+                        if not np.array_equal(a_elem, b_elem):
+                            diff_indices.append(idx)
+
+                diffs = (diff_indices,)
             else:
                 diffs = np.where(arra != arrb)
 
