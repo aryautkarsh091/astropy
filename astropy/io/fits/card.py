@@ -547,11 +547,28 @@ class Card(_Verify):
     @classmethod
     def fromstring(cls, image):
         """
-        Construct a `Card` object from a (raw) string. It will pad the string
-        if it is not the length of a card image (80 columns).  If the card
-        image is longer than 80 columns, assume it contains ``CONTINUE``
-        card(s).
+        Construct a `Card` object from a (raw) string or bytes. It will pad
+        the string if it is not the length of a card image (80 columns).  If
+        the card image is longer than 80 columns, assume it contains
+        ``CONTINUE`` card(s).
+
+        Parameters
+        ----------
+        image : str or bytes
+            The card image as a string or bytes object.
+
+        Returns
+        -------
+        card : Card
+            A new Card instance.
         """
+
+        # Import here to avoid circular import
+        from .util import decode_ascii
+
+        # Convert bytes to string if necessary
+        if isinstance(image, bytes):
+            image = decode_ascii(image)
 
         card = cls()
         card._image = _pad(image)
