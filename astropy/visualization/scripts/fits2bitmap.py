@@ -1,7 +1,7 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
 import os
-from distutils.version import LooseVersion
+from packaging.version import parse as parse_version
 
 from ..mpl_normalize import simple_norm
 from ... import log
@@ -100,7 +100,7 @@ def fits2bitmap(filename, ext=0, out_fn=None, stretch='linear',
     # workaround for matplotlib 2.0.0 bug where png images are inverted
     # (mpl-#7656)
     if (out_format.lower() == 'png' and
-            LooseVersion(matplotlib.__version__) == LooseVersion('2.0.0')):
+            parse_version(matplotlib.__version__) == parse_version('2.0.0')):
         image = image[::-1]
 
     if cmap not in cm.datad:

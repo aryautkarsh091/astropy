@@ -18,7 +18,7 @@ import weakref
 from contextlib import contextmanager, suppress
 from ...utils import data
 
-from distutils.version import LooseVersion
+from packaging.version import parse as parse_version
 
 import numpy as np
 
@@ -559,7 +559,7 @@ def _array_from_file(infile, dtype, count):
         global CHUNKED_FROMFILE
         if CHUNKED_FROMFILE is None:
             if (sys.platform == 'darwin' and
-                    LooseVersion(platform.mac_ver()[0]) < LooseVersion('10.9')):
+                    parse_version(platform.mac_ver()[0]) < parse_version('10.9')):
                 CHUNKED_FROMFILE = True
             else:
                 CHUNKED_FROMFILE = False

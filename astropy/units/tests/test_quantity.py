@@ -25,8 +25,8 @@ try:
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    from distutils.version import LooseVersion
-    MATPLOTLIB_LT_15 = LooseVersion(matplotlib.__version__) < LooseVersion("1.5")
+    from packaging.version import parse as parse_version
+    MATPLOTLIB_LT_15 = parse_version(matplotlib.__version__) < parse_version("1.5")
     HAS_MATPLOTLIB = True
 except ImportError:
     HAS_MATPLOTLIB = False

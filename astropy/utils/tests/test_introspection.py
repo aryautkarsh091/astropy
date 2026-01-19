@@ -73,3 +73,13 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+    # Test with dev versions to ensure packaging.version handles them correctly
+    # This is a regression test for the LooseVersion bug with mixed int/str
+    test_module2 = ModuleType(str("test_module2"))
+    test_module2.__version__ = '1.14.3'
+    assert minversion(test_module2, '1.14dev')
+
+    test_module3 = ModuleType(str("test_module3"))
+    test_module3.__version__ = '1.14'
+    assert minversion(test_module3, '1.14dev')
