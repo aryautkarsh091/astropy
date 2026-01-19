@@ -728,3 +728,39 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the formats argument is respected when writing HTML tables.
+
+    This tests the fix for the issue where the formats argument was ignored
+    for HTML output but worked for other formats like CSV and RST.
+    """
+    from io import StringIO
+
+    # Create table with float values that need formatting
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function format
+    buffer_output = StringIO()
+    t.write(buffer_output, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = buffer_output.getvalue()
+
+    # Check that the formatted values appear in the HTML output
+    assert '1.24e-24' in html_output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in html_output, "Expected formatted value '3.23e-15' not found in HTML output"
+
+    # Make sure the unformatted full precision values are NOT in the output
+    assert '1.23875234858e-24' not in html_output, "Unformatted value should not appear in output"
+    assert '3.2348748432e-15' not in html_output, "Unformatted value should not appear in output"
+
+    # Test with string format
+    buffer_output2 = StringIO()
+    t2 = Table([(1.234, 5.678), (2, 4)], names=('a', 'b'))
+    t2.write(buffer_output2, format='html', formats={'a': '%.1f'})
+    html_output2 = buffer_output2.getvalue()
+
+    # Check that the formatted values appear in the HTML output
+    assert '1.2' in html_output2, "Expected formatted value '1.2' not found in HTML output"
+    assert '5.7' in html_output2, "Expected formatted value '5.7' not found in HTML output"
