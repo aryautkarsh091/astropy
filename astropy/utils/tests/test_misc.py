@@ -89,6 +89,66 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def my_prop(self):
+            """This is a property docstring"""
+            return 42
+
+        @property
+        def another_prop(self):
+            """Another property docstring"""
+            return 100
+
+    class Derived(Base):
+        @property
+        def my_prop(self):
+            return 43
+
+    class DerivedWithDocstring(Base):
+        @property
+        def another_prop(self):
+            """Explicit docstring"""
+            return 200
+
+    # Test that property docstring is inherited when not specified
+    assert Derived.my_prop.__doc__ == "This is a property docstring"
+
+    # Test that explicit docstring is not overridden
+    assert DerivedWithDocstring.another_prop.__doc__ == "Explicit docstring"
+
+
+def test_inherit_docstrings_classmethod_staticmethod():
+    """Test that InheritDocstrings works with classmethod and staticmethod."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def my_classmethod(cls):
+            """This is a classmethod docstring"""
+            return 42
+
+        @staticmethod
+        def my_staticmethod():
+            """This is a staticmethod docstring"""
+            return 100
+
+    class Derived(Base):
+        @classmethod
+        def my_classmethod(cls):
+            return 43
+
+        @staticmethod
+        def my_staticmethod():
+            return 101
+
+    # Test that classmethod docstring is inherited when not specified
+    assert Derived.my_classmethod.__doc__ == "This is a classmethod docstring"
+
+    # Test that staticmethod docstring is inherited when not specified
+    assert Derived.my_staticmethod.__doc__ == "This is a staticmethod docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
