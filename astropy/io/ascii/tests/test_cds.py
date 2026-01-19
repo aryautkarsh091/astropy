@@ -509,6 +509,59 @@ def test_write_extra_skycoord_cols():
         )
 
 
+def test_cds_multi_division_units():
+    """
+    Test that CDS reader correctly parses units with multiple consecutive divisions.
+    Regression test for issue where units like '10+3J/m/s/kpc2' were incorrectly
+    parsed with right-associative division instead of left-associative.
+
+    Expected: J/m/s/kpc2 should be J/(m*s*kpc2)
+    Bug was:  J/m/s/kpc2 was parsed as J/(m/(s/kpc2)) = J*s/(m*kpc2)
+    """
+    mrt_content = """Title:
+Authors:
+Table:
+================================================================================
+Byte-by-byte Description of file: tab.txt
+--------------------------------------------------------------------------------
+   Bytes Format Units          Label      Explanations
+--------------------------------------------------------------------------------
+   1- 10 A10    ---            ID         ID
+  12- 21 F10.5  10+3J/m/s/kpc2 SBCONT     Cont surface brightness
+  23- 32 F10.5  10-7J/s/kpc2   SBLINE     Line surface brightness
+  34- 43 F10.5  J/m/s          SBSIMPLE   Simple triple division
+--------------------------------------------------------------------------------
+ID0001     70.99200   38.51040   1.23000
+ID0001     13.05120   28.19240   4.56000
+--------------------------------------------------------------------------------
+"""
+    dat = Table.read(StringIO(mrt_content), format='ascii.cds')
+
+    # Check that units are parsed correctly (left-associative division)
+    sbcont_unit = dat['SBCONT'].unit
+    sbline_unit = dat['SBLINE'].unit
+    sbsimple_unit = dat['SBSIMPLE'].unit
+
+    # SBCONT should be 1000 * J / (m * s * kpc^2)
+    expected_sbcont = 1000 * u.J / (u.m * u.s * u.kpc**2)
+    assert sbcont_unit.is_equivalent(expected_sbcont)
+    # Check the scale factor is correct
+    ratio = (sbcont_unit / expected_sbcont).decompose()
+    assert abs(ratio.scale - 1.0) < 1e-10
+
+    # SBLINE should be 1e-7 * J / (s * kpc^2)
+    expected_sbline = 1e-7 * u.J / (u.s * u.kpc**2)
+    assert sbline_unit.is_equivalent(expected_sbline)
+    ratio = (sbline_unit / expected_sbline).decompose()
+    assert abs(ratio.scale - 1.0) < 1e-15
+
+    # SBSIMPLE should be J / (m * s)
+    expected_sbsimple = u.J / (u.m * u.s)
+    assert sbsimple_unit.is_equivalent(expected_sbsimple)
+    ratio = (sbsimple_unit / expected_sbsimple).decompose()
+    assert abs(ratio.scale - 1.0) < 1e-10
+
+
 def test_write_skycoord_with_format():
     """
     Tests output with custom setting for ``SkyCoord`` (second) columns.
