@@ -1058,7 +1058,7 @@ class Card(_Verify):
 
         # do the value string
         value = self._value.replace("'", "''")
-        words = _words_group(value, value_length)
+        words = _words_group_for_fits_strings(value, value_length)
         for idx, word in enumerate(words):
             if idx == 0:
                 headstr = "{:{len}}= ".format(self.keyword, len=KEYWORD_LENGTH)
@@ -1312,6 +1312,57 @@ def _format_float(value):
             value_str = value_str[: 20 - (str_len - idx)] + value_str[idx:]
 
     return value_str
+
+
+def _words_group_for_fits_strings(s, width):
+    """
+    Split a FITS-escaped string into chunks, ensuring that escaped single-quote
+    pairs ('') are not split across chunks.
+
+    This function is specifically designed for FITS string values where single
+    quotes are escaped as double single quotes (''). It ensures that when a
+    string is split into multiple chunks for CONTINUE cards, the escaping
+    remains intact.
+
+    Parameters
+    ----------
+    s : str
+        The FITS-escaped string (with '' for each literal single quote).
+    width : int
+        Maximum width of each chunk.
+
+    Returns
+    -------
+    list of str
+        List of string chunks, each no longer than width (unless a single
+        word is longer than width).
+    """
+    # Start with the standard word grouping
+    words = _words_group(s, width)
+
+    # Now check each chunk boundary to ensure we didn't split in the middle
+    # of an escaped quote pair ('')
+    fixed_words = []
+    for i, word in enumerate(words):
+        # Check if this word ends with an odd number of single quotes
+        # that might be part of an escaped pair split across chunks
+        if i < len(words) - 1:  # Not the last word
+            # Count trailing single quotes
+            trailing_quotes = len(word) - len(word.rstrip("'"))
+
+            # If we have an odd number of trailing quotes, we likely split
+            # an escaped pair. We need to move one quote to the next chunk.
+            if trailing_quotes > 0 and trailing_quotes % 2 == 1:
+                # Move the last quote to the next chunk
+                fixed_words.append(word[:-1])
+                words[i + 1] = "'" + words[i + 1]
+            else:
+                fixed_words.append(word)
+        else:
+            # Last word, just append as-is
+            fixed_words.append(word)
+
+    return fixed_words
 
 
 def _pad(input):

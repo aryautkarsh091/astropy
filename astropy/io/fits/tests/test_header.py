@@ -626,6 +626,47 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for double single-quote ('') handling in CONTINUE cards.
+
+        When a string value contains single quotes and is long enough to require
+        CONTINUE cards, the escaped quotes ('') should not be split across card
+        boundaries in a way that breaks the escaping.
+
+        This tests the fix for the issue where strings ending with '' would
+        sometimes have the escaped quotes split incorrectly, resulting in
+        an extra quote when the value was parsed back.
+        """
+        # Test case 1: String ending with '' at various lengths
+        # These lengths were previously problematic (n=64, 65, 66, 67, 68, 69)
+        for n in range(60, 70):
+            original_value = "x" * n + "''"
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+
+            assert card1.value == card2.value, (
+                f"Failed for n={n}: expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test case 2: String with '' in the middle
+        for n in range(50, 70):
+            original_value = "x" * n + "''" + "x" * 10
+            card1 = fits.Card('CONFIG', original_value)
+            card2 = fits.Card.fromstring(str(card1))
+
+            assert card1.value == card2.value, (
+                f"Failed for n={n} (middle quotes): expected {card1.value!r}, "
+                f"got {card2.value!r}"
+            )
+
+        # Test case 3: Multiple pairs of quotes
+        test_value = "x" * 50 + "''" + "y" * 10 + "''"
+        card1 = fits.Card('TEST', test_value)
+        card2 = fits.Card.fromstring(str(card1))
+        assert card1.value == card2.value
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
