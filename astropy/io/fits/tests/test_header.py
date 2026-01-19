@@ -147,6 +147,47 @@ class TestHeaderFunctions(FitsTestCase):
         if str(c) != f1 and str(c) != f2:
             assert str(c) == f3
 
+    def test_float_card_with_shorter_representation(self):
+        """
+        Test that floats use shorter string representation when possible.
+
+        This tests the fix for GitHub issue where 0.009125 was unnecessarily
+        represented as 0.009124999999999999, forcing comment truncation.
+        """
+        # Test the specific case from the issue
+        c = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125, "[m] radius arround actuator to avoid")
+        card_str = str(c)
+
+        # The card should use the shorter representation
+        assert "0.009125" in card_str
+        assert "0.009124999999999999" not in card_str
+
+        # The comment should not be truncated
+        assert "avoid" in card_str
+
+        # Test that we can create this card without warnings
+        # (no comment truncation should occur)
+        import warnings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            c2 = fits.Card("HIERARCH ESO IFM CL RADIUS", 0.009125, "[m] radius arround actuator to avoid")
+            # No VerifyWarning about comment truncation should be raised
+            verify_warnings = [warning for warning in w if issubclass(warning.category, VerifyWarning)]
+            assert len(verify_warnings) == 0
+
+        # Test a few more cases where shorter representation is beneficial
+        test_cases = [
+            (0.009125, "0.009125"),
+            (0.1, "0.1"),
+            (0.01, "0.01"),
+            (1.5, "1.5"),
+        ]
+
+        for value, expected_str in test_cases:
+            c = fits.Card("TEST", value)
+            card_str = str(c)
+            assert expected_str in card_str, f"Expected '{expected_str}' in '{card_str}' for value {value}"
+
     def test_card_image_constructed_too_long(self):
         """Test that over-long cards truncate the comment"""
 
