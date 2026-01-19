@@ -383,17 +383,54 @@ def test_required_columns():
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_column('time')
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'a'")
+                                 "'time' as the first column but column is missing: 'time'")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().remove_columns(['time', 'a'])
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
-                                 "'time' as the first column but found 'b'")
+                                 "'time' as the first column but column is missing: 'time'")
 
     with pytest.raises(ValueError) as exc:
         ts.copy().rename_column('time', 'banana')
     assert exc.value.args[0] == ("TimeSeries object is invalid - expected "
                                  "'time' as the first column but found 'banana'")
+
+
+def test_required_columns_with_additional_required_column():
+    """
+    Test for issue where removing a required column other than 'time' produces
+    a misleading error message. See GitHub issue.
+    """
+    # Create a TimeSeries with flux column
+    ts = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7]})
+
+    # Manually set flux as an additional required column (beyond 'time')
+    ts._required_columns = ['time', 'flux']
+
+    # Attempting to remove the required flux column should raise an error
+    # with a clear message indicating that 'flux' is missing
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+
+    error_msg = exc.value.args[0]
+    # Error should mention that flux is missing, not confusingly say
+    # "expected 'time' ... but found 'time'"
+    assert 'missing' in error_msg.lower()
+    assert 'flux' in error_msg
+    assert error_msg == ("TimeSeries object is invalid - expected "
+                         "'time' as the first columns but column is missing: 'flux'")
+
+    # Test removing multiple required columns
+    ts2 = TimeSeries(time=INPUT_TIME, data={'flux': [99.9, 99.8, 99.7],
+                                             'mag': [1, 2, 3]})
+    ts2._required_columns = ['time', 'flux', 'mag']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(['flux', 'mag'])
+
+    error_msg = exc.value.args[0]
+    assert 'missing' in error_msg.lower()
+    assert 'flux' in error_msg or 'mag' in error_msg
 
 
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
