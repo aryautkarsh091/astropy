@@ -148,3 +148,76 @@ def test_custom_model_separable():
 
     assert not model_c().separable
     assert np.all(separability_matrix(model_c()) == [True, True])
+
+
+def test_nested_compound_separability():
+    """
+    Test that nested CompoundModels have correct separability.
+
+    This is a regression test for a bug where the separability_matrix
+    incorrectly computed separability for nested compound models.
+
+    The bug was in _cstack function (line 245) which set:
+        cright[-right.shape[0]:, -right.shape[1]:] = 1
+    instead of:
+        cright[-right.shape[0]:, -right.shape[1]:] = right
+
+    This caused nested compound models to lose their separability structure.
+    """
+    # Create a simple compound model with two separable components
+    cm = models.Linear1D(10) & models.Linear1D(5)
+
+    # The separability matrix should be diagonal (outputs are independent)
+    expected_cm = np.array([[True, False],
+                            [False, True]])
+    assert_allclose(separability_matrix(cm), expected_cm)
+
+    # Create an expanded model (without nesting)
+    expanded = models.Pix2Sky_TAN() & models.Linear1D(10) & models.Linear1D(5)
+
+    # The last two outputs should be separable from the first two
+    expected_expanded = np.array([[True, True, False, False],
+                                  [True, True, False, False],
+                                  [False, False, True, False],
+                                  [False, False, False, True]])
+    assert_allclose(separability_matrix(expanded), expected_expanded)
+
+    # Create a nested model using the compound model 'cm'
+    nested = models.Pix2Sky_TAN() & cm
+
+    # The nested model should have the same separability as the expanded model
+    # This was the bug: the last two rows incorrectly showed [True, True]
+    # instead of being diagonal
+    assert_allclose(separability_matrix(nested), expected_expanded)
+
+    # Verify that nested and expanded models have identical separability
+    assert_allclose(separability_matrix(nested), separability_matrix(expanded))
+
+
+def test_cstack_with_matrix_inputs():
+    """
+    Test _cstack function with matrix inputs.
+
+    This directly tests the _cstack function to ensure it correctly handles
+    cases where both left and right arguments are already matrices (ndarrays)
+    rather than Model objects. This occurs when processing nested compound models.
+    """
+    # Simulate two separable 1D models combined: Linear1D & Linear1D
+    # Each creates a 1x1 identity matrix, combined they form 2x2 identity
+    matrix1 = np.array([[1., 0.],
+                        [0., 1.]])
+
+    # Simulate a 2D non-separable model: Pix2Sky_TAN
+    matrix2 = np.array([[1., 1.],
+                        [1., 1.]])
+
+    # Stack matrix2 with matrix1
+    result = _cstack(matrix2, matrix1)
+
+    # Expected: 4x4 matrix with matrix2 in top-left and matrix1 in bottom-right
+    expected = np.array([[1., 1., 0., 0.],
+                         [1., 1., 0., 0.],
+                         [0., 0., 1., 0.],
+                         [0., 0., 0., 1.]])
+
+    assert_allclose(result, expected)
