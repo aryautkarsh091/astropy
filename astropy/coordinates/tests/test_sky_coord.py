@@ -2165,3 +2165,24 @@ def test_match_to_catalog_3d_and_sky():
     npt.assert_array_equal(idx, [0, 1, 2, 3])
     assert_allclose(angle, 0 * u.deg, atol=1e-14 * u.deg, rtol=0)
     assert_allclose(distance, 0 * u.kpc, atol=1e-14 * u.kpc, rtol=0)
+
+
+def test_skycoord_subclass_property_error_message():
+    """
+    Test that subclassed SkyCoord gives correct error message when a property
+    tries to access a non-existent attribute.
+
+    The error should mention the actual missing attribute (random_attr),
+    not the property name (prop).
+    """
+    class CustomSkyCoord(SkyCoord):
+        @property
+        def prop(self):
+            return self.random_attr
+
+    c = CustomSkyCoord('00h42m30s', '+41d12m00s', frame='icrs')
+
+    # Accessing the property should raise an AttributeError for 'random_attr',
+    # not for 'prop'
+    with pytest.raises(AttributeError, match="random_attr"):
+        c.prop
