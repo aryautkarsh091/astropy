@@ -626,6 +626,45 @@ class TestHeaderFunctions(FitsTestCase):
             "CONTINUE  '' / &long comment &                                                  "
         )
 
+    def test_double_single_quote_in_long_string(self):
+        """
+        Regression test for double single-quote handling in long strings.
+
+        This tests the issue where strings containing '' (representing a single
+        quote in FITS format) would lose quotes when round-tripped through
+        Card.fromstring() if the '' appeared near chunk boundaries in CONTINUE
+        cards.
+        """
+        # Test strings ending with ''
+        for n in range(60, 70):
+            card1 = fits.Card("CONFIG", "x" * n + "''")
+            card2 = fits.Card.fromstring(str(card1))
+            # Strip whitespace for comparison (config-dependent behavior)
+            assert card1.value.rstrip() == card2.value.rstrip(), (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test strings with '' in the middle
+        for n in range(50, 70):
+            card1 = fits.Card("CONFIG", "x" * n + "''" + "x" * 10)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value.rstrip() == card2.value.rstrip(), (
+                f"Failed for n={n}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
+        # Test multiple '' sequences
+        test_values = [
+            "x" * 30 + "''" + "y" * 30 + "''",
+            "x" * 60 + "''" + "y" * 5 + "''" + "z" * 5,
+            "''" + "x" * 65 + "''",
+        ]
+        for value in test_values:
+            card1 = fits.Card("CONFIG", value)
+            card2 = fits.Card.fromstring(str(card1))
+            assert card1.value.rstrip() == card2.value.rstrip(), (
+                f"Failed for value {value!r}: expected {card1.value!r}, got {card2.value!r}"
+            )
+
     def test_hierarch_card_creation(self):
         # Test automatic upgrade to hierarch card
         with pytest.warns(
