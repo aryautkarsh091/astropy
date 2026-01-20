@@ -928,3 +928,113 @@ class TestGetLocationGCRS:
         loc_gcrs_frame = get_location_gcrs(self.loc, self.obstime,
                                            cirs_to_itrs_mat(cirs_frame.obstime), pmat)
         self.check_obsgeo(loc_gcrs_frame.obsgeoloc, loc_gcrs_frame.obsgeovel)
+
+
+def test_itrs_to_altaz_straight_overhead():
+    """
+    Test direct ITRS->AltAz transform for an object straight overhead.
+
+    This test uses the direct ITRS<->AltAz transformation which stays
+    entirely within the ITRS and avoids geocentric/topocentric aberration issues.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Object position in ITRS (just above observer)
+    obj_itrs = obj.get_itrs(t)
+
+    # Transform to AltAz - should be directly overhead
+    aa = obj_itrs.transform_to(AltAz(obstime=t, location=home))
+
+    # Check that it's overhead (alt=90 deg)
+    assert_allclose(aa.alt, 90*u.deg, atol=1*u.mas, rtol=0)
+    # Distance should be height difference
+    assert_allclose(aa.distance, 10*u.km, atol=1*u.m, rtol=0)
+
+
+def test_itrs_to_hadec_straight_overhead():
+    """
+    Test direct ITRS->HADec transform for an object straight overhead.
+
+    This test uses the direct ITRS<->HADec transformation which stays
+    entirely within the ITRS and avoids geocentric/topocentric aberration issues.
+    """
+    t = Time('J2010')
+    obj = EarthLocation(-1*u.deg, 52*u.deg, height=10.*u.km)
+    home = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Object position in ITRS (just above observer)
+    obj_itrs = obj.get_itrs(t)
+
+    # Transform to HADec - should have HA=0 and dec=latitude
+    hd = obj_itrs.transform_to(HADec(obstime=t, location=home))
+
+    # Check hour angle is zero (overhead)
+    assert_allclose(hd.ha, 0*u.hourangle, atol=1*u.mas, rtol=0)
+    # Check declination equals latitude
+    assert_allclose(hd.dec, 52*u.deg, atol=1*u.mas, rtol=0)
+    # Distance should be height difference
+    assert_allclose(hd.distance, 10*u.km, atol=1*u.m, rtol=0)
+
+
+def test_itrs_altaz_roundtrip():
+    """
+    Test that ITRS<->AltAz transformations round-trip correctly.
+    """
+    t = Time('J2010')
+    location = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Create an ITRS coordinate
+    itrs1 = ITRS(x=3980*u.km, y=70*u.km, z=4970*u.km, obstime=t)
+
+    # Transform to AltAz and back
+    aa = itrs1.transform_to(AltAz(obstime=t, location=location))
+    itrs2 = aa.transform_to(ITRS(obstime=t))
+
+    # Check round-trip accuracy
+    assert_allclose(itrs1.cartesian.xyz, itrs2.cartesian.xyz, atol=1*u.mm, rtol=0)
+
+
+def test_itrs_hadec_roundtrip():
+    """
+    Test that ITRS<->HADec transformations round-trip correctly.
+    """
+    t = Time('J2010')
+    location = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Create an ITRS coordinate
+    itrs1 = ITRS(x=3980*u.km, y=70*u.km, z=4970*u.km, obstime=t)
+
+    # Transform to HADec and back
+    hd = itrs1.transform_to(HADec(obstime=t, location=location))
+    itrs2 = hd.transform_to(ITRS(obstime=t))
+
+    # Check round-trip accuracy
+    assert_allclose(itrs1.cartesian.xyz, itrs2.cartesian.xyz, atol=1*u.mm, rtol=0)
+
+
+def test_itrs_observed_time_invariance():
+    """
+    Test that ITRS positions are treated as time-invariant in observed transforms.
+
+    Transforming an ITRS coordinate to different obstimes in AltAz/HADec should
+    give the same topocentric position, because ITRS coordinates are tied to
+    the rotating Earth, not the SSB.
+    """
+    t1 = Time('J2010')
+    t2 = Time('J2015')
+    location = EarthLocation(-1*u.deg, 52*u.deg, height=0.*u.km)
+
+    # Create an ITRS coordinate
+    itrs_coo = ITRS(x=3980*u.km, y=70*u.km, z=4970*u.km, obstime=t1)
+
+    # Transform to AltAz at two different times
+    aa1 = itrs_coo.transform_to(AltAz(obstime=t1, location=location))
+    aa2 = itrs_coo.transform_to(AltAz(obstime=t2, location=location))
+
+    # The ITRS position should give the same topocentric AltAz
+    # (within numerical precision)
+    assert_allclose(aa1.alt, aa2.alt, atol=1*u.uas, rtol=0)
+    assert_allclose(aa1.az, aa2.az, atol=1*u.uas, rtol=0)
+    assert_allclose(aa1.distance, aa2.distance, atol=1*u.mm, rtol=0)
