@@ -601,6 +601,41 @@ class TestDiff(FitsTestCase):
         assert "13 different table data element(s) found (65.00% different)" in report
         assert report.count("more indices") == 1
 
+    def test_identical_vla_tables(self):
+        """
+        Regression test for issue where FITSDiff reports differences
+        between identical files containing VLA (variable-length array) columns.
+
+        Tests both Q-format (64-bit descriptor) and P-format (32-bit descriptor)
+        VLA columns.
+        """
+        # Test Q-format VLA (the original bug report case)
+        col_q = Column("a", format="QD", array=[[0], [0, 0]])
+        hdu_q = BinTableHDU.from_columns([col_q])
+        hdu_q.writeto(self.temp("test_vla_q.fits"), overwrite=True)
+
+        # Compare file to itself - should be identical
+        diff_q = FITSDiff(self.temp("test_vla_q.fits"), self.temp("test_vla_q.fits"))
+        assert diff_q.identical, "Q-format VLA columns should be identical when comparing file to itself"
+
+        # Test P-format VLA
+        col_p = Column("b", format="PD", array=[[1.0], [2.0, 3.0]])
+        hdu_p = BinTableHDU.from_columns([col_p])
+        hdu_p.writeto(self.temp("test_vla_p.fits"), overwrite=True)
+
+        # Compare file to itself - should be identical
+        diff_p = FITSDiff(self.temp("test_vla_p.fits"), self.temp("test_vla_p.fits"))
+        assert diff_p.identical, "P-format VLA columns should be identical when comparing file to itself"
+
+        # Test with mixed regular and VLA columns
+        col_regular = Column("c", format="I", array=[1, 2])
+        col_vla = Column("d", format="QJ", array=[[10, 20], [30, 40, 50]])
+        hdu_mixed = BinTableHDU.from_columns([col_regular, col_vla])
+        hdu_mixed.writeto(self.temp("test_vla_mixed.fits"), overwrite=True)
+
+        diff_mixed = FITSDiff(self.temp("test_vla_mixed.fits"), self.temp("test_vla_mixed.fits"))
+        assert diff_mixed.identical, "Mixed regular and VLA columns should be identical when comparing file to itself"
+
     def test_identical_files_basic(self):
         """Test identicality of two simple, extensionless files."""
 
