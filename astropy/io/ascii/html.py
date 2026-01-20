@@ -423,6 +423,9 @@ class HTML(core.BaseReader):
                         # requires that the weakref info._parent be maintained.
                         new_cols = []
 
+                        # Apply formats to columns before getting string values
+                        self.data._set_col_formats()
+
                         for col, col_escaped in zip(cols, cols_escaped):
                             if len(col.shape) > 1 and self.html['multicol']:
                                 span = col.shape[1]

@@ -728,3 +728,54 @@ def test_read_html_unicode():
                 '</table>']
     dat = Table.read(table_in, format='ascii.html')
     assert np.all(dat['col1'] == ['Δ', 'Δ'])
+
+
+def test_write_table_html_formats():
+    """
+    Test that the HTML writer respects the formats argument.
+    Regression test for issue where formats parameter was ignored.
+    """
+    # Create table with float values that have many decimal places
+    t = Table([(1.23875234858e-24, 3.2348748432e-15), (2, 4)], names=('a', 'b'))
+
+    # Test with lambda function formatter
+    out = StringIO()
+    t.write(out, format='html', formats={'a': lambda x: f'{x:.2e}'})
+    html_output = out.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.24e-24' in html_output, "Expected formatted value '1.24e-24' not found in HTML output"
+    assert '3.23e-15' in html_output, "Expected formatted value '3.23e-15' not found in HTML output"
+    # Make sure unformatted values don't appear
+    assert '1.23875234858e-24' not in html_output, "Unformatted value should not appear in output"
+    assert '3.2348748432e-15' not in html_output, "Unformatted value should not appear in output"
+
+    # Test with string formatter
+    out = StringIO()
+    t.write(out, format='html', formats={'a': '%.3e'})
+    html_output = out.getvalue()
+
+    # Check that formatted values appear in output
+    assert '1.239e-24' in html_output, "Expected formatted value '1.239e-24' not found in HTML output"
+    assert '3.235e-15' in html_output, "Expected formatted value '3.235e-15' not found in HTML output"
+
+
+def test_write_table_html_formats_multicolumn():
+    """
+    Test that the HTML writer respects the formats argument for multidimensional columns.
+    """
+    # Create table with multidimensional column
+    col1 = [1, 2, 3]
+    col2 = [(1.234567, 2.345678), (3.456789, 4.567890), (5.678901, 6.789012)]
+    t = Table([col1, col2], names=('C1', 'C2'))
+
+    # Test with formatter on multidimensional column
+    out = StringIO()
+    t.write(out, format='html', formats={'C2': lambda x: f'{x:.2f}'})
+    html_output = out.getvalue()
+
+    # Check that formatted values appear in output (when multicol is enabled)
+    assert '1.23' in html_output, "Expected formatted value '1.23' not found in HTML output"
+    assert '2.35' in html_output, "Expected formatted value '2.35' not found in HTML output"
+    # Make sure unformatted values don't appear
+    assert '1.234567' not in html_output, "Unformatted value should not appear in output"
