@@ -73,3 +73,26 @@ def test_minversion():
         assert minversion(test_module, version)
     for version in bad_versions:
         assert not minversion(test_module, version)
+
+
+def test_minversion_dev():
+    """Test minversion with dev version strings (regression test for issue #7647)"""
+    from types import ModuleType
+    test_module = ModuleType(str("test_module"))
+    test_module.__version__ = '1.14.3'
+
+    # This should not raise TypeError
+    assert minversion(test_module, '1.14dev')
+    assert minversion(test_module, '1.14')
+    assert minversion(test_module, '1.14.0')
+    assert minversion(test_module, '1.14.3')
+    assert not minversion(test_module, '1.15dev')
+    assert not minversion(test_module, '1.14.4')
+
+    # Test with module having dev version
+    test_module.__version__ = '1.14dev'
+    assert minversion(test_module, '1.13')
+    assert minversion(test_module, '1.14dev')
+    # Dev versions are pre-releases, so they are less than release versions
+    assert not minversion(test_module, '1.14')
+    assert not minversion(test_module, '1.14.0')
