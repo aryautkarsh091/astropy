@@ -396,6 +396,43 @@ def test_required_columns():
                                  "'time' as the first column but found 'banana'")
 
 
+def test_required_columns_missing():
+    """Test that the error message for missing required columns is clear."""
+    import numpy as np
+
+    # Create a TimeSeries with a flux column
+    time = Time(np.arange(100000, 100003), format='jd')
+    ts = TimeSeries(time=time, data={'flux': [99.9, 99.8, 99.7]})
+
+    # Artificially add 'flux' as a required column (this simulates subclasses
+    # that might have additional required columns beyond 'time')
+    ts._required_columns = ['time', 'flux']
+
+    # Now try to remove the 'flux' column - this should give a clear error
+    with pytest.raises(ValueError) as exc:
+        ts.remove_column('flux')
+
+    # The error message should clearly indicate that required columns are missing
+    error_msg = exc.value.args[0]
+    assert 'TimeSeries object is invalid' in error_msg
+    assert 'Missing required column' in error_msg
+    assert 'flux' in error_msg
+
+    # Test with multiple missing columns
+    ts2 = TimeSeries(time=time, data={'flux': [99.9, 99.8, 99.7], 'mag': [10, 11, 12]})
+    ts2._required_columns = ['time', 'flux', 'mag']
+
+    with pytest.raises(ValueError) as exc:
+        ts2.remove_columns(['flux', 'mag'])
+
+    error_msg = exc.value.args[0]
+    assert 'TimeSeries object is invalid' in error_msg
+    assert 'Missing required column' in error_msg
+    # Both missing columns should be mentioned
+    assert 'flux' in error_msg
+    assert 'mag' in error_msg
+
+
 @pytest.mark.parametrize('cls', [BoxLeastSquares, LombScargle])
 def test_periodogram(cls):
 
