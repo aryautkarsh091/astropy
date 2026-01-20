@@ -888,3 +888,19 @@ def test_read_write_tilde_path(home_is_tmpdir):
 
     # Ensure the data wasn't written to the literal tilde-prefixed path
     assert not os.path.exists(test_file)
+
+
+def test_identify_format_with_non_hdf5_extension():
+    """
+    Test that identify_format does not raise IndexError when called with
+    a file path that has a non-HDF5 extension and empty args.
+
+    Regression test for https://github.com/astropy/astropy/issues/14545
+    """
+    from astropy.io.registry import identify_format
+    from astropy.table import Table
+
+    # This should not raise an IndexError
+    result = identify_format("write", Table, "bububu.ecsv", None, [], {})
+    # The result should not contain 'hdf5' since the file extension is .ecsv
+    assert "hdf5" not in result
