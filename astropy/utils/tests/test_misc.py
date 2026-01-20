@@ -89,6 +89,57 @@ def test_inherit_docstrings():
         assert Subclass.__call__.__doc__ == "FOO"
 
 
+def test_inherit_docstrings_with_properties():
+    """Test that InheritDocstrings works with properties."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @property
+        def value(self):
+            """Base property docstring"""
+            return 1
+
+    class Subclass(Base):
+        @property
+        def value(self):
+            # No docstring - should inherit from Base
+            return 2
+
+    assert Subclass.value.__doc__ == "Base property docstring"
+
+
+def test_inherit_docstrings_with_classmethod():
+    """Test that InheritDocstrings works with classmethod."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @classmethod
+        def clsmeth(cls):
+            """Base classmethod docstring"""
+            pass
+
+    class Subclass(Base):
+        @classmethod
+        def clsmeth(cls):
+            # No docstring - should inherit from Base
+            pass
+
+    assert Subclass.clsmeth.__doc__ == "Base classmethod docstring"
+
+
+def test_inherit_docstrings_with_staticmethod():
+    """Test that InheritDocstrings works with staticmethod."""
+    class Base(metaclass=misc.InheritDocstrings):
+        @staticmethod
+        def statmeth():
+            """Base staticmethod docstring"""
+            pass
+
+    class Subclass(Base):
+        @staticmethod
+        def statmeth():
+            # No docstring - should inherit from Base
+            pass
+
+    assert Subclass.statmeth.__doc__ == "Base staticmethod docstring"
+
+
 def test_set_locale():
     # First, test if the required locales are available
     current = locale.setlocale(locale.LC_ALL)
