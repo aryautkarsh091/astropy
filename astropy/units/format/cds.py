@@ -182,7 +182,8 @@ class CDS(Base):
         def p_division_of_units(p):
             """
             division_of_units : DIVISION unit_expression
-                              | unit_expression DIVISION combined_units
+                              | unit_expression DIVISION division_of_units
+                              | unit_expression DIVISION unit_expression
             """
             if len(p) == 3:
                 p[0] = p[2] ** -1
