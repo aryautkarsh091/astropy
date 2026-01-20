@@ -633,8 +633,12 @@ class Quantity(np.ndarray):
 
         Returns
         -------
-        result : `~astropy.units.Quantity`
+        result : `~astropy.units.Quantity` or NotImplemented
             Results of the ufunc, with the unit set properly.
+            If the inputs cannot be converted (e.g., for duck array types
+            that don't support the required conversions), returns
+            ``NotImplemented`` to allow the other operand's
+            ``__array_ufunc__`` to handle the operation.
         """
         # Determine required conversion functions -- to bring the unit of the
         # input to that expected (e.g., radian for np.sin), or to get
@@ -667,7 +671,15 @@ class Quantity(np.ndarray):
         arrays = []
         for input_, converter in zip(inputs, converters):
             input_ = getattr(input_, "value", input_)
-            arrays.append(converter(input_) if converter else input_)
+            if converter:
+                try:
+                    arrays.append(converter(input_))
+                except (ValueError, TypeError):
+                    # If we cannot convert the input (e.g., for duck arrays),
+                    # return NotImplemented to allow other operand to handle it.
+                    return NotImplemented
+            else:
+                arrays.append(input_)
 
         # Call our superclass's __array_ufunc__
         result = super().__array_ufunc__(function, method, *arrays, **kwargs)
